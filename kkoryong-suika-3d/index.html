@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#fff7ed" />
     <title>꼬룡이 3D 수박 어드벤처 · Suika 3D Stages</title>
     <link rel="icon" type="image/png" href="assets/chars/kkoryong.png" />
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="stylesheet" href="styles.css?v=6" />
   </head>
   <body>
     <main class="suika-shell" id="suika-shell">
@@ -41,8 +41,9 @@
             <canvas id="next-canvas" width="54" height="54"></canvas>
           </div>
           <div class="mini-actions">
-            <button type="button" id="btn-lang" class="mini-btn" title="Language">한·베</button>
+            <button type="button" id="btn-sound" class="mini-btn" title="Sound">🔊</button>
             <button type="button" id="btn-restart" class="mini-btn" title="Restart">🔄</button>
+            <button type="button" id="btn-lang" class="mini-btn" title="Language">한·베</button>
           </div>
         </div>
       </header>
@@ -61,7 +62,8 @@
         <canvas id="gl-canvas" class="gl-canvas"></canvas>
         <canvas id="fx-canvas" class="fx-canvas"></canvas>
 
-        <!-- High-Impact Screen Flash & Tension Heartbeat Vignette -->
+        <!-- High-Impact Screen Flash, FEVER Tone Shift & Tension Heartbeat Vignette -->
+        <div id="fever-tone-overlay" class="fever-tone-overlay" aria-hidden="true"></div>
         <div id="impact-flash" class="impact-flash" aria-hidden="true"></div>
         <div id="tension-vignette" class="tension-vignette" aria-hidden="true"></div>
 
@@ -190,8 +192,9 @@
 
     <script src="vendor/matter.min.js"></script>
     <script src="vendor/three.min.js"></script>
-    <script src="stages.js?v=5"></script>
-    <script src="renderer3d.js?v=5"></script>
-    <script src="game.js?v=5"></script>
+    <script src="stages.js?v=6"></script>
+    <script src="renderer3d.js?v=6"></script>
+    <script src="sfx.js?v=6"></script>
+    <script src="game.js?v=6"></script>
   </body>
 </html>

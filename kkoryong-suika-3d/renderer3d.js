@@ -31,6 +31,8 @@
   let glassMatRef = null;
   let defaultRimColor = 0xf59e0b;
   let sirenMat = null;
+  let rimLightRef = null;
+  let hemiLightRef = null;
   let cloudMatRef = null;
   let bgClouds = [];
 
@@ -544,6 +546,7 @@
 
     // Pixar Studio 3-Point Warm Lighting
     const hemi = new THREE.HemisphereLight(0xfffbeb, 0xfde68a, 0.95);
+    hemiLightRef = hemi;
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
@@ -560,6 +563,7 @@
 
     const rimLight = new THREE.DirectionalLight(0xfecdd3, 0.48);
     rimLight.position.set(-9, 6, 8);
+    rimLightRef = rimLight;
     scene.add(rimLight);
 
     sphereGeoHi = new THREE.SphereGeometry(1, 28, 22);
@@ -1038,6 +1042,19 @@
         sirenMat.color.set(0xfef3c7);
         sirenMat.emissive.set(0xf59e0b);
         sirenMat.emissiveIntensity = 0.25;
+      }
+    }
+
+    // 3D Lighting Tone Shift during FEVER OVERDRIVE!
+    if (rimLightRef && hemiLightRef) {
+      if (state.feverActive) {
+        rimLightRef.color.setHSL((t * 0.55) % 1, 0.95, 0.62);
+        rimLightRef.intensity = 1.25;
+        hemiLightRef.color.set(0xfef08a);
+      } else {
+        rimLightRef.color.set(0xfecdd3);
+        rimLightRef.intensity = 0.48;
+        hemiLightRef.color.set(0xfffbeb);
       }
     }
 

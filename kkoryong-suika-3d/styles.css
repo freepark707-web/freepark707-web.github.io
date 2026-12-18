@@ -180,9 +180,13 @@ body {
 }
 
 .mini-actions {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 3px;
+}
+
+.mini-actions #btn-lang {
+  grid-column: span 2;
 }
 
 .mini-btn {
@@ -687,8 +691,34 @@ body {
 .stage-wrap.is-fever {
   border-color: #fde047;
   box-shadow:
-    0 0 0 4px rgba(236, 72, 153, 0.65),
-    0 0 36px rgba(245, 158, 11, 0.72);
+    0 0 0 4px rgba(236, 72, 153, 0.72),
+    0 0 42px rgba(245, 158, 11, 0.8);
+}
+
+.stage-wrap.is-fever .gl-canvas {
+  filter: saturate(1.26) contrast(1.06) brightness(1.04);
+}
+
+/* FEVER Full-Stage Tone Shift Overlay */
+.fever-tone-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(254, 240, 138, 0.14) 0%, rgba(236, 72, 153, 0.28) 68%, rgba(124, 58, 237, 0.42) 100%);
+  mix-blend-mode: hard-light;
+  transition: opacity 0.25s ease;
+}
+
+.stage-wrap.is-fever .fever-tone-overlay {
+  opacity: 1;
+  animation: fever-sheen 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes fever-sheen {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
 }
 
 .stage-wrap.is-danger {
@@ -845,11 +875,18 @@ body {
 }
 
 .cutin-img {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   object-fit: contain;
   flex-shrink: 0;
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
+  animation: cutin-char-pop 0.42s cubic-bezier(0.18, 1.65, 0.32, 1) both;
+}
+
+@keyframes cutin-char-pop {
+  0% { transform: scale(0.2) rotate(-18deg); opacity: 0; }
+  65% { transform: scale(1.22) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 
 .cutin-text-wrap {

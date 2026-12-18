@@ -81,6 +81,7 @@
   const missionGoalsEl = document.getElementById("mission-goals");
   const missionLimitEl = document.getElementById("mission-limit");
 
+  const btnSound = document.getElementById("btn-sound");
   const btnLang = document.getElementById("btn-lang");
   const btnRestart = document.getElementById("btn-restart");
   const btnPlayAgain = document.getElementById("btn-play-again");
@@ -154,23 +155,27 @@
     naryong: document.getElementById("char-naryong"),
   };
 
-  // ===== AUDIO PLACEHOLDER HOOKS (ElevenLabs Luxury SFX will be added last!) =====
+  // ===== ZERO-FILE WEB AUDIO STUDIO SFX (Pitch-Rising "Ppong♪" + Hooks!) =====
   const sfxHook = {
-    drop: () => {},
-    land: () => {},
-    merge: () => {},
-    feverStart: () => {},
-    doubleWatermelon: () => {},
-    shake: () => {},
-    hammer: () => {},
-    swap: () => {},
-    iceCrack: () => {},
-    bombExplode: () => {},
-    bombDefuse: () => {},
-    bumperHit: () => {},
-    trampolineBounce: () => {},
-    stageClear: () => {},
-    gameOver: () => {},
+    drop: (lv) => window.SUIKA_SFX && window.SUIKA_SFX.drop(lv),
+    land: (lv, spd) => window.SUIKA_SFX && window.SUIKA_SFX.land(lv, spd),
+    merge: (lv, combo, isLucky) => window.SUIKA_SFX && window.SUIKA_SFX.merge(lv, combo, isLucky),
+    awaken: (lv) => window.SUIKA_SFX && window.SUIKA_SFX.awaken(lv),
+    feverStart: () => window.SUIKA_SFX && window.SUIKA_SFX.feverStart(),
+    doubleWatermelon: () => window.SUIKA_SFX && window.SUIKA_SFX.doubleWatermelon(),
+    shake: () => window.SUIKA_SFX && window.SUIKA_SFX.shake(),
+    hammer: () => window.SUIKA_SFX && window.SUIKA_SFX.hammer(),
+    swap: () => window.SUIKA_SFX && window.SUIKA_SFX.swap(),
+    iceCrack: () => window.SUIKA_SFX && window.SUIKA_SFX.iceCrack(),
+    bombExplode: () => window.SUIKA_SFX && window.SUIKA_SFX.bombExplode(),
+    bombDefuse: () => window.SUIKA_SFX && window.SUIKA_SFX.bombDefuse(),
+    bumperHit: () => window.SUIKA_SFX && window.SUIKA_SFX.bumperHit(),
+    trampolineBounce: () => window.SUIKA_SFX && window.SUIKA_SFX.trampolineBounce(),
+    dangerWarning: (intensity) => window.SUIKA_SFX && window.SUIKA_SFX.dangerWarning(intensity),
+    shotTick: (sec) => window.SUIKA_SFX && window.SUIKA_SFX.shotTick(sec),
+    firework: () => window.SUIKA_SFX && window.SUIKA_SFX.firework(0),
+    stageClear: (stars) => window.SUIKA_SFX && window.SUIKA_SFX.stageClear(stars),
+    gameOver: () => window.SUIKA_SFX && window.SUIKA_SFX.gameOver(),
   };
 
   // ===== GAME STATE =====
@@ -503,6 +508,7 @@
     if (clearFireworkTimer <= 0) {
       clearFireworkTimer = 0.65 + Math.random() * 0.45;
       spawnClearFireworkBurst(w * (0.15 + Math.random() * 0.7), h * (0.12 + Math.random() * 0.34));
+      sfxHook.firework();
     }
 
     // Update & draw confetti ribbons (loops seamlessly from top so the party never dies!)
@@ -580,13 +586,13 @@
     hitStopSec = 0.08;
     triggerFlash(0.85);
     speedLinesSec = 2.0;
-    sfxHook.stageClear();
     vibrate([40, 30, 60, 30, 90]);
 
     // Calculate 1..3 Stars based on remaining drops or time!
     const rem = activeStage.limitType === "drops" ? dropsLeft : timeLeftSec;
     const stars = rem >= activeStage.star3Left ? 3 : rem >= activeStage.star2Left ? 2 : 1;
     lastEarnedStars = stars;
+    sfxHook.stageClear(stars);
 
     // Save stars & unlock next stage!
     const prevStars = stageProgress.stars[activeStage.id] || 0;
@@ -1050,7 +1056,8 @@
 
       const gain = Math.round(nextTier.score * feverMult * (hadLucky ? 2 : 1));
       score += gain;
-      sfxHook.merge(nextLv, comboCount);
+      sfxHook.merge(nextLv, comboCount, hadLucky);
+      if (nextLv >= 7) sfxHook.awaken(nextLv);
       vibrate(Math.min(55, 14 + nextLv * 4 + comboCount * 6));
 
       if (nextLv >= 4 || comboCount >= 2) {
@@ -1256,6 +1263,10 @@
     vibrate([60, 40, 100]);
 
     const isNewBest = score > 0 && score >= bestScore;
+    if (isNewBest && window.SUIKA_3D) {
+      window.SUIKA_3D.spawnMergeFX(130, 230, 85, "#fde047", 11, 3);
+      window.SUIKA_3D.spawnMergeFX(290, 210, 85, "#ec4899", 11, 3);
+    }
     const topTier = TIERS[highestLevelReached] || TIERS[1];
 
     if (activeStage) {
@@ -1511,7 +1522,12 @@
 
     // ⏱️ Shot Clock Tension Timer
     if (dropCount >= 1 && canDrop && !hammerMode && (!activeStage || activeStage.limitType !== "drops" || dropsLeft > 0)) {
+      const prevCeil = Math.ceil(shotClockRemain);
       shotClockRemain -= dt;
+      const curCeil = Math.ceil(shotClockRemain);
+      if (curCeil >= 1 && curCeil <= 3 && curCeil < prevCeil) {
+        sfxHook.shotTick(curCeil);
+      }
       if (shotClockRemain <= 2.6 && shotClockRemain > 0) {
         shotClockPill.hidden = false;
         shotClockPill.textContent = `⏱️ ${shotClockRemain.toFixed(1)}s!!`;
@@ -1585,6 +1601,7 @@
       dangerFruitId = highestOverMeta.body.id;
       dangerSec += dt;
       tensionLevel = 1.0;
+      sfxHook.dangerWarning(1.0);
       const remain = Math.max(0, DANGER_LIMIT_SEC - dangerSec);
       dangerPill.hidden = false;
       dangerPill.textContent = `🚨 DANGER ${remain.toFixed(1)}s!`;
@@ -1595,6 +1612,7 @@
       dangerFruitId = null;
       dangerSec = Math.max(0, dangerSec - dt * 2.4);
       if (dangerSec <= 0.05) dangerPill.hidden = true;
+      if (tensionLevel >= 0.78) sfxHook.dangerWarning(tensionLevel);
     }
 
     if (tensionVignetteEl) {
@@ -2101,6 +2119,16 @@
   btnSwap.addEventListener("click", triggerSwapBooster);
   btnRestart.addEventListener("click", initGame);
   btnPlayAgain.addEventListener("click", initGame);
+  if (btnSound) {
+    btnSound.textContent = (window.SUIKA_SFX && !window.SUIKA_SFX.isEnabled()) ? "🔇" : "🔊";
+    btnSound.addEventListener("click", () => {
+      if (!window.SUIKA_SFX) return;
+      const next = !window.SUIKA_SFX.isEnabled();
+      window.SUIKA_SFX.setEnabled(next);
+      btnSound.textContent = next ? "🔊" : "🔇";
+      if (next) window.SUIKA_SFX.merge(6, 1, false);
+    });
+  }
   btnLang.addEventListener("click", () => {
     langIdx = (langIdx + 1) % LANG_MODES.length;
     updateLanguageUI();
