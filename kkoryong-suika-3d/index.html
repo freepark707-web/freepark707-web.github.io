@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#fff7ed" />
     <title>꼬룡이 3D 수박게임 · Suika 3D Kkoryong</title>
     <link rel="icon" type="image/png" href="assets/chars/kkoryong.png" />
-    <link rel="stylesheet" href="styles.css?v=1" />
+    <link rel="stylesheet" href="styles.css?v=2" />
   </head>
   <body>
     <main class="suika-shell" id="suika-shell">
       <!-- Compact Studio Top HUD -->
       <header class="top-hud">
         <div class="hud-left">
-          <div class="score-card">
+          <div class="score-card" id="score-card">
             <span class="score-label" id="score-lbl">SCORE</span>
             <strong class="score-num" id="score-val">0</strong>
           </div>
@@ -24,9 +24,14 @@
         </div>
 
         <div class="hud-center">
-          <div class="brand-pill">
-            <img src="assets/chars/kkoryong.png" alt="꼬룡이" class="brand-icon" />
-            <span id="app-title">3D 꼬룡이 수박</span>
+          <div class="fever-meter-box" id="fever-meter-box">
+            <div class="fever-meter-top">
+              <span id="fever-meter-lbl">⚡ FEVER</span>
+              <strong id="fever-meter-pct">0%</strong>
+            </div>
+            <div class="fever-bar-track">
+              <div class="fever-bar-fill" id="fever-bar-fill"></div>
+            </div>
           </div>
         </div>
 
@@ -47,22 +52,34 @@
         <canvas id="gl-canvas" class="gl-canvas"></canvas>
         <canvas id="fx-canvas" class="fx-canvas"></canvas>
 
-        <!-- Dynamic HUD Badges -->
-        <div id="fever-badge" class="fever-badge" hidden>🔥 FEVER x2!!</div>
+        <!-- High-Impact Screen Flash & Tension Heartbeat Vignette -->
+        <div id="impact-flash" class="impact-flash" aria-hidden="true"></div>
+        <div id="tension-vignette" class="tension-vignette" aria-hidden="true"></div>
+
+        <!-- Dynamic HUD Badges & Hero Cut-In -->
+        <div id="fever-badge" class="fever-badge" hidden>🔥 FEVER OVERDRIVE x2.5!!</div>
+        <div id="shot-clock-pill" class="shot-clock-pill" hidden>⏱️ 3.0s</div>
         <div id="hammer-banner" class="hammer-banner" hidden>
           <span id="hammer-banner-txt">🔨 없앨 구슬을 톡! 터치하세요!</span>
           <button type="button" id="btn-cancel-hammer" class="hammer-cancel">✕</button>
         </div>
-        <div id="milestone-toast" class="milestone-toast" hidden></div>
-        <div id="danger-pill" class="danger-pill" hidden>⚠️ 위험! 2.0s</div>
+        <div id="hero-cutin" class="hero-cutin" hidden>
+          <div class="cutin-burst"></div>
+          <img id="cutin-img" class="cutin-img" src="assets/chars/kkoryong.png" alt="" hidden />
+          <div class="cutin-text-wrap">
+            <div id="cutin-sub" class="cutin-sub">MEGA CHAIN!!</div>
+            <div id="cutin-main" class="cutin-main">🔥 3 COMBO!!</div>
+          </div>
+        </div>
+        <div id="danger-pill" class="danger-pill" hidden>🚨 DANGER! 2.0s</div>
 
         <!-- Subtle Initial Control Hint -->
-        <div id="start-hint" class="start-hint">👆 화면을 좌우로 끌어 조준하고, 손을 떼면 톡! 낙하!</div>
+        <div id="start-hint" class="start-hint">👆 좌우로 끌어 조준, 손 떼면 쾅! 낙하!</div>
 
         <!-- Game Over Overlay -->
         <div id="gameover-overlay" class="gameover-overlay" hidden>
           <div class="go-card">
-            <div class="go-badge" id="go-badge">🍉 GAME OVER!</div>
+            <div class="go-badge" id="go-badge">💥 GAME OVER!</div>
             <div class="go-hero">
               <img id="go-char-img" src="assets/chars/kkoryong.png" alt="꼬룡이" />
               <div class="go-best-tier" id="go-best-tier">최고 진화: 🍒 루비 체리</div>
@@ -112,7 +129,7 @@
 
     <script src="vendor/matter.min.js"></script>
     <script src="vendor/three.min.js"></script>
-    <script src="renderer3d.js?v=1"></script>
-    <script src="game.js?v=1"></script>
+    <script src="renderer3d.js?v=2"></script>
+    <script src="game.js?v=2"></script>
   </body>
 </html>

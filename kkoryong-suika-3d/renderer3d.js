@@ -25,6 +25,8 @@
   let ghostRingMesh = null;
   let dangerBarMat = null;
   let feverRimMat = null;
+  let sirenMat = null;
+  let cloudMatRef = null;
   let bgClouds = [];
 
   // Active 3D body meshes keyed by Matter body id
@@ -33,9 +35,11 @@
   const shockwaves = [];
   const particles3d = [];
 
-  // Smooth camera & shake state
+  // Smooth camera, punch-zoom & shake state
+  let baseCamZ = 22.8;
   let camTargetX = 0;
   let camCurX = 0;
+  let punchZoom = 0;
   let shakeMag = 0;
   let boxJoltX = 0;
   let boxJoltY = 0;
@@ -348,11 +352,12 @@
     const grp = new THREE.Group();
     const cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.38,
+      roughness: 0.36,
       metalness: 0.02,
       emissive: 0xfff7ed,
       emissiveIntensity: 0.18,
     });
+    cloudMatRef = cloudMat;
     const puffs = [
       [0, 0.14, 0, 0.54],
       [-0.44, 0.04, 0.04, 0.42],
@@ -484,10 +489,24 @@
     const dashCount = 15;
     const segW = (bw - 0.4) / dashCount;
     for (let i = 0; i < dashCount; i += 1) {
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(segW * 0.58, 0.075, 0.06), dangerBarMat);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(segW * 0.58, 0.085, 0.08), dangerBarMat);
       dash.position.set(-bw * 0.5 + 0.2 + segW * (i + 0.5), dy3, depth * 0.48);
       grp.add(dash);
     }
+
+    // Twin 3D Siren Warning Beacons on top corners of the 3D Glass Box!
+    sirenMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.25,
+      roughness: 0.12,
+      metalness: 0.15,
+    });
+    [-1, 1].forEach((side) => {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), sirenMat);
+      cap.position.set(side * (bw * 0.5 + wallT * 0.5), bh * 0.5 + 0.18, depth * 0.5);
+      grp.add(cap);
+    });
 
     return grp;
   }
@@ -609,59 +628,93 @@
     const fovRad = (camera.fov * Math.PI) / 180;
     const distV = (totalH * 0.5) / Math.tan(fovRad * 0.5);
     const distH = (totalW * 0.5) / (Math.tan(fovRad * 0.5) * camera.aspect);
-    camera.position.z = Math.max(distV, distH) + BOX_DEPTH * 0.5;
+    baseCamZ = Math.max(distV, distH) + BOX_DEPTH * 0.5;
+    camera.position.z = baseCamZ;
     camera.updateProjectionMatrix();
   }
 
-  function spawnMergeFX(x, y, radiusPx, colorHex, tierLevel) {
+  function spawnLandFX(x, y, radiusPx, colorHex) {
     if (!ready) return;
-    const pos = to3D(x, y, 0.35);
-    const r3 = radiusPx * SCALE;
+    const pos = to3D(x, y + radiusPx * 0.72, 0.35);
+    const r3 = Math.max(0.22, radiusPx * SCALE * 0.72);
+    const ring = new THREE.Mesh(
+      torusGeo,
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex || "#ffffff"), transparent: true, opacity: 0.65 })
+    );
+    ring.position.set(pos.x, pos.y, pos.z);
+    ring.rotation.x = Math.PI * 0.42;
+    ring.scale.setScalar(r3 * 0.45);
+    fxGroup.add(ring);
+    shockwaves.push({ mesh: ring, age: 0, maxAge: 0.28, startR: r3 * 0.45, endR: r3 * 1.55 });
+  }
 
-    // Expanding glowing 3D shockwave ring
+  function spawnMergeFX(x, y, radiusPx, colorHex, tierLevel, comboCount = 1) {
+    if (!ready) return;
+    const pos = to3D(x, y, 0.45);
+    const r3 = radiusPx * SCALE;
+    const boost = 1 + Math.min(0.8, (comboCount - 1) * 0.22);
+
+    // 1) Primary blazing colored 3D shockwave ring
     const ring = new THREE.Mesh(
       torusGeo,
       new THREE.MeshBasicMaterial({
         color: new THREE.Color(colorHex),
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.98,
       })
     );
     ring.position.set(pos.x, pos.y, pos.z);
-    ring.scale.setScalar(r3 * 0.65);
+    ring.scale.setScalar(r3 * 0.6);
     fxGroup.add(ring);
-    shockwaves.push({ mesh: ring, age: 0, maxAge: 0.42, startR: r3 * 0.65, endR: r3 * 2.15 });
+    shockwaves.push({ mesh: ring, age: 0, maxAge: 0.46, startR: r3 * 0.6, endR: r3 * 2.65 * boost });
 
-    // Glossy 3D droplet & star burst particles
-    const count = Math.min(26, 8 + tierLevel * 2);
+    // 2) Secondary blinding white-gold inner plasma ring!
+    const innerRing = new THREE.Mesh(
+      torusGeo,
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95 })
+    );
+    innerRing.position.set(pos.x, pos.y, pos.z + 0.15);
+    innerRing.scale.setScalar(r3 * 0.35);
+    fxGroup.add(innerRing);
+    shockwaves.push({ mesh: innerRing, age: 0, maxAge: 0.32, startR: r3 * 0.35, endR: r3 * 1.9 * boost });
+
+    // 3) Explosive 3D glossy juice droplets + golden starburst shards flying toward camera!
+    const count = Math.min(36, 12 + tierLevel * 2 + comboCount * 4);
     const col = new THREE.Color(colorHex);
     for (let i = 0; i < count; i += 1) {
-      const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-      const spd = (2.4 + Math.random() * 4.4) * (0.7 + tierLevel * 0.08);
+      const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const spd = (3.4 + Math.random() * 5.8) * (0.78 + tierLevel * 0.08) * boost;
+      const isSpark = i % 3 === 0;
       const pMat = new THREE.MeshStandardMaterial({
-        color: i % 3 === 0 ? 0xfef08a : col,
-        emissive: col,
-        emissiveIntensity: 0.35,
-        roughness: 0.15,
+        color: isSpark ? 0xfef08a : col,
+        emissive: isSpark ? 0xf59e0b : col,
+        emissiveIntensity: 0.65,
+        roughness: 0.12,
       });
       const pm = new THREE.Mesh(sphereGeoLow, pMat);
-      pm.position.set(pos.x, pos.y, pos.z + (Math.random() - 0.5) * 0.4);
-      const sz = (0.09 + Math.random() * 0.11) * (1 + tierLevel * 0.05);
+      pm.position.set(pos.x, pos.y, pos.z + Math.random() * 0.45);
+      const sz = (0.11 + Math.random() * 0.13) * (1 + tierLevel * 0.06);
       pm.scale.setScalar(sz);
       fxGroup.add(pm);
       particles3d.push({
         mesh: pm,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd + 1.8,
-        vz: (Math.random() - 0.2) * 2.8,
+        vy: Math.sin(a) * spd + 2.5,
+        vz: (Math.random() * 0.8 + 0.2) * 3.8,
         age: 0,
-        maxAge: 0.45 + Math.random() * 0.32,
+        maxAge: 0.48 + Math.random() * 0.36,
         baseSz: sz,
       });
     }
 
-    // Subtle camera micro-shake proportional to tier!
-    shakeMag = Math.max(shakeMag, Math.min(0.28, 0.03 + tierLevel * 0.018));
+    // 4) REAL ARCADE CAMERA PUNCH-ZOOM + HEAVY SHAKE + BOX MICRO-THUMP!
+    const punch = Math.min(1.85, 0.32 + tierLevel * 0.11 + Math.max(0, comboCount - 1) * 0.32);
+    punchZoom = Math.max(punchZoom, punch);
+    shakeMag = Math.max(shakeMag, Math.min(0.62, 0.09 + tierLevel * 0.032 + Math.max(0, comboCount - 1) * 0.10));
+    if (tierLevel >= 6 || comboCount >= 2) {
+      boxJoltY = Math.max(boxJoltY, 0.12 + tierLevel * 0.018);
+      boxJoltRot = Math.max(boxJoltRot, 0.018 + Math.max(0, comboCount - 1) * 0.012);
+    }
   }
 
   function triggerBoxShake() {
@@ -725,10 +778,23 @@
       }
     });
 
-    // 2) Cloud Dropper + Held Fruit Preview + Aim Laser + Ghost Landing Ring
+    // 2) Cloud Dropper (shivers red when shot clock < 2.5s!) + Held Fruit + Aim Laser + Ghost Ring
     const dropPos3 = to3D(state.dropX, state.dropY, 0);
-    cloudGroup.position.set(dropPos3.x, dropPos3.y + 0.92 + Math.sin(t * 3.4) * 0.08, 0.15);
+    const shotPanic = Boolean(state.canDrop && !state.gameOver && state.shotClockRemain > 0 && state.shotClockRemain <= 2.5);
+    const panicShiver = shotPanic ? Math.sin(t * 58) * (0.14 * (1 - state.shotClockRemain / 2.5) + 0.05) : 0;
+    cloudGroup.position.set(dropPos3.x + panicShiver, dropPos3.y + 0.92 + Math.sin(t * 3.4) * 0.08, 0.15);
     cloudGroup.visible = !state.gameOver;
+    if (cloudMatRef) {
+      if (shotPanic) {
+        cloudMatRef.color.set(0xfecdd3);
+        cloudMatRef.emissive.set(0xef4444);
+        cloudMatRef.emissiveIntensity = 0.25 + Math.abs(Math.sin(t * 20)) * 0.35;
+      } else {
+        cloudMatRef.color.set(0xffffff);
+        cloudMatRef.emissive.set(0xfff7ed);
+        cloudMatRef.emissiveIntensity = 0.18;
+      }
+    }
 
     if (state.canDrop && !state.gameOver && state.heldTier) {
       if (!heldPreviewMesh || heldPreviewTier !== state.heldTier.level) {
@@ -771,15 +837,31 @@
     }
     if (feverRimMat) {
       if (state.feverActive) {
-        const hue = (t * 0.65) % 1;
+        const hue = (t * 0.9) % 1;
         feverRimMat.emissive.setHSL(hue, 0.95, 0.55);
-        feverRimMat.emissiveIntensity = 0.95;
-      } else if (state.dangerRatio > 0.2) {
+        feverRimMat.emissiveIntensity = 1.25;
+      } else if (state.dangerRatio > 0 || state.tensionLevel > 0.55) {
         feverRimMat.emissive.set(0xef4444);
-        feverRimMat.emissiveIntensity = 0.4 + Math.abs(Math.sin(t * 10)) * 0.55;
+        feverRimMat.emissiveIntensity = 0.45 + Math.abs(Math.sin(t * 14)) * 0.85;
       } else {
-        feverRimMat.emissive.set(0xfde68a);
-        feverRimMat.emissiveIntensity = 0.32;
+        feverRimMat.emissive.set(0xf59e0b);
+        feverRimMat.emissiveIntensity = 0.25;
+      }
+    }
+    if (sirenMat) {
+      if (state.dangerRatio > 0 || state.tensionLevel > 0.65) {
+        const strobe = Math.abs(Math.sin(t * 16));
+        sirenMat.color.set(0xff2222);
+        sirenMat.emissive.set(0xef4444);
+        sirenMat.emissiveIntensity = 0.6 + strobe * 1.4;
+      } else if (state.feverActive) {
+        sirenMat.color.set(0xfef08a);
+        sirenMat.emissive.setHSL((t * 0.9) % 1, 0.95, 0.55);
+        sirenMat.emissiveIntensity = 1.2;
+      } else {
+        sirenMat.color.set(0xfef3c7);
+        sirenMat.emissive.set(0xf59e0b);
+        sirenMat.emissiveIntensity = 0.25;
       }
     }
 
@@ -821,13 +903,14 @@
       c.position.x = c.userData.baseX + Math.sin(t * 0.35 + c.userData.phase) * 0.9;
     }
 
-    // 6) Dynamic 3D Parallax Camera Tilt + Shake Decay!
-    camTargetX = ((state.dropX / boardW) - 0.5) * 1.45;
-    camCurX += (camTargetX - camCurX) * Math.min(1, dt * 6);
+    // 6) Dynamic 3D Parallax Camera Tilt + Punch Zoom + Shake Decay!
+    camTargetX = ((state.dropX / boardW) - 0.5) * 1.65;
+    camCurX += (camTargetX - camCurX) * Math.min(1, dt * 7);
 
     const sx = shakeMag > 0.002 ? (Math.random() - 0.5) * shakeMag : 0;
     const sy = shakeMag > 0.002 ? (Math.random() - 0.5) * shakeMag : 0;
-    shakeMag *= Math.pow(0.001, dt);
+    shakeMag *= Math.pow(0.0008, dt);
+    punchZoom *= Math.pow(0.0005, dt);
 
     // Box Shake Jolt spring decay
     boxJoltX *= Math.pow(0.002, dt);
@@ -840,6 +923,7 @@
 
     camera.position.x = camCurX + sx;
     camera.position.y = 1.15 + sy;
+    camera.position.z = baseCamZ - punchZoom;
     camera.lookAt(0, 0.15, 0);
     camera.updateMatrixWorld();
 
@@ -872,6 +956,7 @@
     resize,
     render,
     spawnMergeFX,
+    spawnLandFX,
     triggerBoxShake,
     clearAllFruits,
     projectToScreen,

@@ -1,51 +1,48 @@
 (() => {
   "use strict";
 
-  const { Engine, World, Body, Bodies, Events, Composite } = Matter;
+  const { Engine, World, Body, Bodies, Events } = Matter;
 
-  // ===== 11-TIER ALADDIN X GOLDEN RATIO + OFFICIAL KKORYONG 4 DRAGON BROTHERS =====
+  // ===== 11-TIER HIGH-DENSITY ALADDIN X RATIO + OFFICIAL KKORYONG 4 DRAGON BROTHERS =====
   const TIERS = [
     null, // 1-indexed (1..11)
-    { level: 1,  emoji: "🍒", ko: "루비 체리",     vi: "Anh đào",    radius: 17,  score: 1,   color: "#e11d48", rimColor: "#fda4af", bgColor: "#ffe4e6", charId: null },
-    { level: 2,  emoji: "🍓", ko: "탱글 딸기",     vi: "Dâu tây",    radius: 23,  score: 3,   color: "#f43f5e", rimColor: "#fecdd3", bgColor: "#fff1f2", charId: null },
-    { level: 3,  emoji: "🍇", ko: "보라 포도",     vi: "Nho tím",    radius: 29,  score: 6,   color: "#7c3aed", rimColor: "#c4b5fd", bgColor: "#ede9fe", charId: null },
-    { level: 4,  emoji: "🍊", ko: "한라봉",       vi: "Quýt ngọt",  radius: 36,  score: 10,  color: "#f97316", rimColor: "#fed7aa", bgColor: "#ffedd5", charId: null },
-    { level: 5,  emoji: "🍩", ko: "딸기 도넛",     vi: "Bánh donut", radius: 44,  score: 15,  color: "#ec4899", rimColor: "#fbcfe8", bgColor: "#fdf2f8", charId: null },
-    { level: 6,  emoji: "🍎", ko: "황금 사과",     vi: "Táo đỏ",     radius: 52,  score: 21,  color: "#dc2626", rimColor: "#fca5a5", bgColor: "#fef2f2", charId: null },
-    { level: 7,  emoji: "💛", ko: "나룡이 캡슐",   vi: "Naryong",    radius: 62,  score: 28,  color: "#eab308", rimColor: "#fef08a", bgColor: "#fef9c3", charId: "naryong",    badge: "Zzz" },
-    { level: 8,  emoji: "🩷", ko: "뚱룡이 캡슐",   vi: "Ttungryong", radius: 72,  score: 36,  color: "#f472b6", rimColor: "#fbcfe8", bgColor: "#fce7f3", charId: "ttungryong", badge: "🍩" },
-    { level: 9,  emoji: "💙", ko: "귀룡이 캡슐",   vi: "Gwiryeong",  radius: 84,  score: 45,  color: "#38bdf8", rimColor: "#bae6fd", bgColor: "#e0f2fe", charId: "gwiryeong",  badge: "✨" },
-    { level: 10, emoji: "💚", ko: "꼬룡이 캡슐",   vi: "Kkoryong",   radius: 97,  score: 55,  color: "#10b981", rimColor: "#a7f3d0", bgColor: "#d1fae5", charId: "kkoryong",   badge: "😆" },
-    { level: 11, emoji: "🍉", ko: "수박왕관 레전드", vi: "Vua Dưa Hấu", radius: 112, score: 66,  color: "#16a34a", rimColor: "#fde047", bgColor: "#dcfce7", charId: "kkoryong",   badge: "" },
+    { level: 1,  emoji: "🍒", ko: "루비 체리",      vi: "Anh đào",    radius: 19,  score: 1,   color: "#e11d48", rimColor: "#fda4af", bgColor: "#ffe4e6", charId: null },
+    { level: 2,  emoji: "🍓", ko: "탱글 딸기",      vi: "Dâu tây",    radius: 25,  score: 3,   color: "#f43f5e", rimColor: "#fecdd3", bgColor: "#fff1f2", charId: null },
+    { level: 3,  emoji: "🍇", ko: "보라 포도",      vi: "Nho tím",    radius: 32,  score: 6,   color: "#7c3aed", rimColor: "#c4b5fd", bgColor: "#ede9fe", charId: null },
+    { level: 4,  emoji: "🍊", ko: "한라봉",        vi: "Quýt ngọt",  radius: 39,  score: 10,  color: "#f97316", rimColor: "#fed7aa", bgColor: "#ffedd5", charId: null },
+    { level: 5,  emoji: "🍩", ko: "딸기 도넛",      vi: "Bánh donut", radius: 47,  score: 15,  color: "#ec4899", rimColor: "#fbcfe8", bgColor: "#fdf2f8", charId: null },
+    { level: 6,  emoji: "🍎", ko: "황금 사과",      vi: "Táo đỏ",     radius: 56,  score: 21,  color: "#dc2626", rimColor: "#fca5a5", bgColor: "#fef2f2", charId: null },
+    { level: 7,  emoji: "💛", ko: "나룡이 각성!",    vi: "Naryong",    radius: 66,  score: 28,  color: "#eab308", rimColor: "#fef08a", bgColor: "#fef9c3", charId: "naryong",    badge: "Zzz" },
+    { level: 8,  emoji: "🩷", ko: "뚱룡이 각성!",    vi: "Ttungryong", radius: 77,  score: 36,  color: "#f472b6", rimColor: "#fbcfe8", bgColor: "#fce7f3", charId: "ttungryong", badge: "🍩" },
+    { level: 9,  emoji: "💙", ko: "귀룡이 각성!",    vi: "Gwiryeong",  radius: 89,  score: 45,  color: "#38bdf8", rimColor: "#bae6fd", bgColor: "#e0f2fe", charId: "gwiryeong",  badge: "✨" },
+    { level: 10, emoji: "💚", ko: "꼬룡이 각성!",    vi: "Kkoryong",   radius: 102, score: 55,  color: "#10b981", rimColor: "#a7f3d0", bgColor: "#d1fae5", charId: "kkoryong",   badge: "😆" },
+    { level: 11, emoji: "🍉", ko: "수박왕관 레전드!", vi: "Vua Dưa Hấu", radius: 116, score: 66, color: "#16a34a", rimColor: "#fde047", bgColor: "#dcfce7", charId: "kkoryong",   badge: "" },
   ];
 
   const MAX_LEVEL = 11;
   const DOUBLE_WATERMELON_BONUS = 500;
-  // Authentic Aladdin X drop pool: ONLY Tiers 1..5 can be dropped by the cloud!
-  const DROP_WEIGHTED_POOL = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5];
+  // Authentic Aladdin X drop pool: ONLY Tiers 1..5 can be dropped!
+  const DROP_WEIGHTED_POOL = [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5];
 
   const BOARD_W = 420;
-  const BOARD_H = 580;
+  const BOARD_H = 560;
   const DROP_Y = 48;
-  const DANGER_Y = 104;
+  const DANGER_Y = 108;
   const WALL_T = 64;
-  const DROP_COOLDOWN_MS = 420;
-  const BORN_GRACE_MS = 1350;
+  const DROP_COOLDOWN_MS = 340;
+  const BORN_GRACE_MS = 1250;
   const DANGER_LIMIT_SEC = 2.5;
-  const COMBO_WINDOW_SEC = 1.65;
-  const FEVER_DURATION_SEC = 5.5;
-  const BEST_STORAGE_KEY = "kkoryong_suika_3d_best_v1";
+  const COMBO_WINDOW_SEC = 1.75;
+  const FEVER_DURATION_SEC = 6.5;
+  const BEST_STORAGE_KEY = "kkoryong_suika_3d_best_v2";
 
-  // ===== I18N (한·베 / 한국어 / Tiếng Việt) =====
+  // ===== I18N =====
   const LANG_MODES = ["both", "ko", "vi"];
   let langIdx = 0;
   const getLang = () => LANG_MODES[langIdx];
 
   function tierLabel(t) {
-    const l = getLang();
-    if (l === "vi") return `${t.emoji} ${t.vi}`;
-    if (l === "ko") return `${t.emoji} ${t.ko}`;
-    return `${t.emoji} ${t.ko}`;
+    return getLang() === "vi" ? `${t.emoji} ${t.vi}` : `${t.emoji} ${t.ko}`;
   }
 
   // ===== DOM ELEMENTS =====
@@ -56,9 +53,14 @@
   const nextCanvas = document.getElementById("next-canvas");
   const nctx = nextCanvas.getContext("2d");
 
+  const scoreCardEl = document.getElementById("score-card");
   const scoreValEl = document.getElementById("score-val");
   const bestValEl = document.getElementById("best-val");
-  const appTitleEl = document.getElementById("app-title");
+  const feverMeterBox = document.getElementById("fever-meter-box");
+  const feverMeterLbl = document.getElementById("fever-meter-lbl");
+  const feverMeterPct = document.getElementById("fever-meter-pct");
+  const feverBarFill = document.getElementById("fever-bar-fill");
+
   const btnLang = document.getElementById("btn-lang");
   const btnRestart = document.getElementById("btn-restart");
   const btnPlayAgain = document.getElementById("btn-play-again");
@@ -72,13 +74,20 @@
   const lblHammerEl = document.getElementById("lbl-hammer");
   const lblSwapEl = document.getElementById("lbl-swap");
 
+  const impactFlashEl = document.getElementById("impact-flash");
+  const tensionVignetteEl = document.getElementById("tension-vignette");
   const feverBadge = document.getElementById("fever-badge");
+  const shotClockPill = document.getElementById("shot-clock-pill");
   const hammerBanner = document.getElementById("hammer-banner");
   const hammerBannerTxt = document.getElementById("hammer-banner-txt");
   const btnCancelHammer = document.getElementById("btn-cancel-hammer");
-  const milestoneToast = document.getElementById("milestone-toast");
+  const heroCutin = document.getElementById("hero-cutin");
+  const cutinImg = document.getElementById("cutin-img");
+  const cutinSub = document.getElementById("cutin-sub");
+  const cutinMain = document.getElementById("cutin-main");
   const dangerPill = document.getElementById("danger-pill");
   const startHint = document.getElementById("start-hint");
+
   const gameoverOverlay = document.getElementById("gameover-overlay");
   const goCharImg = document.getElementById("go-char-img");
   const goBestTierEl = document.getElementById("go-best-tier");
@@ -88,7 +97,6 @@
   const goNewBestEl = document.getElementById("go-new-best");
   const evoStrip = document.getElementById("evo-strip");
 
-  // Official 4 Dragon Brothers DOM Image Pool (Zero CORS mismatch!)
   const CHAR_IMGS = {
     kkoryong: document.getElementById("char-kkoryong"),
     ttungryong: document.getElementById("char-ttungryong"),
@@ -96,21 +104,25 @@
     naryong: document.getElementById("char-naryong"),
   };
 
-  // ===== AUDIO PLACEHOLDER HOOKS (Luxury SFX will be plugged in as the final step!) =====
+  // ===== AUDIO PLACEHOLDER HOOKS (Luxury ElevenLabs SFX will be added last!) =====
   const sfxHook = {
     drop: () => {},
+    land: () => {},
     merge: () => {},
+    feverStart: () => {},
     doubleWatermelon: () => {},
     shake: () => {},
     hammer: () => {},
     swap: () => {},
+    shotTick: () => {},
+    dangerHeartbeat: () => {},
     gameOver: () => {},
   };
 
   // ===== GAME STATE =====
   let engine = null;
   let world = null;
-  const activeFruits = new Map(); // Matter body.id -> metadata
+  const activeFruits = new Map();
   let pendingMerges = [];
 
   let score = 0;
@@ -127,12 +139,27 @@
   let dropCount = 0;
   let highestLevelReached = 1;
   let gameOver = false;
-  let dangerSec = 0;
 
-  // Combo & Fever
+  // High-Impact & Tension State!
+  let hitStopSec = 0;
+  let flashAlpha = 0;
+  let speedLinesSec = 0;
+  let cutinTimer = 0;
+  let scoreBumpTimer = 0;
+
+  let dangerSec = 0;
+  let tensionLevel = 0; // 0..1 based on stack height & overflow!
+  let dangerFruitId = null;
+
+  // Shot Clock (after 1st drop, forces brisk exciting arcade rhythm!)
+  let shotClockMax = 6.5;
+  let shotClockRemain = 6.5;
+
+  // Combo & FEVER OVERDRIVE Gauge (0..100%)
   let comboCount = 0;
   let maxCombo = 0;
   let comboTimer = 0;
+  let feverCharge = 0; // 0..100
   let feverTimer = 0;
 
   // Boosters
@@ -142,12 +169,12 @@
   let hammerMode = false;
   let shakeCooldown = 0;
 
-  // Floating 2D popups & toasts
+  // Near-miss electric spark pairs (recomputed every frame!)
+  let nearMissPairs = [];
+
   const popups = [];
-  let toastTimer = 0;
   let isPointerDragging = false;
   let dragStartClientX = 0;
-  let dragStartDropX = 0;
 
   // ===== HELPERS =====
   function pickDropLevel() {
@@ -161,24 +188,38 @@
     return Math.max(r + 6, Math.min(BOARD_W - r - 6, x));
   }
 
-  function vibrate(ms) {
+  function vibrate(pattern) {
     try {
-      if (navigator.vibrate) navigator.vibrate(ms);
+      if (navigator.vibrate) navigator.vibrate(pattern);
     } catch (_) {}
   }
 
-  function showToast(msg, duration = 2.0) {
-    if (!milestoneToast) return;
-    milestoneToast.textContent = msg;
-    milestoneToast.hidden = false;
-    toastTimer = duration;
+  function triggerFlash(strength = 0.55) {
+    flashAlpha = Math.max(flashAlpha, Math.min(0.95, strength));
+  }
+
+  function showCutin(sub, main, charId = null, duration = 1.15) {
+    if (!heroCutin) return;
+    cutinSub.textContent = sub;
+    cutinMain.textContent = main;
+    if (charId && CHAR_IMGS[charId]) {
+      cutinImg.src = `assets/chars/${charId}.png`;
+      cutinImg.hidden = false;
+    } else {
+      cutinImg.hidden = true;
+    }
+    heroCutin.hidden = false;
+    // Restart slam CSS animation cleanly
+    heroCutin.style.animation = "none";
+    void heroCutin.offsetWidth;
+    heroCutin.style.animation = "";
+    cutinTimer = duration;
   }
 
   function addPopup(x, y, text, color = "#ea580c", scale = 1.0) {
     popups.push({ x, y, text, color, scale, age: 0, maxAge: 0.95 });
   }
 
-  // Predict exact Y where the held fruit would first land (ghost preview!)
   function computeGhostLandingY(x, radius) {
     let landingY = BOARD_H - radius;
     activeFruits.forEach((meta) => {
@@ -194,6 +235,11 @@
       }
     });
     return Math.max(DROP_Y + 24, landingY);
+  }
+
+  function currentShotClockDuration() {
+    // Starts snappy (6.5s) and tightens to 4.5s at high score for rising adrenaline!
+    return Math.max(4.5, 6.5 - Math.floor(score / 350) * 0.4);
   }
 
   // ===== UI RENDERING =====
@@ -250,7 +296,6 @@
     const cy = h * 0.5;
     const r = Math.min(21, 11 + t.level * 1.9);
 
-    // Glossy 3D sphere mini preview
     const grad = nctx.createRadialGradient(cx - r * 0.32, cy - r * 0.35, r * 0.12, cx, cy, r);
     grad.addColorStop(0, "#ffffff");
     grad.addColorStop(0.28, t.rimColor);
@@ -261,7 +306,6 @@
     nctx.fillStyle = grad;
     nctx.fill();
 
-    // Cute mini emoji icon centered
     nctx.font = `${Math.round(r * 1.1)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
     nctx.textAlign = "center";
     nctx.textBaseline = "middle";
@@ -276,6 +320,14 @@
     }
     bestValEl.textContent = bestScore.toLocaleString();
 
+    // Fever Overdrive Meter
+    const feverOn = feverTimer > 0 && !gameOver;
+    const pct = feverOn ? Math.round((feverTimer / FEVER_DURATION_SEC) * 100) : Math.round(feverCharge);
+    feverBarFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    feverMeterPct.textContent = feverOn ? `${Math.ceil(feverTimer)}s!` : `${pct}%`;
+    feverMeterLbl.textContent = feverOn ? "🔥 OVERDRIVE!" : "⚡ FEVER";
+    feverMeterBox.classList.toggle("is-hot", feverOn || feverCharge >= 75);
+
     cntShakeEl.textContent = String(shakeCharges);
     cntHammerEl.textContent = String(hammerCharges);
     cntSwapEl.textContent = String(swapCharges);
@@ -287,19 +339,17 @@
     stageWrap.classList.toggle("is-hammer-mode", hammerMode);
     hammerBanner.hidden = !hammerMode;
 
-    const feverOn = feverTimer > 0 && !gameOver;
     feverBadge.hidden = !feverOn;
     stageWrap.classList.toggle("is-fever", feverOn);
+    stageWrap.classList.toggle("is-danger", dangerSec > 0 || tensionLevel >= 0.72);
     if (feverOn) {
-      const mult = Math.min(3, 1 + Math.max(1, comboCount - 1) * 0.5);
-      feverBadge.textContent = `🔥 FEVER x${mult.toFixed(1)}! (${Math.ceil(feverTimer)}s)`;
+      feverBadge.textContent = `🔥 FEVER OVERDRIVE x2.5!! (${Math.ceil(feverTimer)}s)`;
     }
   }
 
   function updateLanguageUI() {
     const l = getLang();
     btnLang.textContent = l === "both" ? "한·베" : l === "ko" ? "한국어" : "VI";
-    appTitleEl.textContent = l === "vi" ? "Suika 3D Kkoryong" : "3D 꼬룡이 수박";
     lblShakeEl.textContent = l === "vi" ? "Lắc hộp" : "흔들기";
     lblHammerEl.textContent = l === "vi" ? "Búa đập" : "뿅망치";
     lblSwapEl.textContent = l === "vi" ? "Đổi quả" : "바꾸기";
@@ -309,10 +359,10 @@
         ? "🔨 없앨 구슬을 톡! 터치하세요!"
         : "🔨 없앨 구슬을 톡! · Chạm để xóa!";
     startHint.textContent = l === "vi"
-      ? "👆 Kéo trái/phải để ngắm, thả tay để rơi!"
+      ? "👆 Kéo trái/phải để ngắm, thả tay rơi mạnh!"
       : l === "ko"
-        ? "👆 화면을 좌우로 끌어 조준하고, 손을 떼면 톡! 낙하!"
-        : "👆 좌우로 끌어 조준, 손 떼면 톡! · Kéo thả để rơi!";
+        ? "👆 좌우로 끌어 조준하고 손 떼면 쾅! 낙하!"
+        : "👆 좌우 조준, 손 떼면 쾅! · Kéo thả để rơi!";
     btnPlayAgain.textContent = l === "vi" ? "🔄 Chơi lại!" : l === "ko" ? "🔄 다시 도전!" : "🔄 다시 도전! · Chơi lại!";
   }
 
@@ -324,11 +374,11 @@
     const clampedY = Math.min(BOARD_H - r - 1, Math.max(18, y));
 
     const body = Bodies.circle(clampedX, clampedY, r, {
-      density: 0.0014 + level * 0.00032,
-      restitution: 0.14,
-      friction: 0.24,
-      frictionStatic: 0.34,
-      frictionAir: 0.008,
+      density: 0.0016 + level * 0.00038,
+      restitution: 0.16,
+      friction: 0.22,
+      frictionStatic: 0.30,
+      frictionAir: 0.007,
       slop: 0.02,
       label: `fruit_${level}`,
     });
@@ -339,12 +389,12 @@
       level,
       bornAt: performance.now(),
       merged: false,
-      scaleX: opts.pop ? 0.55 : 1.0,
-      scaleY: opts.pop ? 0.55 : 1.0,
-      velScaleX: opts.pop ? 7.5 : 0,
-      velScaleY: opts.pop ? 7.5 : 0,
+      landedOnce: Boolean(opts.pop),
+      scaleX: opts.pop ? 0.45 : 1.0,
+      scaleY: opts.pop ? 0.45 : 1.0,
+      velScaleX: opts.pop ? 11.5 : 0,
+      velScaleY: opts.pop ? 11.5 : 0,
       blinkPhase: Math.random() * 6,
-      hitFlash: opts.pop ? 1.0 : 0,
     };
     activeFruits.set(body.id, meta);
     World.add(world, body);
@@ -355,21 +405,22 @@
     const mA = activeFruits.get(bodyA.id);
     const mB = activeFruits.get(bodyB.id);
 
-    // Subtle impact squash on landing!
-    if (mA && (!mB || mA.level !== mB.level)) {
-      const spd = Math.hypot(bodyA.velocity.x, bodyA.velocity.y);
-      if (spd > 3.2) {
-        mA.scaleX = Math.min(1.18, mA.scaleX + 0.08);
-        mA.scaleY = Math.max(0.84, mA.scaleY - 0.08);
+    // Weighty landing thump + 3D dust/impact ring!
+    [mA, mB].forEach((m) => {
+      if (!m) return;
+      const spd = Math.hypot(m.body.velocity.x, m.body.velocity.y);
+      if (spd > 3.0) {
+        m.scaleX = Math.min(1.24, m.scaleX + 0.12);
+        m.scaleY = Math.max(0.76, m.scaleY - 0.12);
+        if (!m.landedOnce) {
+          m.landedOnce = true;
+          sfxHook.land(m.level, spd);
+          if (window.SUIKA_3D) {
+            window.SUIKA_3D.spawnLandFX(m.body.position.x, m.body.position.y, m.tier.radius, m.tier.rimColor);
+          }
+        }
       }
-    }
-    if (mB && (!mA || mA.level !== mB.level)) {
-      const spd = Math.hypot(bodyB.velocity.x, bodyB.velocity.y);
-      if (spd > 3.2) {
-        mB.scaleX = Math.min(1.18, mB.scaleX + 0.08);
-        mB.scaleY = Math.max(0.84, mB.scaleY - 0.08);
-      }
-    }
+    });
 
     if (!mA || !mB) return;
     if (mA.merged || mB.merged) return;
@@ -378,6 +429,26 @@
     mA.merged = true;
     mB.merged = true;
     pendingMerges.push({ mA, mB });
+  }
+
+  function activateFeverOverdrive() {
+    feverCharge = 0;
+    feverTimer = FEVER_DURATION_SEC;
+    speedLinesSec = Math.max(speedLinesSec, 1.4);
+    triggerFlash(0.72);
+    hitStopSec = Math.max(hitStopSec, 0.075);
+    sfxHook.feverStart();
+    vibrate([30, 20, 50]);
+
+    // Reward player with +1 free booster refill (prioritizes lowest charge!)
+    if (shakeCharges <= hammerCharges && shakeCharges <= swapCharges) {
+      shakeCharges += 1;
+    } else if (hammerCharges <= swapCharges) {
+      hammerCharges += 1;
+    } else {
+      swapCharges += 1;
+    }
+    showCutin("⚡ 100% OVERDRIVE · BOOSTER +1!", "🔥 FEVER x2.5!!", "kkoryong", 1.55);
   }
 
   function processPendingMerges() {
@@ -391,13 +462,12 @@
       const midY = (mA.body.position.y + mB.body.position.y) * 0.5;
       const lv = mA.level;
 
-      // Remove merged pair cleanly
       World.remove(world, mA.body);
       World.remove(world, mB.body);
       activeFruits.delete(mA.body.id);
       activeFruits.delete(mB.body.id);
 
-      // Update combo & FEVER
+      // Combo Chain Tracker
       if (comboTimer > 0) {
         comboCount += 1;
       } else {
@@ -405,118 +475,164 @@
       }
       comboTimer = COMBO_WINDOW_SEC;
       if (comboCount > maxCombo) maxCombo = comboCount;
-      if (comboCount >= 2) {
-        feverTimer = FEVER_DURATION_SEC;
-      }
-      const feverMult = feverTimer > 0 ? Math.min(3.0, 1 + Math.max(0, comboCount - 1) * 0.5) : 1.0;
+
+      // Score bump animation
+      scoreBumpTimer = 0.22;
+      if (scoreCardEl) scoreCardEl.classList.add("is-bump");
+
+      const feverMult = feverTimer > 0 ? 2.5 : (comboCount >= 2 ? Math.min(2.2, 1 + (comboCount - 1) * 0.35) : 1.0);
 
       if (lv >= MAX_LEVEL) {
         // Authentic Aladdin X DOUBLE WATERMELON VANISH!!
         const gain = Math.round(DOUBLE_WATERMELON_BONUS * feverMult);
         score += gain;
+        hitStopSec = 0.095;
+        speedLinesSec = 2.0;
+        triggerFlash(0.95);
         sfxHook.doubleWatermelon();
-        vibrate([40, 30, 60]);
+        vibrate([50, 30, 80]);
         if (window.SUIKA_3D) {
-          window.SUIKA_3D.spawnMergeFX(midX, midY, 130, "#fde047", 12);
-          window.SUIKA_3D.spawnMergeFX(midX, midY, 95, "#22c55e", 11);
+          window.SUIKA_3D.spawnMergeFX(midX, midY, 135, "#fde047", 12, 4);
+          window.SUIKA_3D.spawnMergeFX(midX, midY, 100, "#22c55e", 11, 3);
         }
-        addPopup(midX, midY - 12, `🍉👑 DOUBLE VANISH! +${gain}`, "#16a34a", 1.35);
-        showToast("🍉👑 전설의 더블 수박 대폭발!! +500", 2.8);
+        addPopup(midX, midY - 12, `🍉👑 DOUBLE VANISH! +${gain}`, "#16a34a", 1.45);
+        showCutin("LEGENDARY CLEAR!!", `🍉👑 더블 수박 대폭발! +${gain}`, "kkoryong", 2.2);
         continue;
       }
 
       const nextLv = lv + 1;
       const nextTier = TIERS[nextLv];
       const spawned = createFruitBody(nextLv, midX, midY, { pop: true });
-      // Gentle controlled upward pop velocity (authentic Aladdin X feel, zero sky-launch explosions!)
       Body.setVelocity(spawned.body, {
-        x: (mA.body.velocity.x + mB.body.velocity.x) * 0.18,
-        y: Math.max(-2.6, (mA.body.velocity.y + mB.body.velocity.y) * 0.18 - 0.8),
+        x: (mA.body.velocity.x + mB.body.velocity.x) * 0.22,
+        y: Math.max(-3.0, (mA.body.velocity.y + mB.body.velocity.y) * 0.22 - 1.15),
       });
 
-      // Gentle radial nudge to immediate neighbors for juicy chain reaction feel
-      const pushR = nextTier.radius * 2.15;
+      // Punchy radial shockwave impulse to neighbors so chains cascade dramatically!
+      const pushR = nextTier.radius * 2.35;
       activeFruits.forEach((other) => {
         if (other.body.id === spawned.body.id) return;
         const dx = other.body.position.x - midX;
         const dy = other.body.position.y - midY;
         const dist = Math.hypot(dx, dy);
         if (dist > 1 && dist < pushR) {
-          const strength = (1 - dist / pushR) * (0.004 + nextLv * 0.0007);
+          const strength = (1 - dist / pushR) * (0.006 + nextLv * 0.0011);
           Body.applyForce(other.body, other.body.position, {
             x: (dx / dist) * strength,
-            y: (dy / dist) * strength - 0.001,
+            y: (dy / dist) * strength - 0.0015,
           });
+          other.scaleX = 1.12;
+          other.scaleY = 0.90;
         }
       });
 
-      const basePts = nextTier.score;
-      const gain = Math.round(basePts * feverMult);
+      const gain = Math.round(nextTier.score * feverMult);
       score += gain;
       sfxHook.merge(nextLv, comboCount);
-      vibrate(Math.min(45, 10 + nextLv * 3));
+      vibrate(Math.min(55, 14 + nextLv * 4 + comboCount * 6));
+
+      // REAL IMPACT JUICE: Hit-stop + Flash + 3D Camera Punch Zoom + Speed Lines!
+      if (nextLv >= 4 || comboCount >= 2) {
+        hitStopSec = Math.max(hitStopSec, Math.min(0.085, 0.032 + nextLv * 0.004 + (comboCount - 1) * 0.015));
+        triggerFlash(Math.min(0.85, 0.22 + nextLv * 0.045 + (comboCount - 1) * 0.14));
+      } else {
+        triggerFlash(0.14);
+      }
+      if (comboCount >= 2 || nextLv >= 7) {
+        speedLinesSec = Math.max(speedLinesSec, 0.75 + Math.min(0.9, comboCount * 0.2));
+      }
 
       if (window.SUIKA_3D) {
-        window.SUIKA_3D.spawnMergeFX(midX, midY, nextTier.radius, nextTier.color, nextLv);
+        window.SUIKA_3D.spawnMergeFX(midX, midY, nextTier.radius, nextTier.color, nextLv, comboCount);
       }
 
       const comboSuffix = comboCount >= 2 ? ` 🔥${comboCount}x!` : "";
-      addPopup(midX, midY - nextTier.radius * 0.45, `+${gain}${comboSuffix}`, nextTier.color, 0.95 + Math.min(0.45, nextLv * 0.04));
+      addPopup(midX, midY - nextTier.radius * 0.45, `+${gain}${comboSuffix}`, nextTier.color, 1.05 + Math.min(0.55, nextLv * 0.045 + (comboCount - 1) * 0.12));
 
-      // First-time high-tier evolution milestone celebration!
-      if (nextLv > highestLevelReached) {
+      // Charge FEVER OVERDRIVE gauge!
+      if (feverTimer <= 0) {
+        feverCharge = Math.min(100, feverCharge + 10 + nextLv * 2.5 + Math.max(0, comboCount - 1) * 14);
+        if (feverCharge >= 100) {
+          activateFeverOverdrive();
+        }
+      }
+
+      // Big Impact Cut-In on EVERY Dragon Brother Awakening (T7..T11) or 2+ Combo!
+      const isNewMilestone = nextLv > highestLevelReached;
+      if (isNewMilestone) {
         highestLevelReached = nextLv;
         refreshEvoStrip();
-        if (nextLv >= 7) {
-          showToast(`✨ ${tierLabel(nextTier)} 탄생!!`, 2.2);
+      }
+      if (nextLv >= 7) {
+        if (isNewMilestone) {
+          shakeCharges += 1;
+          showCutin(`✨ NEW TIER ${nextLv} · 흔들기 +1!`, tierLabel(nextTier), nextTier.charId, 1.55);
+        } else {
+          showCutin(comboCount >= 2 ? `🔥 ${comboCount} COMBO AWAKEN!!` : `⚡ DRAGON AWAKENING!!`, tierLabel(nextTier), nextTier.charId, 1.35);
         }
+      } else if (comboCount >= 2 && cutinTimer <= 0.1) {
+        const subTxt = comboCount >= 4 ? "ULTRA MEGA CHAIN!!" : comboCount === 3 ? "SUPER CHAIN!!" : "DOUBLE COMBO!!";
+        showCutin(subTxt, `🔥 ${comboCount} COMBO! +${gain}`, comboCount >= 3 ? "kkoryong" : null, 1.05);
       }
     }
     updateHUD();
   }
 
-  function dropHeldFruit() {
+  function dropHeldFruit(isAutoShot = false) {
     if (gameOver || !canDrop || hammerMode) return;
     const lv = heldLevel;
     const x = clampDropX(dropX, lv);
-    createFruitBody(lv, x, DROP_Y, { pop: false });
+    const meta = createFruitBody(lv, x, DROP_Y, { pop: false });
+    // Crisp downward drop kick so it slams in briskly!
+    Body.setVelocity(meta.body, { x: 0, y: 2.8 });
+
     dropCount += 1;
     if (dropCount === 1 && startHint) startHint.classList.add("is-hidden");
+    if (isAutoShot) {
+      addPopup(x, DROP_Y + 34, "⏱️ AUTO DROP!", "#dc2626", 1.1);
+      vibrate([20, 20]);
+    } else {
+      vibrate(10);
+    }
 
     sfxHook.drop(lv);
-    vibrate(8);
-
     heldLevel = nextLevel;
     nextLevel = pickDropLevel();
     dropX = clampDropX(dropX, heldLevel);
     canDrop = false;
     cooldownTimer = DROP_COOLDOWN_MS / 1000;
 
+    // Reset Shot Clock for next drop!
+    shotClockMax = currentShotClockDuration();
+    shotClockRemain = shotClockMax;
+
     drawNextPreview();
     updateHUD();
   }
 
-  // ===== 3 STRATEGIC BOOSTERS (GLOBAL BENCHMARK) =====
+  // ===== 3 STRATEGIC BOOSTERS =====
   function triggerShakeBooster() {
     if (gameOver || shakeCharges <= 0 || shakeCooldown > 0 || activeFruits.size === 0) return;
     shakeCharges -= 1;
-    shakeCooldown = 1.1;
+    shakeCooldown = 1.0;
     sfxHook.shake();
-    vibrate([25, 25, 35]);
+    vibrate([30, 25, 45]);
+    triggerFlash(0.28);
+    speedLinesSec = Math.max(speedLinesSec, 0.55);
 
     if (window.SUIKA_3D) window.SUIKA_3D.triggerBoxShake();
     const dir = Math.random() < 0.5 ? -1 : 1;
     activeFruits.forEach((meta) => {
       const b = meta.body;
-      const massFactor = Math.min(1.8, 0.5 + meta.level * 0.14);
+      const massFactor = Math.min(1.75, 0.52 + meta.level * 0.13);
       Body.setVelocity(b, {
-        x: b.velocity.x + dir * (3.2 + Math.random() * 2.5) / massFactor,
-        y: b.velocity.y - (5.2 + Math.random() * 2.4) / massFactor,
+        x: b.velocity.x + dir * (4.2 + Math.random() * 3.0) / massFactor,
+        y: b.velocity.y - (6.4 + Math.random() * 2.8) / massFactor,
       });
-      meta.scaleX = 1.14;
-      meta.scaleY = 0.88;
+      meta.scaleX = 1.18;
+      meta.scaleY = 0.84;
     });
-    showToast(getLang() === "vi" ? "📳 LẮC HỘP!!" : "📳 3D 상자 흔들기!!", 1.2);
+    showCutin("QUAKE BOOST!", getLang() === "vi" ? "📳 LẮC HỘP!!" : "📳 3D 수조 대지진!!", null, 0.85);
     updateHUD();
   }
 
@@ -539,7 +655,7 @@
       const rad = window.SUIKA_3D ? window.SUIKA_3D.projectRadius(meta.body.position.x, meta.body.position.y, meta.tier.radius) : meta.tier.radius;
       if (!proj) return;
       const d = Math.hypot(sx - proj.x, sy - proj.y);
-      if (d <= rad * 1.18 && d < bestDist) {
+      if (d <= rad * 1.22 && d < bestDist) {
         bestDist = d;
         bestMeta = meta;
       }
@@ -554,13 +670,15 @@
 
     hammerCharges -= 1;
     hammerMode = false;
+    hitStopSec = 0.055;
+    triggerFlash(0.45);
     sfxHook.hammer();
-    vibrate(30);
+    vibrate(35);
 
     if (window.SUIKA_3D) {
-      window.SUIKA_3D.spawnMergeFX(x, y, tier.radius * 1.15, "#f43f5e", Math.max(4, tier.level));
+      window.SUIKA_3D.spawnMergeFX(x, y, tier.radius * 1.25, "#f43f5e", Math.max(5, tier.level), 2);
     }
-    addPopup(x, y - 10, "🔨 POP!", "#f43f5e", 1.15);
+    addPopup(x, y - 10, "🔨 SMASH POP!!", "#f43f5e", 1.28);
     updateHUD();
     return true;
   }
@@ -572,8 +690,9 @@
     heldLevel = nextLevel;
     nextLevel = tmp;
     dropX = clampDropX(dropX, heldLevel);
+    shotClockRemain = Math.min(shotClockMax, shotClockRemain + 1.5);
     sfxHook.swap();
-    vibrate(10);
+    vibrate(12);
     drawNextPreview();
     updateHUD();
   }
@@ -583,8 +702,9 @@
     if (gameOver) return;
     gameOver = true;
     hammerMode = false;
+    triggerFlash(0.8);
     sfxHook.gameOver();
-    vibrate([40, 40, 80]);
+    vibrate([60, 40, 100]);
 
     const isNewBest = score > 0 && score >= bestScore;
     const topTier = TIERS[highestLevelReached] || TIERS[1];
@@ -601,6 +721,8 @@
 
     gameoverOverlay.hidden = false;
     dangerPill.hidden = true;
+    shotClockPill.hidden = true;
+    heroCutin.hidden = true;
     updateHUD();
   }
 
@@ -612,6 +734,7 @@
     }
     activeFruits.clear();
     pendingMerges = [];
+    nearMissPairs = [];
     popups.length = 0;
 
     engine = Engine.create({
@@ -620,11 +743,10 @@
       enableSleeping: false,
     });
     engine.gravity.x = 0;
-    engine.gravity.y = 1.68;
+    engine.gravity.y = 2.08;
     world = engine.world;
 
-    // Static Container Walls (Left, Right, Floor)
-    const wallOpts = { isStatic: true, friction: 0.35, restitution: 0.1 };
+    const wallOpts = { isStatic: true, friction: 0.32, restitution: 0.12 };
     World.add(world, [
       Bodies.rectangle(-WALL_T * 0.5, BOARD_H * 0.5, WALL_T, BOARD_H + 300, wallOpts),
       Bodies.rectangle(BOARD_W + WALL_T * 0.5, BOARD_H * 0.5, WALL_T, BOARD_H + 300, wallOpts),
@@ -643,10 +765,21 @@
     dropCount = 0;
     highestLevelReached = 1;
     gameOver = false;
+    hitStopSec = 0;
+    flashAlpha = 0;
+    speedLinesSec = 0;
+    cutinTimer = 0;
     dangerSec = 0;
+    tensionLevel = 0;
+    dangerFruitId = null;
+
+    shotClockMax = 6.5;
+    shotClockRemain = 6.5;
+
     comboCount = 0;
     maxCombo = 0;
     comboTimer = 0;
+    feverCharge = 0;
     feverTimer = 0;
 
     shakeCharges = 3;
@@ -665,7 +798,8 @@
 
     gameoverOverlay.hidden = true;
     dangerPill.hidden = true;
-    milestoneToast.hidden = true;
+    shotClockPill.hidden = true;
+    heroCutin.hidden = true;
     if (startHint) startHint.classList.remove("is-hidden");
 
     refreshEvoStrip();
@@ -675,12 +809,28 @@
 
   // ===== FIXED-STEP SIMULATION =====
   function stepSimulation(dt) {
-    if (toastTimer > 0) {
-      toastTimer -= dt;
-      if (toastTimer <= 0 && milestoneToast) milestoneToast.hidden = true;
+    // Visual impact decays always tick smoothly
+    if (flashAlpha > 0) {
+      flashAlpha = Math.max(0, flashAlpha - dt * 3.8);
+      if (impactFlashEl) impactFlashEl.style.opacity = flashAlpha.toFixed(3);
+    }
+    if (speedLinesSec > 0) speedLinesSec = Math.max(0, speedLinesSec - dt);
+    if (cutinTimer > 0) {
+      cutinTimer -= dt;
+      if (cutinTimer <= 0 && heroCutin) heroCutin.hidden = true;
+    }
+    if (scoreBumpTimer > 0) {
+      scoreBumpTimer -= dt;
+      if (scoreBumpTimer <= 0 && scoreCardEl) scoreCardEl.classList.remove("is-bump");
     }
 
     if (gameOver) return;
+
+    // 💥 HIT-STOP FREEZE FRAMES (Brief fighting-game impact pause on big merges!)
+    if (hitStopSec > 0) {
+      hitStopSec = Math.max(0, hitStopSec - dt);
+      return;
+    }
 
     if (cooldownTimer > 0) {
       cooldownTimer -= dt;
@@ -702,56 +852,120 @@
       updateHUD();
     }
 
-    // Step Matter.js physics at fixed 60Hz equivalent
+    // ⏱️ ARCADE SHOT CLOCK (activates after 1st drop, pauses during Hammer mode)
+    if (dropCount >= 1 && canDrop && !hammerMode) {
+      shotClockRemain -= dt;
+      if (shotClockRemain <= 2.6 && shotClockRemain > 0) {
+        shotClockPill.hidden = false;
+        shotClockPill.textContent = `⏱️ ${shotClockRemain.toFixed(1)}s!!`;
+      } else {
+        shotClockPill.hidden = true;
+      }
+      if (shotClockRemain <= 0) {
+        shotClockPill.hidden = true;
+        dropHeldFruit(true);
+      }
+    } else {
+      shotClockPill.hidden = true;
+    }
+
+    // Step Matter.js physics
     Engine.update(engine, dt * 1000);
     processPendingMerges();
 
-    // Update elastic 3D Squash & Stretch springs + Danger Line check
+    // Near-miss same-tier electric spark detection + FEVER gentle magnetic snap!
+    nearMissPairs = [];
+    const list = Array.from(activeFruits.values());
+    for (let i = 0; i < list.length; i += 1) {
+      const a = list[i];
+      for (let j = i + 1; j < list.length; j += 1) {
+        const b = list[j];
+        if (a.level !== b.level) continue;
+        const dx = b.body.position.x - a.body.position.x;
+        const dy = b.body.position.y - a.body.position.y;
+        const dist = Math.hypot(dx, dy);
+        const touchDist = a.tier.radius + b.tier.radius;
+        const gap = dist - touchDist;
+        if (gap > -2 && gap < 22) {
+          nearMissPairs.push({ a, b, gap });
+          // During FEVER OVERDRIVE, gently pull near-miss twins together for insane combos!
+          if (feverTimer > 0 && dist > 1) {
+            const pull = 0.0022;
+            Body.applyForce(a.body, a.body.position, { x: (dx / dist) * pull, y: (dy / dist) * pull });
+            Body.applyForce(b.body, b.body.position, { x: (-dx / dist) * pull, y: (-dy / dist) * pull });
+          }
+        }
+      }
+    }
+
+    // Elastic 3D Squash & Stretch + Stack Tension Height + Danger Line Overflow!
     const nowMs = performance.now();
-    let anyOverLine = false;
+    let highestSettledTopY = BOARD_H;
+    let highestOverMeta = null;
+
     activeFruits.forEach((meta) => {
-      // Critically-damped spring back toward (1.0, 1.0)
-      const k = 155;
-      const damp = 14;
+      const k = 175;
+      const damp = 13.5;
       const ax = (1.0 - meta.scaleX) * k - meta.velScaleX * damp;
       const ay = (1.0 - meta.scaleY) * k - meta.velScaleY * damp;
       meta.velScaleX += ax * dt;
       meta.velScaleY += ay * dt;
-      meta.scaleX = Math.max(0.45, Math.min(1.42, meta.scaleX + meta.velScaleX * dt));
-      meta.scaleY = Math.max(0.45, Math.min(1.42, meta.scaleY + meta.velScaleY * dt));
-      if (meta.hitFlash > 0) meta.hitFlash = Math.max(0, meta.hitFlash - dt * 3.5);
+      meta.scaleX = Math.max(0.42, Math.min(1.48, meta.scaleX + meta.velScaleX * dt));
+      meta.scaleY = Math.max(0.42, Math.min(1.48, meta.scaleY + meta.velScaleY * dt));
 
       const ageMs = nowMs - meta.bornAt;
       if (ageMs > BORN_GRACE_MS) {
         const topY = meta.body.position.y - meta.tier.radius;
-        if (topY < DANGER_Y) {
-          anyOverLine = true;
+        if (topY < highestSettledTopY) {
+          highestSettledTopY = topY;
+        }
+        if (topY < DANGER_Y && (!highestOverMeta || topY < highestOverMeta.body.position.y - highestOverMeta.tier.radius)) {
+          highestOverMeta = meta;
         }
       }
     });
 
-    if (anyOverLine) {
+    // Stack height ratio (starts building tension at 60% full -> maxes out at danger line!)
+    const fillRatio = Math.max(0, Math.min(1, (BOARD_H - highestSettledTopY) / (BOARD_H - DANGER_Y)));
+    const targetTension = fillRatio > 0.58 ? Math.min(1, (fillRatio - 0.58) / 0.42) : 0;
+    tensionLevel += (targetTension - tensionLevel) * Math.min(1, dt * 6);
+
+    if (highestOverMeta) {
+      dangerFruitId = highestOverMeta.body.id;
       dangerSec += dt;
+      tensionLevel = 1.0;
       const remain = Math.max(0, DANGER_LIMIT_SEC - dangerSec);
       dangerPill.hidden = false;
-      dangerPill.textContent = `⚠️ ${remain.toFixed(1)}s`;
+      dangerPill.textContent = `🚨 DANGER ${remain.toFixed(1)}s!`;
       if (dangerSec >= DANGER_LIMIT_SEC) {
         triggerGameOver();
       }
     } else {
-      dangerSec = Math.max(0, dangerSec - dt * 2.2);
+      dangerFruitId = null;
+      dangerSec = Math.max(0, dangerSec - dt * 2.4);
       if (dangerSec <= 0.05) dangerPill.hidden = true;
     }
+
+    // Heartbeat Crimson Vignette pulsing with Tension!
+    if (tensionVignetteEl) {
+      if (tensionLevel > 0.05) {
+        const pulse = 0.55 + Math.abs(Math.sin(nowMs * 0.009 * (1 + tensionLevel))) * 0.45;
+        tensionVignetteEl.style.opacity = (tensionLevel * pulse * 0.92).toFixed(3);
+      } else {
+        tensionVignetteEl.style.opacity = "0";
+      }
+    }
+    stageWrap.classList.toggle("is-danger", dangerSec > 0 || tensionLevel >= 0.72);
 
     // Update floating score popups
     for (let i = popups.length - 1; i >= 0; i -= 1) {
       popups[i].age += dt;
-      popups[i].y -= 36 * dt;
+      popups[i].y -= 42 * dt;
       if (popups[i].age >= popups[i].maxAge) popups.splice(i, 1);
     }
   }
 
-  // ===== RETINA 2D OVERLAY RENDERER (KAWAII FACES + OFFICIAL 4 DRAGON BROTHERS + POPUPS) =====
+  // ===== RETINA 2D OVERLAY RENDERER (SPEED LINES + SPARKS + PANIC FACES + 4 DRAGONS + POPUPS) =====
   function syncFxCanvasSize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = stageWrap.clientWidth || 400;
@@ -766,13 +980,71 @@
     return { w, h };
   }
 
-  function drawKawaiiFace(ctx, x, y, r, angle, blink, level) {
+  function drawAnimeSpeedLines(ctx, w, h, tNow, intensity) {
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle * 0.45);
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const maxR = Math.hypot(w, h) * 0.65;
+    const rays = 28;
+    for (let i = 0; i < rays; i += 1) {
+      const a = (i / rays) * Math.PI * 2 + Math.sin(tNow * 14 + i) * 0.04;
+      const inner = maxR * (0.42 + ((i * 37) % 10) * 0.025);
+      ctx.strokeStyle = i % 2 === 0
+        ? `rgba(255, 255, 255, ${0.42 * intensity})`
+        : `rgba(254, 240, 138, ${0.38 * intensity})`;
+      ctx.lineWidth = 2.5 + (i % 3) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawKawaiiFace(ctx, x, y, r, angle, blink, level, isPanicking, tNow) {
+    ctx.save();
+    const jitterX = isPanicking ? Math.sin(tNow * 55) * 1.6 : 0;
+    ctx.translate(x + jitterX, y);
+    ctx.rotate(angle * 0.42);
     const eyeOffX = r * 0.28;
     const eyeY = -r * 0.04;
-    const eyeR = Math.max(1.8, r * 0.11);
+    const eyeR = Math.max(1.9, r * 0.115);
+
+    if (isPanicking) {
+      // PANIC FACE: wide anxious white eyes + tiny pupil + shaky "O" mouth + blue sweat drop!
+      [-eyeOffX, eyeOffX].forEach((ex) => {
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#2b1810";
+        ctx.lineWidth = Math.max(1.3, r * 0.055);
+        ctx.beginPath();
+        ctx.arc(ex, eyeY, eyeR * 1.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#2b1810";
+        ctx.beginPath();
+        ctx.arc(ex, eyeY, eyeR * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Anxious "O" mouth
+      ctx.fillStyle = "#991b1b";
+      ctx.beginPath();
+      ctx.ellipse(0, eyeY + eyeR * 1.45, eyeR * 0.72, eyeR * 0.92, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glossy animated blue sweat droplet!
+      const dropY = -r * 0.55 + ((tNow * 18) % 8);
+      ctx.fillStyle = "#38bdf8";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.52, dropY - eyeR * 1.2);
+      ctx.quadraticCurveTo(r * 0.52 + eyeR * 0.9, dropY + eyeR * 0.6, r * 0.52, dropY + eyeR * 1.0);
+      ctx.quadraticCurveTo(r * 0.52 - eyeR * 0.9, dropY + eyeR * 0.6, r * 0.52, dropY - eyeR * 1.2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
 
     // Rosy cheeks
     ctx.fillStyle = "rgba(255, 182, 193, 0.65)";
@@ -781,7 +1053,7 @@
     ctx.ellipse(eyeOffX * 1.45, eyeY + eyeR * 1.15, eyeR * 1.15, eyeR * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Eyes (cute periodic blink!)
+    // Eyes
     ctx.fillStyle = "#2b1810";
     ctx.strokeStyle = "#2b1810";
     ctx.lineWidth = Math.max(1.4, r * 0.065);
@@ -797,7 +1069,6 @@
         ctx.beginPath();
         ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
         ctx.fill();
-        // Sparkle glint
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         ctx.arc(ex - eyeR * 0.3, eyeY - eyeR * 0.3, eyeR * 0.36, 0, Math.PI * 2);
@@ -808,25 +1079,20 @@
 
     // Happy smile
     ctx.beginPath();
-    if (level === 5) {
-      // Donut wide cute grin
-      ctx.arc(0, eyeY + eyeR * 0.9, eyeR * 1.15, 0.1 * Math.PI, 0.9 * Math.PI);
-    } else {
-      ctx.arc(0, eyeY + eyeR * 0.85, eyeR * 0.95, 0.15 * Math.PI, 0.85 * Math.PI);
-    }
+    ctx.arc(0, eyeY + eyeR * 0.88, eyeR * (level === 5 ? 1.12 : 0.95), 0.14 * Math.PI, 0.86 * Math.PI);
     ctx.stroke();
     ctx.restore();
   }
 
-  function drawDragonInCrystalOrb(ctx, x, y, r, angle, tier, tNow) {
+  function drawDragonInCrystalOrb(ctx, x, y, r, angle, tier, tNow, isPanicking) {
     const img = CHAR_IMGS[tier.charId];
     if (!img || !img.complete || img.naturalWidth === 0) return;
 
+    const jitterX = isPanicking ? Math.sin(tNow * 52) * 2.0 : 0;
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x + jitterX, y);
     ctx.rotate(Math.sin(angle) * 0.14);
 
-    // Clip gently inside the 3D crystal gacha orb
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.90, 0, Math.PI * 2);
     ctx.clip();
@@ -835,7 +1101,6 @@
     const bob = Math.sin(tNow * 3.0 + tier.level) * (r * 0.04);
     ctx.drawImage(img, -drawSize * 0.5, -drawSize * 0.5 + bob, drawSize, drawSize);
 
-    // Glossy crystal dome overlay sheen on top of character so it truly sits INSIDE the 3D glass orb!
     const domeGrad = ctx.createRadialGradient(-r * 0.35, -r * 0.42, r * 0.08, 0, 0, r * 0.92);
     domeGrad.addColorStop(0, "rgba(255, 255, 255, 0.52)");
     domeGrad.addColorStop(0.32, "rgba(255, 255, 255, 0.10)");
@@ -845,22 +1110,21 @@
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.90, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
 
-    // Personality mini badge (Zzz / 🍩 / ✨ / 😆 / 👑)
-    if (tier.badge && r >= 22) {
+    const badgeTxt = isPanicking ? "💦" : tier.badge;
+    if (badgeTxt && r >= 22) {
       ctx.save();
-      ctx.font = `900 ${Math.round(Math.max(11, r * 0.32))}px 'Pretendard', sans-serif`;
+      ctx.font = `900 ${Math.round(Math.max(12, r * 0.32))}px 'Pretendard', sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const bx = x + r * 0.58;
-      const by = y - r * 0.56 + Math.sin(tNow * 4 + tier.level) * 2.5;
+      const by = y - r * 0.56 + Math.sin(tNow * 5 + tier.level) * 2.5;
       ctx.lineWidth = 3;
       ctx.strokeStyle = "rgba(255,255,255,0.92)";
-      ctx.strokeText(tier.badge, bx, by);
+      ctx.strokeText(badgeTxt, bx, by);
       ctx.fillStyle = tier.level === 7 ? "#6366f1" : "#ea580c";
-      ctx.fillText(tier.badge, bx, by);
+      ctx.fillText(badgeTxt, bx, by);
       ctx.restore();
     }
   }
@@ -878,13 +1142,14 @@
         scaleX: meta.scaleX,
         scaleY: meta.scaleY,
         blinkPhase: meta.blinkPhase,
+        bornAt: meta.bornAt,
       });
     });
 
     const heldTier = TIERS[heldLevel];
     const ghostLandingY = computeGhostLandingY(dropX, heldTier.radius);
 
-    // 1) Render Three.js 3D Glass Box + 3D Fruits + 3D Gacha Orbs + 3D Particles
+    // 1) Three.js 3D Glass Box + 3D Fruits + 3D Punch Zoom & Siren Lights
     if (window.SUIKA_3D && window.SUIKA_3D.isReady()) {
       window.SUIKA_3D.render({
         fruits: fruitsArr,
@@ -895,62 +1160,123 @@
         ghostLandingY,
         gameOver,
         dangerRatio: dangerSec / DANGER_LIMIT_SEC,
+        tensionLevel,
         feverActive: feverTimer > 0 && !gameOver,
+        shotClockRemain: dropCount >= 1 ? shotClockRemain : 99,
       }, dt);
     }
 
-    // 2) Render Retina 2D Overlay (Kawaii Fruit Faces + Official 4 Dragon Brothers + Hammer Reticles + Popups!)
+    // 2) Retina 2D Overlay
     const { w, h } = syncFxCanvasSize();
     fctx.clearRect(0, 0, w, h);
 
     if (window.SUIKA_3D && window.SUIKA_3D.isReady()) {
-      // Held fruit face in the cloud
-      if (canDrop && !gameOver && heldTier && heldTier.level <= 6) {
+      // Anime radial speed lines during Combos & FEVER OVERDRIVE!
+      if (speedLinesSec > 0 || feverTimer > 0) {
+        const str = feverTimer > 0 ? 0.65 : Math.min(1, speedLinesSec * 1.4);
+        drawAnimeSpeedLines(fctx, w, h, tNow, str);
+      }
+
+      // Held fruit face + Shot Clock circular tension ring around the cloud!
+      if (canDrop && !gameOver && heldTier) {
         const hp = window.SUIKA_3D.projectToScreen(dropX, DROP_Y, heldTier.radius * 0.02 * 0.72);
         const hr = window.SUIKA_3D.projectRadius(dropX, DROP_Y, heldTier.radius);
-        if (hp) drawKawaiiFace(fctx, hp.x, hp.y, hr, 0, false, heldTier.level);
+        if (hp) {
+          const shotUrgent = dropCount >= 1 && shotClockRemain <= 2.5;
+          if (heldTier.level <= 6) {
+            drawKawaiiFace(fctx, hp.x, hp.y, hr, 0, false, heldTier.level, shotUrgent, tNow);
+          }
+          if (dropCount >= 1 && shotClockRemain < shotClockMax - 0.8) {
+            const ratio = Math.max(0, shotClockRemain / shotClockMax);
+            fctx.save();
+            fctx.strokeStyle = ratio < 0.38 ? "#ef4444" : "#f59e0b";
+            fctx.lineWidth = 3.5;
+            fctx.beginPath();
+            fctx.arc(hp.x, hp.y, hr + 7, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * ratio);
+            fctx.stroke();
+            fctx.restore();
+          }
+        }
+      }
+
+      // 🧲 Near-Miss Same-Tier Electric Merge Sparks!
+      for (const pair of nearMissPairs) {
+        const pA = window.SUIKA_3D.projectToScreen(pair.a.body.position.x, pair.a.body.position.y, 0.3);
+        const pB = window.SUIKA_3D.projectToScreen(pair.b.body.position.x, pair.b.body.position.y, 0.3);
+        if (!pA || !pB) continue;
+        const mx = (pA.x + pB.x) * 0.5 + Math.sin(tNow * 60) * 5;
+        const my = (pA.y + pB.y) * 0.5 + Math.cos(tNow * 55) * 5;
+        fctx.save();
+        fctx.strokeStyle = "#fef08a";
+        fctx.shadowColor = "#f59e0b";
+        fctx.shadowBlur = 10;
+        fctx.lineWidth = 3;
+        fctx.beginPath();
+        fctx.moveTo(pA.x, pA.y);
+        fctx.lineTo(mx, my);
+        fctx.lineTo(pB.x, pB.y);
+        fctx.stroke();
+        fctx.restore();
       }
 
       // Active fruits inside the 3D Glass Box
+      const nowMs = performance.now();
       for (const item of fruitsArr) {
         const zFront = item.tier.level >= 7 ? 0.12 : item.tier.radius * 0.02 * 0.78;
         const proj = window.SUIKA_3D.projectToScreen(item.x, item.y, zFront);
         if (!proj) continue;
         const rad = window.SUIKA_3D.projectRadius(item.x, item.y, item.tier.radius) * ((item.scaleX + item.scaleY) * 0.5);
 
+        const isSettledHigh = (nowMs - item.bornAt > BORN_GRACE_MS) && (item.y - item.tier.radius < DANGER_Y + 95);
+        const isPanicking = Boolean(isSettledHigh && (tensionLevel > 0.35 || item.id === dangerFruitId));
+
         if (item.tier.level >= 7 && item.tier.charId) {
-          drawDragonInCrystalOrb(fctx, proj.x, proj.y, rad, item.angle, item.tier, tNow);
+          drawDragonInCrystalOrb(fctx, proj.x, proj.y, rad, item.angle, item.tier, tNow, isPanicking);
         } else {
           const blink = ((tNow + item.blinkPhase) % 4.2) < 0.14;
-          drawKawaiiFace(fctx, proj.x, proj.y, rad, item.angle, blink, item.tier.level);
+          drawKawaiiFace(fctx, proj.x, proj.y, rad, item.angle, blink, item.tier.level, isPanicking, tNow);
         }
 
-        // Target ring highlight during Hammer Pop Mode!
+        // Blazing Crimson Danger Countdown Ring directly around the overflowing fruit!
+        if (item.id === dangerFruitId && dangerSec > 0) {
+          const remainRatio = Math.max(0, 1 - dangerSec / DANGER_LIMIT_SEC);
+          fctx.save();
+          fctx.strokeStyle = "#ef4444";
+          fctx.lineWidth = 5;
+          fctx.shadowColor = "#dc2626";
+          fctx.shadowBlur = 12;
+          fctx.beginPath();
+          fctx.arc(proj.x, proj.y, rad + 6, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * remainRatio);
+          fctx.stroke();
+          fctx.restore();
+        }
+
+        // Target ring highlight during Hammer Pop Mode
         if (hammerMode) {
           fctx.save();
-          fctx.strokeStyle = "rgba(244, 63, 94, 0.9)";
-          fctx.lineWidth = 2.5;
+          fctx.strokeStyle = "rgba(244, 63, 94, 0.95)";
+          fctx.lineWidth = 2.8;
           fctx.setLineDash([5, 4]);
           fctx.beginPath();
-          fctx.arc(proj.x, proj.y, rad + 3, 0, Math.PI * 2);
+          fctx.arc(proj.x, proj.y, rad + 4, 0, Math.PI * 2);
           fctx.stroke();
           fctx.restore();
         }
       }
 
-      // Floating Score & Combo Popups
+      // Punchy Floating Score & Combo Popups
       for (const pop of popups) {
         const p = pop.age / pop.maxAge;
-        const proj = window.SUIKA_3D.projectToScreen(pop.x, pop.y, 0.8);
+        const proj = window.SUIKA_3D.projectToScreen(pop.x, pop.y, 0.85);
         if (!proj) continue;
         fctx.save();
         fctx.globalAlpha = Math.max(0, 1 - p * p);
-        const sc = pop.scale * (1 + Math.sin(Math.min(1, p * 4) * Math.PI * 0.5) * 0.18);
-        fctx.font = `900 ${Math.round(16 * sc)}px 'Pretendard', sans-serif`;
+        const sc = pop.scale * (1 + Math.sin(Math.min(1, p * 4) * Math.PI * 0.5) * 0.24);
+        fctx.font = `900 ${Math.round(18 * sc)}px 'Pretendard', sans-serif`;
         fctx.textAlign = "center";
         fctx.textBaseline = "middle";
-        fctx.lineWidth = 4;
-        fctx.strokeStyle = "rgba(255,255,255,0.96)";
+        fctx.lineWidth = 5;
+        fctx.strokeStyle = "rgba(255,255,255,0.98)";
         fctx.strokeText(pop.text, proj.x, proj.y);
         fctx.fillStyle = pop.color;
         fctx.fillText(pop.text, proj.x, proj.y);
@@ -959,7 +1285,7 @@
     }
   }
 
-  // ===== INPUT CONTROLS (OFFSET DRAG FOR ZERO MOBILE THUMB BLINDSPOT + KEYBOARD) =====
+  // ===== INPUT CONTROLS =====
   function screenXToBoardX(clientX) {
     if (window.SUIKA_3D && window.SUIKA_3D.isReady()) {
       const leftEdge = window.SUIKA_3D.projectToScreen(0, DROP_Y, 0);
@@ -989,7 +1315,6 @@
     isPointerDragging = true;
     dragStartClientX = e.clientX;
     dropX = screenXToBoardX(e.clientX);
-    dragStartDropX = dropX;
     if (stageWrap.setPointerCapture) {
       try { stageWrap.setPointerCapture(e.pointerId); } catch (_) {}
     }
@@ -1007,7 +1332,7 @@
     if (e) e.preventDefault();
     if (!gameOver && !hammerMode) {
       dropX = screenXToBoardX(e ? e.clientX : dragStartClientX);
-      dropHeldFruit();
+      dropHeldFruit(false);
     }
   }
 
@@ -1022,7 +1347,7 @@
       dropX = clampDropX(dropX + 18, heldLevel);
     } else if (e.code === "Space" || e.code === "ArrowDown" || e.code === "KeyS") {
       e.preventDefault();
-      dropHeldFruit();
+      dropHeldFruit(false);
     }
   });
 
@@ -1053,7 +1378,7 @@
     requestAnimationFrame(loop);
   }
 
-  // ===== DETERMINISTIC QA / BENCHMARK TEST HANDLE =====
+  // ===== DETERMINISTIC QA HANDLE =====
   window.KKORYONG_SUIKA_3D = {
     tiers: TIERS,
     getState: () => ({
@@ -1074,16 +1399,23 @@
       })),
       comboCount,
       maxCombo,
+      feverCharge: Math.round(feverCharge),
       feverActive: feverTimer > 0,
+      tensionLevel: Number(tensionLevel.toFixed(2)),
       dangerSec: Number(dangerSec.toFixed(2)),
+      shotClockRemain: Number(shotClockRemain.toFixed(2)),
+      nearMissCount: nearMissPairs.length,
+      cutinActive: cutinTimer > 0,
+      speedLinesActive: speedLinesSec > 0 || feverTimer > 0,
       gameOver,
       boosters: { shake: shakeCharges, hammer: hammerCharges, swap: swapCharges, hammerMode },
       is3DReady: Boolean(window.SUIKA_3D && window.SUIKA_3D.isReady()),
     }),
     setDropX: (x) => { dropX = clampDropX(x, heldLevel); },
-    drop: () => dropHeldFruit(),
-    spawnAt: (level, x, y) => {
+    drop: () => dropHeldFruit(false),
+    spawnAt: (level, x, y, ageBackMs = 0) => {
       const m = createFruitBody(level, x, y, { pop: true });
+      if (ageBackMs > 0) m.bornAt -= ageBackMs;
       if (level > highestLevelReached) {
         highestLevelReached = level;
         refreshEvoStrip();
@@ -1101,7 +1433,6 @@
     restart: initGame,
   };
 
-  // Boot!
   if (window.SUIKA_3D) {
     window.SUIKA_3D.init(glCanvas, { boardW: BOARD_W, boardH: BOARD_H, dangerY: DANGER_Y });
   }
