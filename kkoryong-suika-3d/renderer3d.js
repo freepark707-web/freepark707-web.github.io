@@ -17,6 +17,7 @@
   // Groups
   let boxGroup = null;
   let stageObstacleGroup = null;
+  let worldDioramaGroup = null;
   let fruitGroup = null;
   let fxGroup = null;
   let cloudGroup = null;
@@ -27,14 +28,23 @@
   let dangerBarMat = null;
   let feverRimMat = null;
   let tableMatRef = null;
+  let tableTrimMatRef = null;
   let floorMatRef = null;
+  let padMatRef = null;
   let glassMatRef = null;
+  let skyPlaneMesh = null;
+  let skyTextureRef = null;
   let defaultRimColor = 0xf59e0b;
+  let defaultHemiSky = 0xfffbeb;
+  let defaultHemiGround = 0xfde68a;
+  let defaultRimLight = 0xfecdd3;
   let sirenMat = null;
   let rimLightRef = null;
   let hemiLightRef = null;
   let cloudMatRef = null;
   let bgClouds = [];
+  let dioramaAnimItems = [];
+  let ambientParticles = [];
 
   // Active 3D body meshes keyed by Matter body id
   const bodyMeshes = new Map();
@@ -402,58 +412,113 @@
     const wallT = 0.26;
     const depth = BOX_DEPTH;
 
-    // Warm sunlit maple-wood tabletop shelf underneath
-    tableMatRef = new THREE.MeshStandardMaterial({ color: 0xe6a562, roughness: 0.62, metalness: 0.04 });
-    const table = new THREE.Mesh(
-      new THREE.BoxGeometry(bw + 7.5, 0.9, depth + 5.5),
+    // 2-Tier Sculpted Showcase Pedestal (replaces flat tabletop slab!)
+    tableMatRef = new THREE.MeshStandardMaterial({ color: 0xd99b66, roughness: 0.42, metalness: 0.08 });
+    tableTrimMatRef = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.14,
+      roughness: 0.22,
+      metalness: 0.48,
+    });
+
+    // Lower wide studio shelf with soft beveled step
+    const pedestalBase = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + 3.6, 0.72, depth + 2.8),
       tableMatRef
     );
-    table.position.set(0, -bh * 0.5 - 0.68, -0.35);
-    table.receiveShadow = true;
-    grp.add(table);
+    pedestalBase.position.set(0, -bh * 0.5 - 0.88, -0.18);
+    pedestalBase.receiveShadow = true;
+    grp.add(pedestalBase);
 
-    // Rich caramel-oak bevel container floor slab
-    floorMatRef = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.36, metalness: 0.08 });
-    const floorMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(bw + wallT * 2 + 0.16, 0.46, depth + 0.24),
+    // Rich carved container floor slab
+    floorMatRef = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.32, metalness: 0.14 });
+
+    // Grounded dark architectural plinth beneath pedestal (anchors the showcase with studio weight!)
+    const pedestalPlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + 4.4, 0.34, depth + 3.4),
       floorMatRef
     );
-    floorMesh.position.set(0, -bh * 0.5 - 0.18, 0);
+    pedestalPlinth.position.set(0, -bh * 0.5 - 1.38, -0.22);
+    pedestalPlinth.receiveShadow = true;
+    grp.add(pedestalPlinth);
+
+    // Upper sculpted molding tier
+    const pedestalStep = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + 2.1, 0.32, depth + 1.4),
+      tableMatRef
+    );
+    pedestalStep.position.set(0, -bh * 0.5 - 0.42, -0.05);
+    pedestalStep.receiveShadow = true;
+    grp.add(pedestalStep);
+
+    // Brushed metallic gold inlay trim band across pedestal front
+    const pedestalInlay = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + 2.26, 0.1, depth + 1.56),
+      tableTrimMatRef
+    );
+    pedestalInlay.position.set(0, -bh * 0.5 - 0.54, -0.04);
+    grp.add(pedestalInlay);
+
+    const floorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(bw + wallT * 2 + 0.22, 0.42, depth + 0.28),
+      floorMatRef
+    );
+    floorMesh.position.set(0, -bh * 0.5 - 0.16, 0);
     floorMesh.receiveShadow = true;
     grp.add(floorMesh);
 
-    // Inner cozy warm cream cushion pad
+    // Inner cozy velvet-matte cushion pad (tints cleanly with each world!)
+    padMatRef = new THREE.MeshStandardMaterial({ color: 0xfff8eb, roughness: 0.52, metalness: 0.02 });
     const innerPad = new THREE.Mesh(
       new THREE.BoxGeometry(bw, 0.1, depth - 0.14),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.58 })
+      padMatRef
     );
     innerPad.position.set(0, -bh * 0.5 + 0.03, 0);
     innerPad.receiveShadow = true;
     grp.add(innerPad);
 
-    // Frosted glass back panel with subtle sky-cream gradient tint
+    // Crystal-clear frosted back glass (subtle 0.20 opacity lets rich 3D World Diorama breathe softly!)
     const backGlass = new THREE.Mesh(
       new THREE.PlaneGeometry(bw, bh),
-      new THREE.MeshStandardMaterial({
-        color: 0xfff8eb,
-        roughness: 0.35,
-        metalness: 0.05,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.14,
+        metalness: 0.04,
+        clearcoat: 1.0,
         transparent: true,
-        opacity: 0.54,
+        opacity: 0.20,
       })
     );
     backGlass.position.set(0, 0, -depth * 0.5);
     backGlass.receiveShadow = true;
     grp.add(backGlass);
 
-    // Left & Right translucent crystal acrylic glass walls (crisp icy-blue glass tint!)
+    // Subtle diagonal studio glass reflections on back panel (clean premium aquarium shine)
+    const sheenMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.09,
+      depthWrite: false,
+    });
+    [
+      [-bw * 0.24, bh * 0.10, bw * 0.16, bh * 1.15],
+      [-bw * 0.04, bh * 0.06, bw * 0.06, bh * 1.15],
+    ].forEach(([sx, sy, sw, sh]) => {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), sheenMat);
+      strip.position.set(sx, sy, -depth * 0.48);
+      strip.rotation.z = -0.32;
+      grp.add(strip);
+    });
+
+    // Left & Right translucent crystal acrylic glass walls
     glassMatRef = new THREE.MeshPhysicalMaterial({
       color: 0xe0f2fe,
-      roughness: 0.08,
-      metalness: 0.04,
+      roughness: 0.06,
+      metalness: 0.05,
       clearcoat: 1.0,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
     });
     const sideGeo = new THREE.BoxGeometry(wallT, bh + 0.2, depth);
     const leftWall = new THREE.Mesh(sideGeo, glassMatRef);
@@ -470,8 +535,9 @@
       emissive: 0xf59e0b,
       emissiveIntensity: 0.25,
       roughness: 0.18,
+      metalness: 0.35,
     });
-    const railGeoV = new THREE.CylinderGeometry(0.085, 0.085, bh + 0.25, 12);
+    const railGeoV = new THREE.CylinderGeometry(0.088, 0.088, bh + 0.25, 14);
     [-1, 1].forEach((side) => {
       const frontRail = new THREE.Mesh(railGeoV, feverRimMat);
       frontRail.position.set(side * (bw * 0.5 + wallT * 0.5), 0, depth * 0.5);
@@ -479,9 +545,19 @@
       const backRail = new THREE.Mesh(railGeoV, feverRimMat);
       backRail.position.set(side * (bw * 0.5 + wallT * 0.5), 0, -depth * 0.5);
       grp.add(backRail);
+
+      // Decorative metallic corner collar sockets at bottom & top of each pillar
+      [-bh * 0.5 + 0.06, bh * 0.5 + 0.04].forEach((cy) => {
+        const collar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.16, 14),
+          tableTrimMatRef
+        );
+        collar.position.set(side * (bw * 0.5 + wallT * 0.5), cy, depth * 0.5);
+        grp.add(collar);
+      });
     });
     const bottomRail = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.095, bw + wallT * 2, 12),
+      new THREE.CylinderGeometry(0.098, 0.098, bw + wallT * 2, 14),
       feverRimMat
     );
     bottomRail.rotation.z = Math.PI * 0.5;
@@ -509,15 +585,505 @@
       emissive: 0xf59e0b,
       emissiveIntensity: 0.25,
       roughness: 0.12,
-      metalness: 0.15,
+      metalness: 0.18,
     });
     [-1, 1].forEach((side) => {
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), sirenMat);
-      cap.position.set(side * (bw * 0.5 + wallT * 0.5), bh * 0.5 + 0.18, depth * 0.5);
+      cap.position.set(side * (bw * 0.5 + wallT * 0.5), bh * 0.5 + 0.22, depth * 0.5);
       grp.add(cap);
     });
 
     return grp;
+  }
+
+  // ===== V8 PREMIUM PIXAR-STYLE PROCEDURAL SKY & HORIZON BACKDROP (512x768) =====
+  function buildSkyBackdropTexture(worldId, subStage, theme) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 768;
+    const g = c.getContext("2d");
+    const W = c.width;
+    const H = c.height;
+
+    const skyTop = (theme && theme.skyTop) || "#1e6ec7";
+    const skyMid = (theme && theme.skyMid) || "#7dd3fc";
+    const skyHorizon = (theme && theme.skyHorizon) || "#fef3c7";
+    const skyGlow = (theme && theme.skyGlow) || "#fff7ed";
+    const hillFar = (theme && theme.hillFar) || "#7dd3fc";
+    const hillNear = (theme && theme.hillNear) || "#4ade80";
+    const accent = (theme && theme.accent) || "#f472b6";
+
+    // Subtle time-of-day shift within each 10-stage world (Morning -> Golden Hour -> Magic Hour -> Boss)
+    const isLate = subStage >= 7;
+    const isBoss = subStage === 10;
+
+    // 1) Rich multi-stop atmospheric sky gradient
+    const skyGrad = g.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0, skyTop);
+    skyGrad.addColorStop(0.36, skyMid);
+    skyGrad.addColorStop(0.72, skyHorizon);
+    skyGrad.addColorStop(1, hillNear);
+    g.fillStyle = skyGrad;
+    g.fillRect(0, 0, W, H);
+
+    // Subtle sunset/boss atmospheric tint wash
+    if (isLate || isBoss) {
+      const tintGrad = g.createLinearGradient(0, 0, 0, H * 0.72);
+      tintGrad.addColorStop(0, isBoss ? "rgba(88, 28, 135, 0.22)" : "rgba(251, 146, 60, 0.14)");
+      tintGrad.addColorStop(0.6, isBoss ? "rgba(245, 158, 11, 0.18)" : "rgba(244, 114, 182, 0.14)");
+      tintGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      g.fillStyle = tintGrad;
+      g.fillRect(0, 0, W, H * 0.72);
+    }
+
+    // 2) Radiant celestial sun / moon halo in upper sky
+    const sunX = worldId % 2 === 0 ? W * 0.76 : W * 0.24;
+    const sunY = H * 0.17;
+    const halo = g.createRadialGradient(sunX, sunY, 10, sunX, sunY, 210);
+    halo.addColorStop(0, "rgba(255, 255, 255, 0.88)");
+    halo.addColorStop(0.24, skyGlow);
+    halo.addColorStop(0.55, "rgba(255, 255, 255, 0.12)");
+    halo.addColorStop(1, "rgba(255, 255, 255, 0)");
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(sunX, sunY, 210, 0, Math.PI * 2);
+    g.fill();
+
+    // 3) Soft diagonal sunbeam God Rays (low opacity — dreamy depth without clutter!)
+    g.save();
+    g.translate(sunX, sunY);
+    const rayCount = isBoss ? 10 : 6;
+    for (let i = 0; i < rayCount; i += 1) {
+      const ang = 0.28 + (i / rayCount) * Math.PI * 0.75;
+      const spread = 0.055 + (i % 2) * 0.03;
+      const rGrad = g.createLinearGradient(0, 0, Math.cos(ang) * 560, Math.sin(ang) * 560);
+      rGrad.addColorStop(0, "rgba(255, 255, 255, 0.16)");
+      rGrad.addColorStop(0.65, "rgba(255, 255, 255, 0.04)");
+      rGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      g.fillStyle = rGrad;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(Math.cos(ang - spread) * 620, Math.sin(ang - spread) * 620);
+      g.lineTo(Math.cos(ang + spread) * 620, Math.sin(ang + spread) * 620);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+
+    // 4) World-specific atmospheric sky accents (Aurora for W3, Starfield for W5/W6/W8, Crown Glow for W10)
+    if (worldId === 3) {
+      // Polar Aurora Borealis ribbons
+      for (let r = 0; r < 2; r += 1) {
+        const aGrad = g.createLinearGradient(0, 80 + r * 45, W, 210 + r * 35);
+        aGrad.addColorStop(0, "rgba(52, 211, 153, 0)");
+        aGrad.addColorStop(0.35, r === 0 ? "rgba(52, 211, 153, 0.28)" : "rgba(103, 232, 249, 0.24)");
+        aGrad.addColorStop(0.7, "rgba(167, 139, 250, 0.22)");
+        aGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        g.fillStyle = aGrad;
+        g.beginPath();
+        g.moveTo(0, 120 + r * 45);
+        g.bezierCurveTo(W * 0.3, 45 + r * 30, W * 0.68, 200 + r * 20, W, 95 + r * 40);
+        g.lineTo(W, 185 + r * 40);
+        g.bezierCurveTo(W * 0.68, 275 + r * 20, W * 0.3, 135 + r * 30, 0, 205 + r * 45);
+        g.closePath();
+        g.fill();
+      }
+    }
+
+    if (worldId === 3 || worldId === 5 || worldId === 8 || worldId === 10 || isBoss) {
+      // Crisp twinkling stars in upper sky band
+      g.fillStyle = "#ffffff";
+      for (let i = 0; i < 34; i += 1) {
+        const sx = ((i * 97 + worldId * 53) % 490) + 11;
+        const sy = ((i * 61 + worldId * 29) % 250) + 16;
+        const sr = (i % 4 === 0) ? 2.2 : 1.1;
+        g.globalAlpha = 0.25 + (i % 5) * 0.13;
+        g.beginPath();
+        g.arc(sx, sy, sr, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+
+    // 5) Soft Painterly Layered Clouds (high sky, very low contrast)
+    g.fillStyle = "rgba(255, 255, 255, 0.22)";
+    [
+      [95, 175, 72], [148, 168, 56], [52, 182, 48],
+      [395, 228, 76], [448, 222, 54], [344, 234, 50],
+      [255, 310, 62], [302, 306, 46], [212, 315, 44],
+    ].forEach(([cx, cy, cr]) => {
+      g.beginPath();
+      g.arc(cx, cy, cr, 0, Math.PI * 2);
+      g.fill();
+    });
+
+    // 6) Far Horizon Layered Mountain / Castle / Ocean Silhouette (Atmospheric Perspective!)
+    // Layer A: Distant Misty Range
+    g.save();
+    g.globalAlpha = 0.36;
+    g.fillStyle = hillFar;
+    g.beginPath();
+    g.moveTo(0, H);
+    if (worldId === 3 || worldId === 6) {
+      // Jagged Glacier / Volcanic peaks
+      g.lineTo(0, H * 0.66);
+      g.lineTo(W * 0.16, H * 0.50);
+      g.lineTo(W * 0.34, H * 0.61);
+      g.lineTo(W * 0.54, H * 0.45);
+      g.lineTo(W * 0.76, H * 0.58);
+      g.lineTo(W * 0.92, H * 0.47);
+      g.lineTo(W, H * 0.56);
+    } else if (worldId === 8 || worldId === 10) {
+      // Grand Citadel / Golden Palace distant towers & dome silhouette
+      g.lineTo(0, H * 0.64);
+      g.lineTo(W * 0.10, H * 0.64);
+      g.lineTo(W * 0.14, H * 0.48);
+      g.lineTo(W * 0.18, H * 0.64);
+      g.lineTo(W * 0.36, H * 0.62);
+      g.quadraticCurveTo(W * 0.50, H * 0.44, W * 0.64, H * 0.62);
+      g.lineTo(W * 0.82, H * 0.64);
+      g.lineTo(W * 0.86, H * 0.47);
+      g.lineTo(W * 0.90, H * 0.64);
+      g.lineTo(W, H * 0.64);
+    } else if (worldId === 7) {
+      // Ocean Horizon waves
+      g.lineTo(0, H * 0.64);
+      for (let x = 0; x <= W; x += 32) {
+        g.lineTo(x, H * 0.64 + Math.sin(x * 0.04) * 10);
+      }
+    } else {
+      // Dreamy rolling Pixar hills
+      g.lineTo(0, H * 0.64);
+      g.bezierCurveTo(W * 0.22, H * 0.50, W * 0.42, H * 0.66, W * 0.66, H * 0.54);
+      g.bezierCurveTo(W * 0.82, H * 0.47, W * 0.92, H * 0.58, W, H * 0.55);
+    }
+    g.lineTo(W, H);
+    g.closePath();
+    g.fill();
+
+    // Layer B: Mid-Ground Soft Framing Rolling Foothills (anchors pedestal cleanly!)
+    g.globalAlpha = 0.52;
+    g.fillStyle = hillNear;
+    g.beginPath();
+    g.moveTo(0, H);
+    g.lineTo(0, H * 0.72);
+    g.bezierCurveTo(W * 0.25, H * 0.63, W * 0.46, H * 0.77, W * 0.72, H * 0.69);
+    g.bezierCurveTo(W * 0.86, H * 0.64, W * 0.94, H * 0.70, W, H * 0.67);
+    g.lineTo(W, H);
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    // 7) Soft Out-of-Focus Camera Lens Bokeh Lights (instant luxury depth!)
+    for (let i = 0; i < 14; i += 1) {
+      const bx = ((i * 83 + worldId * 41) % 470) + 21;
+      const by = ((i * 113 + subStage * 37) % 520) + 60;
+      const br = 12 + (i % 4) * 10;
+      const bGrad = g.createRadialGradient(bx, by, 0, bx, by, br);
+      bGrad.addColorStop(0, i % 3 === 0 ? accent : "#ffffff");
+      bGrad.addColorStop(0.55, "rgba(255, 255, 255, 0.08)");
+      bGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      g.save();
+      g.globalAlpha = 0.16;
+      g.fillStyle = bGrad;
+      g.beginPath();
+      g.arc(bx, by, br, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // ===== V8 10-WORLD 3D BACKGROUND DIORAMA (PARALLAX DEPTH, ZERO FOREGROUND CLUTTER!) =====
+  function buildWorldDiorama(worldId, subStage, theme) {
+    if (!worldDioramaGroup) return;
+    while (worldDioramaGroup.children.length) {
+      worldDioramaGroup.remove(worldDioramaGroup.children[0]);
+    }
+    dioramaAnimItems = [];
+    ambientParticles = [];
+
+    // Update sky backdrop plane texture!
+    if (skyPlaneMesh) {
+      if (skyTextureRef) skyTextureRef.dispose();
+      skyTextureRef = buildSkyBackdropTexture(worldId, subStage, theme);
+      skyPlaneMesh.material.map = skyTextureRef;
+      skyPlaneMesh.material.needsUpdate = true;
+    }
+
+    const wId = worldId || 1;
+    const accentHex = (theme && theme.accent) || "#f472b6";
+    const hillHex = (theme && theme.hillNear) || "#4ade80";
+    const pHex = (theme && theme.particleColor) || "#ffffff";
+
+    // Helper: low-contrast soft diorama material so foreground fruits always pop #1!
+    const softMat = (color, opacity = 0.88, emissive = null, ei = 0.12) => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      emissive: emissive ? new THREE.Color(emissive) : new THREE.Color(0x000000),
+      emissiveIntensity: emissive ? ei : 0,
+      roughness: 0.58,
+      metalness: 0.06,
+      transparent: opacity < 0.99,
+      opacity,
+    });
+
+    // 1) Ground Framing Hills / Terrain Mounds behind the pedestal (left & right corners!)
+    const leftHill = new THREE.Mesh(sphereGeoMid, softMat(hillHex, 0.86));
+    leftHill.scale.set(5.4, 3.0, 3.2);
+    leftHill.position.set(-6.6, -7.8, -8.8);
+    worldDioramaGroup.add(leftHill);
+
+    const rightHill = new THREE.Mesh(sphereGeoMid, softMat(hillHex, 0.86));
+    rightHill.scale.set(5.8, 3.3, 3.2);
+    rightHill.position.set(6.8, -7.9, -9.2);
+    worldDioramaGroup.add(rightHill);
+
+    // 2) World-Specific Signature 3D Framing Landmarks (tucked cleanly into portrait & desktop viewports!)
+    if (wId === 1) {
+      // W1 Cherry Blossom Garden: Sculpted 3D Sakura Trees flanking left & right!
+      const trunkMat = softMat("#8d5524", 0.9);
+      const blossomMat = softMat("#fbcfe8", 0.9, "#f472b6", 0.18);
+      const blossomDeep = softMat("#f9a8d4", 0.88, "#ec4899", 0.14);
+      [[-5.6, -3.2, -8.8, 1.15], [5.8, -2.8, -9.4, 1.22]].forEach(([tx, ty, tz, sc], idx) => {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 4.4, 10), trunkMat);
+        trunk.position.y = 1.6;
+        trunk.rotation.z = idx === 0 ? -0.14 : 0.14;
+        tree.add(trunk);
+        [[0, 4.1, 0, 1.55], [-1.0, 3.5, 0.2, 1.18], [1.05, 3.6, -0.1, 1.22], [0.2, 4.8, 0.1, 1.05]].forEach(([bx, by, bz, br], k) => {
+          const puff = new THREE.Mesh(sphereGeoMid, k % 2 === 0 ? blossomMat : blossomDeep);
+          puff.position.set(bx, by, bz);
+          puff.scale.set(br, br * 0.82, br * 0.9);
+          tree.add(puff);
+        });
+        tree.position.set(tx, ty, tz);
+        tree.scale.setScalar(sc);
+        worldDioramaGroup.add(tree);
+        dioramaAnimItems.push({ obj: tree, kind: "sway", baseRotZ: 0, amp: 0.035, spd: 1.1, phase: idx * 2 });
+      });
+    } else if (wId === 2) {
+      // W2 Pinball Forest: Emerald Pine Trees + Glowing Neon Pinball Mushrooms!
+      const pineMat = softMat("#059669", 0.88);
+      const glowCapMat = softMat("#34d399", 0.85, "#10b981", 0.45);
+      const stemMat = softMat("#fef3c7", 0.88);
+      [[-5.5, -4.3, -9.0, 1.18], [5.7, -4.0, -9.5, 1.25]].forEach(([tx, ty, tz, sc]) => {
+        const pine = new THREE.Group();
+        for (let tier = 0; tier < 3; tier += 1) {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(1.45 - tier * 0.3, 2.2, 10), pineMat);
+          cone.position.y = 1.4 + tier * 1.3;
+          pine.add(cone);
+        }
+        pine.position.set(tx, ty, tz);
+        pine.scale.setScalar(sc);
+        worldDioramaGroup.add(pine);
+      });
+      [[-4.9, -5.0, -7.8], [5.1, -4.8, -7.8]].forEach(([mx, my, mz], i) => {
+        const mush = new THREE.Group();
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.1, 10), stemMat);
+        mush.add(st);
+        const cap = new THREE.Mesh(sphereGeoMid, glowCapMat);
+        cap.scale.set(0.95, 0.55, 0.95);
+        cap.position.y = 0.6;
+        mush.add(cap);
+        mush.position.set(mx, my, mz);
+        worldDioramaGroup.add(mush);
+        dioramaAnimItems.push({ obj: mush, kind: "bob", baseY: my, amp: 0.14, spd: 1.6, phase: i * 1.8 });
+      });
+    } else if (wId === 3) {
+      // W3 Glacier Valley: Faceted Translucent Crystal Ice Spires!
+      const crystalMat = new THREE.MeshPhysicalMaterial({
+        color: 0xbae6fd,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.25,
+        roughness: 0.08,
+        metalness: 0.15,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.72,
+      });
+      [[-5.5, -3.2, -8.8, 1.45, 5.2, -0.14], [5.6, -3.0, -9.2, 1.6, 5.6, 0.12], [-4.4, -4.8, -10.5, 1.15, 3.8, 0.18], [4.6, -4.6, -10.8, 1.25, 4.0, -0.16]].forEach(([cx, cy, cz, cr, ch, rz], i) => {
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 6), crystalMat);
+        spire.position.set(cx, cy, cz);
+        spire.rotation.z = rz;
+        worldDioramaGroup.add(spire);
+        dioramaAnimItems.push({ obj: spire, kind: "spinY", spd: 0.15 * (i % 2 === 0 ? 1 : -1) });
+      });
+    } else if (wId === 4) {
+      // W4 Donut Slope: Giant Floating 3D Pastel Donuts & Lollipop Candy Pillars!
+      const icingA = softMat("#f472b6", 0.85, "#ec4899", 0.18);
+      const icingB = softMat("#fde047", 0.85, "#f59e0b", 0.16);
+      const stickMat = softMat("#ffffff", 0.85);
+      [[-5.5, 2.4, -9.2, 1.25, icingA], [5.7, 1.8, -9.8, 1.38, icingB]].forEach(([dx, dy, dz, sc, mat], i) => {
+        const d = new THREE.Mesh(new THREE.TorusGeometry(sc, sc * 0.42, 14, 26), mat);
+        d.position.set(dx, dy, dz);
+        d.rotation.y = i === 0 ? 0.35 : -0.35;
+        worldDioramaGroup.add(d);
+        dioramaAnimItems.push({ obj: d, kind: "bobSpin", baseY: dy, amp: 0.35, spd: 1.1, phase: i * 2.1 });
+      });
+      [[-5.2, -4.2, -8.2], [5.3, -4.4, -8.5]].forEach(([lx, ly, lz], i) => {
+        const pop = new THREE.Group();
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.0, 8), stickMat);
+        pop.add(st);
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.28, 20), i === 0 ? icingA : icingB);
+        head.rotation.x = Math.PI * 0.5;
+        head.position.y = 1.65;
+        pop.add(head);
+        pop.position.set(lx, ly, lz);
+        worldDioramaGroup.add(pop);
+      });
+    } else if (wId === 5) {
+      // W5 Trampoline Circus: Floating Pastel Hot Air Balloons + Starlight Ring!
+      [[-5.4, 3.8, -9.4, "#f472b6", "#fde047"], [5.6, 2.8, -10.2, "#38bdf8", "#c084fc"]].forEach(([bx, by, bz, c1, c2], i) => {
+        const bal = new THREE.Group();
+        const env = new THREE.Mesh(sphereGeoMid, softMat(c1, 0.88, c1, 0.18));
+        env.scale.set(1.2, 1.4, 1.2);
+        bal.add(env);
+        const stripe = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.11, 10, 24), softMat(c2, 0.9, c2, 0.25));
+        stripe.rotation.x = Math.PI * 0.5;
+        bal.add(stripe);
+        const basket = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.42, 0.52), softMat("#b45309", 0.9));
+        basket.position.y = -1.95;
+        bal.add(basket);
+        bal.position.set(bx, by, bz);
+        worldDioramaGroup.add(bal);
+        dioramaAnimItems.push({ obj: bal, kind: "bob", baseY: by, amp: 0.45, spd: 0.95, phase: i * 2.4 });
+      });
+    } else if (wId === 6) {
+      // W6 Time-Bomb Volcano Mine: Glowing Amber & Magma Crystal Clusters!
+      const lavaMat = softMat("#f97316", 0.86, "#ea580c", 0.55);
+      const rockMat = softMat("#57311a", 0.9);
+      [[-5.4, -3.4, -8.8], [5.6, -3.1, -9.2]].forEach(([vx, vy, vz]) => {
+        const cl = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.ConeGeometry(1.9, 3.4, 7), rockMat);
+        cl.add(base);
+        for (let k = 0; k < 3; k += 1) {
+          const cry = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2 + k * 0.4, 6), lavaMat);
+          cry.position.set((k - 1) * 0.8, 1.2 + k * 0.2, 0.3);
+          cry.rotation.z = (k - 1) * -0.25;
+          cl.add(cry);
+        }
+        cl.position.set(vx, vy, vz);
+        worldDioramaGroup.add(cl);
+      });
+    } else if (wId === 7) {
+      // W7 Pirate Wave Ocean: Rolling 3D Wave Crests + Coastal Lighthouse!
+      const waveMat = softMat("#0ea5e9", 0.62, "#38bdf8", 0.2);
+      for (let i = 0; i < 6; i += 1) {
+        const w = new THREE.Mesh(sphereGeoMid, waveMat);
+        w.scale.set(2.8, 0.95, 1.4);
+        w.position.set(-7.5 + i * 3.0, -6.5, -8.2 - (i % 2) * 1.4);
+        worldDioramaGroup.add(w);
+        dioramaAnimItems.push({ obj: w, kind: "bob", baseY: -6.5, amp: 0.28, spd: 1.8, phase: i * 1.1 });
+      }
+      // Coastal Lighthouse on left cliff
+      const lh = new THREE.Group();
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.68, 4.2, 12), softMat("#ffffff", 0.88));
+      lh.add(tower);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.6, 1.1, 12), softMat("#ef4444", 0.88));
+      lh.add(band);
+      const lamp = new THREE.Mesh(sphereGeoLow, softMat("#fef08a", 0.95, "#facc15", 0.9));
+      lamp.scale.setScalar(0.5);
+      lamp.position.y = 2.35;
+      lh.add(lamp);
+      lh.position.set(-5.7, -2.6, -9.6);
+      worldDioramaGroup.add(lh);
+    } else if (wId === 8) {
+      // W8 Twilight Citadel: Gothic Spires + Slow Rotating Arcane Halo behind the box!
+      const spireMat = softMat("#312e81", 0.86, "#6366f1", 0.2);
+      [[-5.6, -1.6, -9.4], [5.6, -1.6, -9.4]].forEach(([sx, sy, sz]) => {
+        const tw = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 5.2, 8), spireMat);
+        tw.add(body);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.5, 8), softMat("#818cf8", 0.88, "#a5b4fc", 0.25));
+        roof.position.y = 3.8;
+        tw.add(roof);
+        tw.position.set(sx, sy, sz);
+        worldDioramaGroup.add(tw);
+      });
+      const magicRing = new THREE.Mesh(
+        new THREE.TorusGeometry(6.4, 0.08, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.28 })
+      );
+      magicRing.position.set(0, 1.2, -12.5);
+      worldDioramaGroup.add(magicRing);
+      dioramaAnimItems.push({ obj: magicRing, kind: "spinZ", spd: 0.18 });
+    } else if (wId === 9) {
+      // W9 4-Dragon Sanctuary: Ancient Marble Pillars + Floating 4-Element Dragon Crystals!
+      const marbleMat = softMat("#d1fae5", 0.85, "#6ee7b7", 0.15);
+      [[-5.6, -1.6, -9.2], [5.6, -1.6, -9.2]].forEach(([px, py, pz]) => {
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 7.2, 12), marbleMat);
+        pil.position.set(px, py, pz);
+        worldDioramaGroup.add(pil);
+      });
+      // 4 Elemental Floating Crystals (Green Kkoryong, Pink Ttungryong, Blue Gwiryeong, Yellow Naryong!)
+      const elemColors = ["#22c55e", "#ec4899", "#38bdf8", "#facc15"];
+      [[-5.2, 4.5, -8.5], [5.2, 4.5, -8.5], [-5.0, -0.4, -8.8], [5.0, -0.4, -8.8]].forEach(([gx, gy, gz], i) => {
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.65, 0),
+          softMat(elemColors[i], 0.88, elemColors[i], 0.55)
+        );
+        gem.position.set(gx, gy, gz);
+        worldDioramaGroup.add(gem);
+        dioramaAnimItems.push({ obj: gem, kind: "bobSpin", baseY: gy, amp: 0.35, spd: 1.4, phase: i * 1.5 });
+      });
+    } else if (wId === 10) {
+      // W10 Golden Watermelon Palace: Grand Royal Gold Pillars + Spinning Golden Sunburst Halo!
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.28,
+        roughness: 0.25,
+        metalness: 0.65,
+      });
+      [[-5.7, -1.6, -9.2], [5.7, -1.6, -9.2]].forEach(([px, py, pz]) => {
+        const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.74, 7.6, 14), goldMat);
+        pil.position.set(px, py, pz);
+        worldDioramaGroup.add(pil);
+        const orb = new THREE.Mesh(sphereGeoMid, goldMat);
+        orb.scale.setScalar(0.78);
+        orb.position.set(px, py + 4.3, pz);
+        worldDioramaGroup.add(orb);
+      });
+      const royalHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(6.3, 0.12, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.34 })
+      );
+      royalHalo.position.set(0, 1.4, -12.2);
+      worldDioramaGroup.add(royalHalo);
+      dioramaAnimItems.push({ obj: royalHalo, kind: "spinZ", spd: 0.24 });
+    }
+
+    // 3) Soft Ambient World Particles (20 subtle particles strictly behind the glass box z = -5.5..-11!)
+    const pMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(pHex),
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    const mode = (wId === 6 || wId === 7 || wId === 9 || wId === 10) ? "rise"
+      : (wId === 1 || wId === 3) ? "fall" : "float";
+    for (let i = 0; i < 20; i += 1) {
+      const pm = new THREE.Mesh(sphereGeoLow, pMat);
+      const px = (Math.random() - 0.5) * 16.5;
+      const py = (Math.random() - 0.5) * 16.5;
+      const pz = -5.5 - Math.random() * 6.0;
+      const sc = 0.09 + Math.random() * 0.11;
+      pm.position.set(px, py, pz);
+      pm.scale.set(sc, wId === 1 ? sc * 0.55 : sc, sc);
+      worldDioramaGroup.add(pm);
+      ambientParticles.push({
+        mesh: pm,
+        mode,
+        baseX: px,
+        baseY: py,
+        speed: 0.45 + Math.random() * 0.65,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
   }
 
   function init(canvas, cfg) {
@@ -572,14 +1138,25 @@
     torusGeo = new THREE.TorusGeometry(1, 0.08, 10, 32);
     ringGeo = new THREE.RingGeometry(0.84, 1.0, 32);
 
-    // Floating dreamy background pastel clouds (adds lively depth!)
+    // V8 Procedural Atmospheric Sky Backdrop Plane (z = -17, fills any viewport cleanly!)
+    skyPlaneMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 46),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false })
+    );
+    skyPlaneMesh.position.set(0, 0.6, -17.0);
+    scene.add(skyPlaneMesh);
+
+    // V8 World-Specific 3D Diorama Layer (sits peacefully behind the glass box!)
+    worldDioramaGroup = new THREE.Group();
+    scene.add(worldDioramaGroup);
+
+    // Subtle floating high pastel clouds (softer & higher so they frame the sky cleanly!)
     bgClouds = [];
-    const bgCloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, transparent: true, opacity: 0.75 });
+    const bgCloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, transparent: true, opacity: 0.56 });
     [
-      [-7.2, 6.2, -9.5, 1.35],
-      [7.6, 4.8, -11.0, 1.55],
-      [-5.8, -1.5, -12.0, 1.2],
-      [6.4, -3.2, -10.0, 1.15],
+      [-7.4, 7.6, -11.5, 1.25],
+      [7.8, 6.4, -12.5, 1.42],
+      [-5.6, 5.2, -13.5, 1.05],
     ].forEach(([cx, cy, cz, sc]) => {
       const c = new THREE.Group();
       [[0, 0, 0, 1], [-0.8, -0.1, 0, 0.75], [0.85, -0.1, 0, 0.78]].forEach(([x, y, z, r]) => {
@@ -750,12 +1327,32 @@
     while (stageObstacleGroup.children.length) {
       stageObstacleGroup.remove(stageObstacleGroup.children[0]);
     }
-    // Apply World Theme 3D colors!
+    // Apply World Theme 3D colors, studio lighting & full 3D World Diorama!
     const theme = stageCfg && stageCfg.theme ? stageCfg.theme : null;
-    if (floorMatRef) floorMatRef.color.setHex(theme ? theme.floor : 0xb45309);
-    if (tableMatRef) tableMatRef.color.setHex(theme ? theme.table : 0xe6a562);
+    const worldId = stageCfg && stageCfg.worldId ? stageCfg.worldId : 1;
+    const subStage = stageCfg && stageCfg.id ? (((stageCfg.id - 1) % 10) + 1) : 1;
+
+    if (floorMatRef) floorMatRef.color.setHex(theme ? theme.floor : 0x92400e);
+    if (tableMatRef) tableMatRef.color.setHex(theme ? theme.table : 0xd99b66);
+    if (padMatRef) padMatRef.color.setHex(theme && theme.padColor ? theme.padColor : 0xfff8eb);
     if (glassMatRef) glassMatRef.color.setHex(theme ? theme.glass : 0xe0f2fe);
     defaultRimColor = theme ? theme.rim : 0xf59e0b;
+    defaultHemiSky = theme && theme.hemiSky ? theme.hemiSky : 0xfffbeb;
+    defaultHemiGround = theme && theme.hemiGround ? theme.hemiGround : 0xfde68a;
+    defaultRimLight = theme && theme.rimLight ? theme.rimLight : 0xfecdd3;
+
+    if (tableTrimMatRef) {
+      tableTrimMatRef.emissive.setHex(defaultRimColor);
+    }
+    if (hemiLightRef) {
+      hemiLightRef.color.setHex(defaultHemiSky);
+      hemiLightRef.groundColor.setHex(defaultHemiGround);
+    }
+    if (rimLightRef) {
+      rimLightRef.color.setHex(defaultRimLight);
+    }
+
+    buildWorldDiorama(worldId, subStage, theme);
     if (!stageCfg) return;
 
     // 1) 3D Pinball Bumpers (Glowing neon cylinders + golden halo!)
@@ -1052,9 +1649,10 @@
         rimLightRef.intensity = 1.25;
         hemiLightRef.color.set(0xfef08a);
       } else {
-        rimLightRef.color.set(0xfecdd3);
-        rimLightRef.intensity = 0.48;
-        hemiLightRef.color.set(0xfffbeb);
+        rimLightRef.color.setHex(defaultRimLight);
+        rimLightRef.intensity = 0.54;
+        hemiLightRef.color.setHex(defaultHemiSky);
+        hemiLightRef.groundColor.setHex(defaultHemiGround);
       }
     }
 
@@ -1091,9 +1689,38 @@
       }
     }
 
-    // 5) Floating background pastel clouds
+    // 5) Floating background pastel clouds + V8 World Diorama gentle parallax motion & ambient particles
     for (const c of bgClouds) {
-      c.position.x = c.userData.baseX + Math.sin(t * 0.35 + c.userData.phase) * 0.9;
+      c.position.x = c.userData.baseX + Math.sin(t * 0.28 + c.userData.phase) * 0.85;
+    }
+    for (const d of dioramaAnimItems) {
+      if (d.kind === "sway") {
+        d.obj.rotation.z = d.baseRotZ + Math.sin(t * d.spd + d.phase) * d.amp;
+      } else if (d.kind === "bob") {
+        d.obj.position.y = d.baseY + Math.sin(t * d.spd + d.phase) * d.amp;
+      } else if (d.kind === "bobSpin") {
+        d.obj.position.y = d.baseY + Math.sin(t * d.spd + d.phase) * d.amp;
+        d.obj.rotation.y += dt * 0.65;
+      } else if (d.kind === "spinY") {
+        d.obj.rotation.y += dt * d.spd;
+      } else if (d.kind === "spinZ") {
+        d.obj.rotation.z += dt * d.spd;
+      }
+    }
+    for (const ap of ambientParticles) {
+      if (ap.mode === "fall") {
+        ap.mesh.position.y -= ap.speed * dt * 1.1;
+        ap.mesh.position.x = ap.baseX + Math.sin(t * 1.2 + ap.phase) * 0.7;
+        ap.mesh.rotation.z = t * 1.6 + ap.phase;
+        if (ap.mesh.position.y < -8.8) ap.mesh.position.y = 8.8;
+      } else if (ap.mode === "rise") {
+        ap.mesh.position.y += ap.speed * dt * 1.15;
+        ap.mesh.position.x = ap.baseX + Math.sin(t * 1.4 + ap.phase) * 0.55;
+        if (ap.mesh.position.y > 8.8) ap.mesh.position.y = -8.5;
+      } else {
+        ap.mesh.position.y = ap.baseY + Math.sin(t * ap.speed + ap.phase) * 0.65;
+        ap.mesh.position.x = ap.baseX + Math.cos(t * ap.speed * 0.8 + ap.phase) * 0.55;
+      }
     }
 
     // 6) Dynamic 3D Parallax Camera Tilt + Punch Zoom + Shake Decay!

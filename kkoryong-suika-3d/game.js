@@ -1522,9 +1522,14 @@
       window.SUIKA_3D.setStageGeometry(activeStage);
     }
     if (stageWrap) {
-      stageWrap.style.background = (activeStage && activeStage.theme && activeStage.theme.bg)
-        ? activeStage.theme.bg
-        : "linear-gradient(180deg, #38bdf8 0%, #bae6fd 34%, #fef3c7 68%, #fb923c 100%)";
+      const th = activeStage && activeStage.theme ? activeStage.theme : null;
+      stageWrap.style.background = (th && th.bg)
+        ? th.bg
+        : "linear-gradient(180deg, #1d75c8 0%, #7dd3fc 36%, #fde68a 74%, #f9a8d4 100%)";
+      stageWrap.style.setProperty("--stage-glow", (th && th.frameGlow) ? th.frameGlow : "rgba(244, 114, 182, 0.32)");
+      document.body.style.background = (th && th.pageBg)
+        ? th.pageBg
+        : "radial-gradient(circle at 18% 0%, #fff1f2 0%, #fde8d8 42%, #fbcfe8 100%)";
     }
 
     score = 0;
