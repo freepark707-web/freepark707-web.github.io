@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#fff7ed" />
+    <title>꼬룡이 3D 수박게임 · Suika 3D Kkoryong</title>
+    <link rel="icon" type="image/png" href="assets/chars/kkoryong.png" />
+    <link rel="stylesheet" href="styles.css?v=1" />
+  </head>
+  <body>
+    <main class="suika-shell" id="suika-shell">
+      <!-- Compact Studio Top HUD -->
+      <header class="top-hud">
+        <div class="hud-left">
+          <div class="score-card">
+            <span class="score-label" id="score-lbl">SCORE</span>
+            <strong class="score-num" id="score-val">0</strong>
+          </div>
+          <div class="best-card">
+            <span class="best-label" id="best-lbl">🏆 BEST</span>
+            <strong class="best-num" id="best-val">0</strong>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="brand-pill">
+            <img src="assets/chars/kkoryong.png" alt="꼬룡이" class="brand-icon" />
+            <span id="app-title">3D 꼬룡이 수박</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="next-card" title="Next Fruit">
+            <span class="next-lbl" id="next-lbl">NEXT</span>
+            <canvas id="next-canvas" width="54" height="54"></canvas>
+          </div>
+          <div class="mini-actions">
+            <button type="button" id="btn-lang" class="mini-btn" title="Language">한·베</button>
+            <button type="button" id="btn-restart" class="mini-btn" title="Restart">🔄</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main 3D Crystal Glass Box Stage -->
+      <section class="stage-wrap" id="stage-wrap">
+        <canvas id="gl-canvas" class="gl-canvas"></canvas>
+        <canvas id="fx-canvas" class="fx-canvas"></canvas>
+
+        <!-- Dynamic HUD Badges -->
+        <div id="fever-badge" class="fever-badge" hidden>🔥 FEVER x2!!</div>
+        <div id="hammer-banner" class="hammer-banner" hidden>
+          <span id="hammer-banner-txt">🔨 없앨 구슬을 톡! 터치하세요!</span>
+          <button type="button" id="btn-cancel-hammer" class="hammer-cancel">✕</button>
+        </div>
+        <div id="milestone-toast" class="milestone-toast" hidden></div>
+        <div id="danger-pill" class="danger-pill" hidden>⚠️ 위험! 2.0s</div>
+
+        <!-- Subtle Initial Control Hint -->
+        <div id="start-hint" class="start-hint">👆 화면을 좌우로 끌어 조준하고, 손을 떼면 톡! 낙하!</div>
+
+        <!-- Game Over Overlay -->
+        <div id="gameover-overlay" class="gameover-overlay" hidden>
+          <div class="go-card">
+            <div class="go-badge" id="go-badge">🍉 GAME OVER!</div>
+            <div class="go-hero">
+              <img id="go-char-img" src="assets/chars/kkoryong.png" alt="꼬룡이" />
+              <div class="go-best-tier" id="go-best-tier">최고 진화: 🍒 루비 체리</div>
+            </div>
+            <div class="go-stats">
+              <div><span id="go-score-lbl">점수</span><strong id="go-score">0</strong></div>
+              <div><span id="go-best-lbl">최고 기록</span><strong id="go-best">0</strong></div>
+              <div><span id="go-combo-lbl">최대 콤보</span><strong id="go-combo">0x</strong></div>
+            </div>
+            <div class="go-new-best" id="go-new-best" hidden>🎉 NEW BEST RECORD!! 신기록 달성!!</div>
+            <button type="button" id="btn-play-again" class="go-retry-btn">🔄 다시 도전! · Chơi lại!</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Strategic Boosters + 11-Tier Evolution Ring Strip -->
+      <section class="bottom-deck">
+        <div class="booster-bar">
+          <button type="button" id="btn-shake" class="booster-btn booster-shake">
+            <span class="b-ico">📳</span>
+            <span class="b-name" id="lbl-shake">흔들기</span>
+            <span class="b-cnt" id="cnt-shake">3</span>
+          </button>
+          <button type="button" id="btn-hammer" class="booster-btn booster-hammer">
+            <span class="b-ico">🔨</span>
+            <span class="b-name" id="lbl-hammer">뿅망치</span>
+            <span class="b-cnt" id="cnt-hammer">2</span>
+          </button>
+          <button type="button" id="btn-swap" class="booster-btn booster-swap">
+            <span class="b-ico">🔄</span>
+            <span class="b-name" id="lbl-swap">바꾸기</span>
+            <span class="b-cnt" id="cnt-swap">3</span>
+          </button>
+        </div>
+
+        <div class="evo-strip" id="evo-strip" aria-label="11-tier evolution chain"></div>
+      </section>
+
+      <!-- Hidden preload pool for official 4 Dragon Brothers assets (0 CORS mismatch!) -->
+      <div class="preload-chars" aria-hidden="true">
+        <img id="char-kkoryong" src="assets/chars/kkoryong.png" alt="" />
+        <img id="char-ttungryong" src="assets/chars/ttungryong.png" alt="" />
+        <img id="char-gwiryeong" src="assets/chars/gwiryeong.png" alt="" />
+        <img id="char-naryong" src="assets/chars/naryong.png" alt="" />
+      </div>
+    </main>
+
+    <script src="vendor/matter.min.js"></script>
+    <script src="vendor/three.min.js"></script>
+    <script src="renderer3d.js?v=1"></script>
+    <script src="game.js?v=1"></script>
+  </body>
+</html>
