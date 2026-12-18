@@ -886,6 +886,24 @@
     } else if (bombGrp) {
       bombGrp.visible = false;
     }
+
+    // 🌟 3D Sparkling Golden Lucky Star Ring around Lucky orbs (W1 signature gimmick!)
+    let luckyRing = mesh.getObjectByName("luckyHalo");
+    if (item.lucky) {
+      if (!luckyRing) {
+        luckyRing = new THREE.Mesh(
+          new THREE.TorusGeometry(r * 1.15, Math.max(0.04, r * 0.08), 10, 32),
+          new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92 })
+        );
+        luckyRing.name = "luckyHalo";
+        mesh.add(luckyRing);
+      }
+      luckyRing.visible = true;
+      luckyRing.rotation.z = t * 2.8;
+      luckyRing.rotation.x = Math.sin(t * 2.2) * 0.45;
+    } else if (luckyRing) {
+      luckyRing.visible = false;
+    }
   }
 
   function render(state, dt) {

@@ -205,6 +205,7 @@
   let heldLevel = 1;
   let nextLevel = 2;
   let heldIsBomb = false;
+  let heldIsLucky = false;
   let canDrop = true;
   let cooldownTimer = 0;
   let dropCount = 0;
@@ -382,6 +383,7 @@
 
     mapGridEl.innerHTML = "";
     const gimmickBadges = {
+      lucky: "🌟 럭키별",
       bumper: "🔵 범퍼",
       ice: "🧊 얼음",
       slopes: "📐 슬로프",
@@ -804,6 +806,7 @@
       level,
       frozen: isFrozen,
       bombTurns: opts.bombTurns || 0,
+      lucky: Boolean(opts.lucky),
       bornAt: performance.now(),
       merged: false,
       landedOnce: Boolean(opts.pop || isFrozen),
@@ -962,6 +965,7 @@
       const midY = (mA.body.position.y + mB.body.position.y) * 0.5;
       const lv = mA.level;
       const defusedBomb = (mA.bombTurns > 0 || mB.bombTurns > 0);
+      const hadLucky = Boolean(mA.lucky || mB.lucky);
 
       World.remove(world, mA.body);
       World.remove(world, mB.body);
@@ -972,6 +976,12 @@
         score += 150;
         sfxHook.bombDefuse();
         addPopup(midX, midY - 26, "💣 DEFUSED! +150", "#16a34a", 1.25);
+      }
+      if (hadLucky) {
+        feverCharge = Math.min(100, feverCharge + 35);
+        triggerFlash(0.45);
+        if (window.SUIKA_3D) window.SUIKA_3D.spawnMergeFX(midX, midY, 68, "#fde047", 9, 3);
+        addPopup(midX, midY - 38, "🌟 LUCKY x2! FEVER +35%!", "#ca8a04", 1.3);
       }
 
       // Thaw any nearby 🧊 Frozen Ice Cage caught in the merge shockwave!
@@ -1038,7 +1048,7 @@
         }
       });
 
-      const gain = Math.round(nextTier.score * feverMult);
+      const gain = Math.round(nextTier.score * feverMult * (hadLucky ? 2 : 1));
       score += gain;
       sfxHook.merge(nextLv, comboCount);
       vibrate(Math.min(55, 14 + nextLv * 4 + comboCount * 6));
@@ -1101,7 +1111,8 @@
     const lv = heldLevel;
     const x = clampDropX(dropX, lv);
     const bombTurns = heldIsBomb && activeStage ? (activeStage.bombTurns || 5) : 0;
-    const meta = createFruitBody(lv, x, DROP_Y, { pop: false, bombTurns });
+    const isLucky = heldIsLucky && bombTurns === 0;
+    const meta = createFruitBody(lv, x, DROP_Y, { pop: false, bombTurns, lucky: isLucky });
     Body.setVelocity(meta.body, { x: 0, y: 2.8 });
 
     dropCount += 1;
@@ -1122,6 +1133,7 @@
     heldLevel = nextLevel;
     nextLevel = pickDropLevel();
     heldIsBomb = Boolean(activeStage && activeStage.bombEveryDrops && ((dropCount + 1) % activeStage.bombEveryDrops === 0));
+    heldIsLucky = Boolean(!heldIsBomb && activeStage && activeStage.luckyEveryDrops && ((dropCount + 1) % activeStage.luckyEveryDrops === 0));
     dropX = clampDropX(dropX, heldLevel);
     canDrop = false;
     cooldownTimer = DROP_COOLDOWN_MS / 1000;
@@ -1373,6 +1385,7 @@
           pop: false,
           frozen: Boolean(ps.frozen),
           bombTurns: ps.bombTurns || 0,
+          lucky: Boolean(ps.lucky),
         });
         m.bornAt -= 3000;
         if (ps.level > highestLevelReached) highestLevelReached = ps.level;
@@ -1392,6 +1405,7 @@
     heldLevel = pickDropLevel();
     nextLevel = pickDropLevel();
     heldIsBomb = false;
+    heldIsLucky = false;
     dropX = BOARD_W * 0.5;
     canDrop = true;
     cooldownTimer = 0;
@@ -1769,6 +1783,7 @@
         tier: meta.tier,
         frozen: meta.frozen,
         bombTurns: meta.bombTurns,
+        lucky: meta.lucky,
         scaleX: meta.scaleX,
         scaleY: meta.scaleY,
         blinkPhase: meta.blinkPhase,
@@ -1823,6 +1838,16 @@
             fctx.strokeText("💣 NEXT BOMB!", hp.x, hp.y - hr - 10);
             fctx.fillStyle = "#dc2626";
             fctx.fillText("💣 NEXT BOMB!", hp.x, hp.y - hr - 10);
+            fctx.restore();
+          } else if (heldIsLucky) {
+            fctx.save();
+            fctx.font = "900 13px 'Pretendard', sans-serif";
+            fctx.textAlign = "center";
+            fctx.lineWidth = 3;
+            fctx.strokeStyle = "#fff";
+            fctx.strokeText("🌟 LUCKY 2x!", hp.x, hp.y - hr - 10);
+            fctx.fillStyle = "#ca8a04";
+            fctx.fillText("🌟 LUCKY 2x!", hp.x, hp.y - hr - 10);
             fctx.restore();
           }
           if (dropCount >= 1 && shotClockRemain < shotClockMax - 0.8) {
@@ -1887,6 +1912,27 @@
           fctx.strokeText("❄️", proj.x - rad * 0.58, proj.y - rad * 0.58);
           fctx.fillStyle = "#0284c7";
           fctx.fillText("❄️", proj.x - rad * 0.58, proj.y - rad * 0.58);
+          fctx.restore();
+        }
+
+        // 🌟 Sparkling Lucky Star 2x Pill!
+        if (item.lucky) {
+          const pulse = 1 + Math.abs(Math.sin(tNow * 8)) * 0.14;
+          fctx.save();
+          fctx.translate(proj.x, proj.y - rad * 0.88);
+          fctx.scale(pulse, pulse);
+          fctx.fillStyle = "#fef08a";
+          fctx.strokeStyle = "#ca8a04";
+          fctx.lineWidth = 2;
+          fctx.beginPath();
+          fctx.roundRect(-24, -10, 48, 20, 10);
+          fctx.fill();
+          fctx.stroke();
+          fctx.fillStyle = "#854d0e";
+          fctx.font = "900 11px 'Pretendard', sans-serif";
+          fctx.textAlign = "center";
+          fctx.textBaseline = "middle";
+          fctx.fillText("🌟 2x", 0, 1);
           fctx.restore();
         }
 
