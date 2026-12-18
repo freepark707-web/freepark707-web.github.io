@@ -35,20 +35,67 @@
   const DANGER_LIMIT_SEC = 2.5;
   const COMBO_WINDOW_SEC = 1.75;
   const FEVER_DURATION_SEC = 6.5;
-  const BEST_STORAGE_KEY = "kkoryong_suika_3d_best_v3";
-  const PROG_STORAGE_KEY = "kkoryong_suika_3d_stage_prog_v3";
+  const BEST_STORAGE_KEY = "kkoryong_suika_3d_best_prod_v1";
+  const PROG_STORAGE_KEY = "kkoryong_suika_3d_save_v1";
+  const BOARD_SAVE_KEY = "kkoryong_suika_3d_board_v1";
 
-  // ===== PERSISTENT STAGE PROGRESS =====
-  let stageProgress = { unlockedStage: 1, stars: {} };
+  // ===== STRICT SEQUENTIAL STAGE PROGRESS & PERSISTENT AUTO-SAVE =====
+  let stageProgress = { unlockedStage: 1, lastStageId: 1, stars: {}, stageBest: {}, updatedAt: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(PROG_STORAGE_KEY) || "null");
     if (saved && typeof saved.unlockedStage === "number") {
-      stageProgress = { unlockedStage: Math.max(1, saved.unlockedStage), stars: saved.stars || {} };
+      stageProgress = {
+        unlockedStage: Math.max(1, Math.min(STAGES.length, saved.unlockedStage)),
+        lastStageId: typeof saved.lastStageId === "number" ? saved.lastStageId : 1,
+        stars: saved.stars || {},
+        stageBest: saved.stageBest || {},
+        updatedAt: saved.updatedAt || 0,
+      };
     }
   } catch (_) {}
 
   function saveProgress() {
+    stageProgress.updatedAt = Date.now();
     try { localStorage.setItem(PROG_STORAGE_KEY, JSON.stringify(stageProgress)); } catch (_) {}
+  }
+
+  function clearBoardSnapshot() {
+    try { localStorage.removeItem(BOARD_SAVE_KEY); } catch (_) {}
+  }
+
+  function encodeSaveBackup() {
+    const payload = {
+      u: stageProgress.unlockedStage,
+      l: stageProgress.lastStageId,
+      b: bestScore,
+      s: stageProgress.stars,
+    };
+    return "KK3D-" + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  }
+
+  function applySaveBackup(codeStr) {
+    if (!codeStr || !codeStr.trim().startsWith("KK3D-")) return false;
+    try {
+      const json = decodeURIComponent(escape(atob(codeStr.trim().slice(5))));
+      const d = JSON.parse(json);
+      if (typeof d.u !== "number" || d.u < 1 || d.u > STAGES.length) return false;
+      stageProgress.unlockedStage = Math.max(stageProgress.unlockedStage, Math.min(STAGES.length, Math.floor(d.u)));
+      if (typeof d.l === "number") stageProgress.lastStageId = Math.min(stageProgress.unlockedStage, Math.max(0, Math.floor(d.l)));
+      if (d.s && typeof d.s === "object") {
+        Object.keys(d.s).forEach((k) => {
+          const val = Math.min(3, Math.max(0, Number(d.s[k]) || 0));
+          if (val > (stageProgress.stars[k] || 0)) stageProgress.stars[k] = val;
+        });
+      }
+      if (typeof d.b === "number" && d.b > bestScore) {
+        bestScore = Math.floor(d.b);
+        try { localStorage.setItem(BEST_STORAGE_KEY, String(bestScore)); } catch (_) {}
+      }
+      saveProgress();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ===== I18N =====
@@ -144,7 +191,8 @@
   const mapGridEl = document.getElementById("map-grid");
   const btnCloseMap = document.getElementById("btn-close-map");
   const btnModeInfinite = document.getElementById("btn-mode-infinite");
-  const btnUnlockAll = document.getElementById("btn-unlock-all");
+  const btnSaveBackup = document.getElementById("btn-save-backup");
+  const saveToastEl = document.getElementById("save-toast");
 
   const evoStrip = document.getElementById("evo-strip");
 
@@ -369,14 +417,18 @@
       mapTotalStarsEl.textContent = `⭐ ${getTotalEarnedStars()} / ${STAGES.length * 3}`;
     }
 
-    // World W1..W10 Tabs
+    // World W1..W10 Tabs (locked worlds show 🔒 so players see what awaits without skipping ahead!)
     if (mapWorldTabsEl) {
       mapWorldTabsEl.innerHTML = "";
       WORLDS.forEach((w) => {
+        const firstStageOfWorld = (w.id - 1) * 10 + 1;
+        const worldLocked = firstStageOfWorld > stageProgress.unlockedStage;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "world-tab-btn" + (selectedMapWorld === w.id ? " is-active" : "");
-        btn.textContent = `${w.icon} W${w.id}`;
+        btn.className = "world-tab-btn"
+          + (selectedMapWorld === w.id ? " is-active" : "")
+          + (worldLocked ? " is-locked" : "");
+        btn.textContent = worldLocked ? `🔒 W${w.id}` : `${w.icon} W${w.id}`;
         btn.title = l === "vi" ? w.name.vi : w.name.ko;
         btn.addEventListener("click", () => {
           selectedMapWorld = w.id;
@@ -600,7 +652,11 @@
     if (activeStage.id >= stageProgress.unlockedStage && activeStage.id < STAGES.length) {
       stageProgress.unlockedStage = activeStage.id + 1;
     }
+    stageProgress.lastStageId = Math.min(STAGES.length, activeStage.id + 1);
+    const prevBest = stageProgress.stageBest[activeStage.id] || 0;
+    if (score > prevBest) stageProgress.stageBest[activeStage.id] = score;
     saveProgress();
+    clearBoardSnapshot();
 
     // Celebratory 3D fireworks burst!
     if (window.SUIKA_3D) {
@@ -1105,6 +1161,7 @@
         }
       }
     }
+    saveBoardSnapshot();
     updateHUD();
   }
 
@@ -1149,6 +1206,7 @@
     shotClockRemain = shotClockMax;
 
     drawNextPreview();
+    saveBoardSnapshot();
     updateHUD();
   }
 
@@ -1176,6 +1234,7 @@
       meta.scaleY = 0.84;
     });
     showCutin("QUAKE BOOST!", getLang() === "vi" ? "📳 LẮC HỘP!!" : "📳 3D 수조 대지진!!", null, 0.85);
+    saveBoardSnapshot();
     updateHUD();
   }
 
@@ -1216,6 +1275,7 @@
     if (bestMeta.frozen) {
       // Hammer shatters 3D ice cage immediately!
       thawFrozenFruit(bestMeta);
+      saveBoardSnapshot();
       updateHUD();
       return true;
     }
@@ -1235,6 +1295,7 @@
     } else {
       addPopup(x, y - 10, "🔨 SMASH POP!!", "#f43f5e", 1.28);
     }
+    saveBoardSnapshot();
     updateHUD();
     return true;
   }
@@ -1250,6 +1311,7 @@
     sfxHook.swap();
     vibrate(12);
     drawNextPreview();
+    saveBoardSnapshot();
     updateHUD();
   }
 
@@ -1293,17 +1355,123 @@
     dangerPill.hidden = true;
     shotClockPill.hidden = true;
     heroCutin.hidden = true;
+    clearBoardSnapshot();
     updateHUD();
   }
 
-  // ===== START STAGE / INFINITE MODE =====
-  function startStage(stageId) {
-    currentStageId = stageId;
-    activeStage = stageId > 0 ? getStageById(stageId) : null;
-    initGame();
+  // ===== REAL-TIME MID-STAGE BOARD AUTO-SAVE & RESUME =====
+  function saveBoardSnapshot() {
+    if (gameOver || stageCleared || dropCount === 0) return;
+    try {
+      const snap = {
+        stageId: currentStageId,
+        score,
+        dropCount,
+        dropsLeft,
+        timeLeftSec: Number(timeLeftSec.toFixed(1)),
+        goalProgress: goalProgress.slice(),
+        heldLevel,
+        nextLevel,
+        heldIsBomb,
+        heldIsLucky,
+        highestLevelReached,
+        maxCombo,
+        feverCharge: Math.round(feverCharge),
+        boosters: { shake: shakeCharges, hammer: hammerCharges, swap: swapCharges },
+        fruits: Array.from(activeFruits.values()).map((m) => ({
+          level: m.level,
+          x: Math.round(m.body.position.x),
+          y: Math.round(m.body.position.y),
+          frozen: m.frozen,
+          bombTurns: m.bombTurns,
+          lucky: m.lucky,
+        })),
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(BOARD_SAVE_KEY, JSON.stringify(snap));
+    } catch (_) {}
   }
 
-  function initGame() {
+  function loadBoardSnapshot() {
+    try {
+      const raw = localStorage.getItem(BOARD_SAVE_KEY);
+      if (!raw) return null;
+      const snap = JSON.parse(raw);
+      if (!snap || !Array.isArray(snap.fruits) || snap.fruits.length === 0) return null;
+      return snap;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function restoreFromSnapshot(snap) {
+    if (!snap) return false;
+    // Enforce strict unlock guard on restored stage too!
+    if (snap.stageId > 0 && snap.stageId > stageProgress.unlockedStage) return false;
+    currentStageId = snap.stageId;
+    activeStage = snap.stageId > 0 ? getStageById(snap.stageId) : null;
+    initGame({ skipPreSpawn: true, skipIntroCutin: true, keepSnapshot: true });
+
+    score = snap.score || 0;
+    dropCount = snap.dropCount || 1;
+    if (activeStage && activeStage.limitType === "drops") dropsLeft = Math.max(1, snap.dropsLeft || 1);
+    if (activeStage && activeStage.limitType === "time") timeLeftSec = Math.max(5, snap.timeLeftSec || 15);
+    if (Array.isArray(snap.goalProgress) && activeStage) {
+      goalProgress = activeStage.goals.map((_, idx) => snap.goalProgress[idx] || 0);
+    }
+    heldLevel = Math.max(1, Math.min(5, snap.heldLevel || 1));
+    nextLevel = Math.max(1, Math.min(5, snap.nextLevel || 2));
+    heldIsBomb = Boolean(snap.heldIsBomb);
+    heldIsLucky = Boolean(snap.heldIsLucky);
+    highestLevelReached = Math.max(1, Math.min(MAX_LEVEL, snap.highestLevelReached || 1));
+    maxCombo = snap.maxCombo || 0;
+    feverCharge = Math.min(99, snap.feverCharge || 0);
+    if (snap.boosters) {
+      shakeCharges = snap.boosters.shake ?? shakeCharges;
+      hammerCharges = snap.boosters.hammer ?? hammerCharges;
+      swapCharges = snap.boosters.swap ?? swapCharges;
+    }
+
+    for (const f of snap.fruits) {
+      if (f.level >= 1 && f.level <= MAX_LEVEL) {
+        const m = createFruitBody(f.level, f.x, f.y, {
+          pop: false,
+          frozen: Boolean(f.frozen),
+          bombTurns: f.bombTurns || 0,
+          lucky: Boolean(f.lucky),
+        });
+        m.bornAt -= 3000;
+      }
+    }
+    if (startHint) startHint.classList.add("is-hidden");
+    refreshEvoStrip();
+    drawNextPreview();
+    updateHUD();
+    showCutin(
+      "💾 AUTO-SAVED GAME",
+      getLang() === "vi" ? "Tiếp tục ván chơi!" : "저장된 판 이어하기!",
+      null,
+      1.25
+    );
+    return true;
+  }
+
+  // ===== START STAGE / INFINITE MODE (STRICT SEQUENTIAL LOCK!) =====
+  function startStage(stageId, opts = {}) {
+    if (stageId > 0 && !opts.force && stageId > stageProgress.unlockedStage) {
+      return false;
+    }
+    currentStageId = stageId;
+    activeStage = stageId > 0 ? getStageById(stageId) : null;
+    stageProgress.lastStageId = currentStageId;
+    saveProgress();
+    clearBoardSnapshot();
+    initGame();
+    return true;
+  }
+
+  function initGame(opts = {}) {
+    if (!opts.keepSnapshot) clearBoardSnapshot();
     if (engine) {
       World.clear(engine.world, false);
       Engine.clear(engine);
@@ -1390,17 +1558,19 @@
       hammerCharges = activeStage.boosters.hammer;
       swapCharges = activeStage.boosters.swap;
 
-      // Pre-spawn stage puzzle setup (frozen cages, starting bombs, boss capsules!)
-      (activeStage.preSpawn || []).forEach((ps) => {
-        const m = createFruitBody(ps.level, ps.x, ps.y, {
-          pop: false,
-          frozen: Boolean(ps.frozen),
-          bombTurns: ps.bombTurns || 0,
-          lucky: Boolean(ps.lucky),
+      // Pre-spawn stage puzzle setup (skip if restoring mid-stage saved board!)
+      if (!opts.skipPreSpawn) {
+        (activeStage.preSpawn || []).forEach((ps) => {
+          const m = createFruitBody(ps.level, ps.x, ps.y, {
+            pop: false,
+            frozen: Boolean(ps.frozen),
+            bombTurns: ps.bombTurns || 0,
+            lucky: Boolean(ps.lucky),
+          });
+          m.bornAt -= 3000;
+          if (ps.level > highestLevelReached) highestLevelReached = ps.level;
         });
-        m.bornAt -= 3000;
-        if (ps.level > highestLevelReached) highestLevelReached = ps.level;
-      });
+      }
     } else {
       goalProgress = [];
       dropsLeft = 999;
@@ -1436,7 +1606,7 @@
     drawNextPreview();
     updateHUD();
 
-    if (activeStage) {
+    if (activeStage && !opts.skipIntroCutin) {
       showCutin(
         `STAGE ${activeStage.id} · ${activeStage.limitType === "drops" ? `🎯 ${activeStage.limitVal}회` : `⏱️ ${activeStage.limitVal}초`}`,
         `${activeStage.icon} ${getLang() === "vi" ? activeStage.desc.vi : activeStage.desc.ko}`,
@@ -2097,11 +2267,40 @@
     stageMapModal.hidden = true;
     startStage(0);
   });
-  btnUnlockAll.addEventListener("click", () => {
-    stageProgress.unlockedStage = STAGES.length;
-    saveProgress();
-    buildStageMapModal();
-  });
+  if (btnSaveBackup) {
+    btnSaveBackup.addEventListener("click", async () => {
+      const code = encodeSaveBackup();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+        }
+      } catch (_) {}
+      if (saveToastEl) {
+        saveToastEl.textContent = `✅ 자동 저장 중! 백업 코드 복사됨 (S${stageProgress.unlockedStage} · ⭐${getTotalEarnedStars()})`;
+        saveToastEl.hidden = false;
+      }
+      const pasted = window.prompt(
+        `💾 현재 진행도(Stage ${stageProgress.unlockedStage}, ⭐${getTotalEarnedStars()})가 자동 저장되었습니다!\n아래 백업 코드를 보관하거나, 다른 기기의 코드를 붙여넣어 복원하세요:`,
+        code
+      );
+      if (pasted && pasted.trim() !== code && pasted.trim().startsWith("KK3D-")) {
+        if (applySaveBackup(pasted)) {
+          buildStageMapModal();
+          if (saveToastEl) {
+            saveToastEl.textContent = `🎉 복원 완료! Stage ${stageProgress.unlockedStage} (⭐${getTotalEarnedStars()})`;
+            saveToastEl.hidden = false;
+          }
+        } else if (saveToastEl) {
+          saveToastEl.textContent = "❌ 올바르지 않은 저장 코드입니다.";
+          saveToastEl.hidden = false;
+        }
+      }
+    });
+  }
+
+  // Save mid-stage board automatically when closing/refreshing tab!
+  window.addEventListener("pagehide", saveBoardSnapshot);
+  window.addEventListener("beforeunload", saveBoardSnapshot);
 
   btnNextStage.addEventListener("click", () => {
     if (activeStage && activeStage.id < STAGES.length) startStage(activeStage.id + 1);
@@ -2117,8 +2316,8 @@
   btnHammer.addEventListener("click", toggleHammerBooster);
   btnCancelHammer.addEventListener("click", () => { hammerMode = false; updateHUD(); });
   btnSwap.addEventListener("click", triggerSwapBooster);
-  btnRestart.addEventListener("click", initGame);
-  btnPlayAgain.addEventListener("click", initGame);
+  btnRestart.addEventListener("click", () => initGame());
+  btnPlayAgain.addEventListener("click", () => initGame());
   if (btnSound) {
     btnSound.textContent = (window.SUIKA_SFX && !window.SUIKA_SFX.isEnabled()) ? "🔇" : "🔊";
     btnSound.addEventListener("click", () => {
@@ -2217,13 +2416,21 @@
       renderFrame(1 / 60);
       if (stageCleared) stepAndRenderClearCelebration(1 / 60);
     },
-    restart: initGame,
+    encodeSaveBackup,
+    applySaveBackup,
+    saveBoardSnapshot,
+    getProgress: () => ({ ...stageProgress, stars: { ...stageProgress.stars }, stageBest: { ...stageProgress.stageBest } }),
+    restart: () => initGame(),
   };
 
   if (window.SUIKA_3D) {
     window.SUIKA_3D.init(glCanvas, { boardW: BOARD_W, boardH: BOARD_H, dangerY: DANGER_Y });
   }
   buildEvoStrip();
-  startStage(1);
+  const savedSnap = loadBoardSnapshot();
+  if (!restoreFromSnapshot(savedSnap)) {
+    const resumeId = Math.min(stageProgress.unlockedStage, Math.max(0, stageProgress.lastStageId || 1));
+    startStage(resumeId);
+  }
   requestAnimationFrame(loop);
 })();
