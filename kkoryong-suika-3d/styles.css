@@ -280,21 +280,221 @@ body {
   animation: pulse-pop 0.28s ease-in-out infinite alternate;
 }
 
-/* Stage Clear & World Map Modal */
+/* Stage Clear Celebration: Confetti Canvas + Spinning Sunburst + 4-Dragon Brothers Dance! */
+.clear-overlay {
+  background: rgba(25, 16, 48, 0.56) !important;
+}
+
+.clear-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
 .clear-card {
-  border-color: #22c55e;
-  background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+  position: relative;
+  z-index: 3;
+  overflow: hidden;
+  border: 3px solid #facc15;
+  background: linear-gradient(180deg, #ffffff 0%, #fefce8 60%, #dcfce7 100%);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42), 0 0 0 4px rgba(250, 204, 21, 0.45);
+  animation: clear-card-pop 0.36s cubic-bezier(0.2, 1.45, 0.32, 1);
+}
+
+.clear-sunburst {
+  position: absolute;
+  top: -70px;
+  left: 50%;
+  width: 340px;
+  height: 340px;
+  margin-left: -170px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(250, 204, 21, 0.22) 0deg 15deg,
+    rgba(255, 255, 255, 0) 15deg 30deg
+  );
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  animation: sunburst-spin 9s linear infinite;
+}
+
+.clear-card > *:not(.clear-sunburst) {
+  position: relative;
+  z-index: 1;
 }
 
 .clear-stars {
-  font-size: 32px;
-  letter-spacing: 4px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.c-star {
+  font-size: 36px;
   line-height: 1;
-  filter: drop-shadow(0 3px 6px rgba(234, 179, 8, 0.45));
+  display: inline-block;
+  filter: drop-shadow(0 4px 8px rgba(234, 179, 8, 0.55));
+  animation: star-slam 0.45s cubic-bezier(0.18, 1.65, 0.32, 1) both;
+}
+
+.c-star:nth-child(1) { animation-delay: 0.08s; }
+.c-star:nth-child(2) { animation-delay: 0.24s; font-size: 44px; margin-top: -8px; }
+.c-star:nth-child(3) { animation-delay: 0.40s; }
+
+.c-star.is-empty {
+  filter: grayscale(1) opacity(0.3);
+  animation: none;
 }
 
 .clear-badge {
   color: #15803d !important;
+  font-size: 21px;
+  text-shadow: 0 2px 0 #ffffff;
+}
+
+/* 4-DRAGON BROTHERS CELEBRATION DANCE STAGE! */
+.clear-dance-stage {
+  position: relative;
+  height: 98px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px 2px;
+}
+
+.dancer {
+  object-fit: contain;
+  transform-origin: 50% 92%;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.22));
+}
+
+.d-kkoryong {
+  width: 82px;
+  height: 82px;
+  z-index: 3;
+  animation: dragon-hop-center 0.58s ease-in-out infinite;
+}
+
+.d-ttungryong {
+  width: 66px;
+  height: 66px;
+  z-index: 2;
+  margin-right: -8px;
+  animation: dragon-boogie-left 0.64s ease-in-out infinite;
+}
+
+.d-gwiryeong {
+  width: 66px;
+  height: 66px;
+  z-index: 2;
+  margin-left: -8px;
+  animation: dragon-boogie-right 0.60s ease-in-out infinite;
+}
+
+.d-naryong {
+  width: 58px;
+  height: 58px;
+  z-index: 1;
+  margin-right: -6px;
+  animation: dragon-boogie-slow 0.85s ease-in-out infinite;
+}
+
+.dance-note {
+  position: absolute;
+  font-size: 18px;
+  pointer-events: none;
+  animation: music-float 1.3s ease-in-out infinite;
+}
+
+.dance-note.n1 { left: 12%; top: 8px; animation-delay: 0s; }
+.dance-note.n2 { left: 48%; top: 0px; animation-delay: 0.35s; }
+.dance-note.n3 { right: 12%; top: 10px; animation-delay: 0.7s; }
+
+.clear-sub-pill {
+  align-self: center;
+}
+
+.map-total-stars {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef08a, #fde047);
+  border: 1.5px solid #eab308;
+  color: #713f12;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.map-world-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.world-tab-btn {
+  border: 1.5px solid #fed7aa;
+  background: #fff7ed;
+  color: #7c2d12;
+  border-radius: 10px;
+  padding: 5px 2px;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.world-tab-btn.is-active {
+  background: linear-gradient(135deg, #f97316, #ec4899);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(236, 72, 153, 0.3);
+}
+
+@keyframes sunburst-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes clear-card-pop {
+  0% { transform: scale(0.72) translateY(20px); opacity: 0; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes star-slam {
+  0% { transform: scale(2.4) rotate(-25deg); opacity: 0; }
+  70% { transform: scale(0.88) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes dragon-hop-center {
+  0%, 100% { transform: translateY(0) scaleX(1.06) scaleY(0.94) rotate(-4deg); }
+  45% { transform: translateY(-18px) scaleX(0.94) scaleY(1.08) rotate(6deg); }
+}
+
+@keyframes dragon-boogie-left {
+  0%, 100% { transform: translateY(0) rotate(-10deg) scale(1); }
+  50% { transform: translateY(-12px) rotate(8deg) scale(1.06); }
+}
+
+@keyframes dragon-boogie-right {
+  0%, 100% { transform: translateY(0) rotate(10deg) scale(1); }
+  50% { transform: translateY(-14px) rotate(-8deg) scale(1.06); }
+}
+
+@keyframes dragon-boogie-slow {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-8px) rotate(6deg); }
+}
+
+@keyframes music-float {
+  0%, 100% { transform: translateY(0) scale(0.95); opacity: 0.7; }
+  50% { transform: translateY(-10px) scale(1.18); opacity: 1; }
 }
 
 .clear-actions {

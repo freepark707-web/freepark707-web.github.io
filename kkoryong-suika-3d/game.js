@@ -3,6 +3,7 @@
 
   const { Engine, World, Body, Bodies, Events } = Matter;
   const STAGES = window.SUIKA_STAGES || [];
+  const WORLDS = window.SUIKA_WORLDS || [];
 
   // ===== 11-TIER HIGH-DENSITY ALADDIN X RATIO + OFFICIAL KKORYONG 4 DRAGON BROTHERS =====
   const TIERS = [
@@ -108,11 +109,16 @@
   const dangerPill = document.getElementById("danger-pill");
   const startHint = document.getElementById("start-hint");
 
-  // Stage Clear Overlay
+  // Stage Clear Overlay & Confetti Canvas
   const stageClearOverlay = document.getElementById("stage-clear-overlay");
-  const clearStarsEl = document.getElementById("clear-stars");
+  const clearFxCanvas = document.getElementById("clear-fx-canvas");
+  const cfctx = clearFxCanvas ? clearFxCanvas.getContext("2d") : null;
+  const clearStarEls = [
+    document.getElementById("c-star-1"),
+    document.getElementById("c-star-2"),
+    document.getElementById("c-star-3"),
+  ];
   const clearBadgeEl = document.getElementById("clear-badge");
-  const clearCharImg = document.getElementById("clear-char-img");
   const clearSubEl = document.getElementById("clear-sub");
   const clearScoreEl = document.getElementById("clear-score");
   const clearLeftEl = document.getElementById("clear-left");
@@ -132,6 +138,8 @@
 
   // World Map Modal
   const stageMapModal = document.getElementById("stage-map-modal");
+  const mapWorldTabsEl = document.getElementById("map-world-tabs");
+  const mapTotalStarsEl = document.getElementById("map-total-stars");
   const mapGridEl = document.getElementById("map-grid");
   const btnCloseMap = document.getElementById("btn-close-map");
   const btnModeInfinite = document.getElementById("btn-mode-infinite");
@@ -182,6 +190,12 @@
   let waveTilt = 0;
   let goalProgress = []; // parallel array of counts for activeStage.goals
   let lastEarnedStars = 0;
+  let selectedMapWorld = 1;
+
+  // Stage Clear 60fps Confetti & Fireworks Pool
+  const clearConfetti = [];
+  const clearSparks = [];
+  let clearFireworkTimer = 0;
 
   let score = 0;
   let bestScore = 0;
@@ -316,6 +330,10 @@
       pill.className = "goal-pill" + (done ? " is-done" : "");
       if (g.type === "thaw") {
         pill.textContent = `🧊 ${cur}/${g.count}${done ? " ✓" : ""}`;
+      } else if (g.type === "combo") {
+        pill.textContent = `🔥 ${cur}/${g.count}${done ? " ✓" : ""}`;
+      } else if (g.type === "fever") {
+        pill.textContent = `⚡ ${cur}/${g.count}${done ? " ✓" : ""}`;
       } else {
         const t = TIERS[g.level];
         pill.textContent = `${t ? t.emoji : "⭐"} ${cur}/${g.count}${done ? " ✓" : ""}`;
@@ -333,10 +351,36 @@
     }
   }
 
+  function getTotalEarnedStars() {
+    return Object.values(stageProgress.stars || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  }
+
   function buildStageMapModal() {
     if (!mapGridEl) return;
-    mapGridEl.innerHTML = "";
     const l = getLang();
+
+    if (mapTotalStarsEl) {
+      mapTotalStarsEl.textContent = `⭐ ${getTotalEarnedStars()} / ${STAGES.length * 3}`;
+    }
+
+    // World W1..W10 Tabs
+    if (mapWorldTabsEl) {
+      mapWorldTabsEl.innerHTML = "";
+      WORLDS.forEach((w) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "world-tab-btn" + (selectedMapWorld === w.id ? " is-active" : "");
+        btn.textContent = `${w.icon} W${w.id}`;
+        btn.title = l === "vi" ? w.name.vi : w.name.ko;
+        btn.addEventListener("click", () => {
+          selectedMapWorld = w.id;
+          buildStageMapModal();
+        });
+        mapWorldTabsEl.appendChild(btn);
+      });
+    }
+
+    mapGridEl.innerHTML = "";
     const gimmickBadges = {
       bumper: "🔵 범퍼",
       ice: "🧊 얼음",
@@ -346,7 +390,8 @@
       trampoline: "🟩 트램펄린",
     };
 
-    STAGES.forEach((st) => {
+    const worldStages = STAGES.filter((s) => s.worldId === selectedMapWorld);
+    worldStages.forEach((st) => {
       const unlocked = st.id <= stageProgress.unlockedStage;
       const earned = stageProgress.stars[st.id] || 0;
       const card = document.createElement("button");
@@ -378,8 +423,149 @@
   }
 
   function openStageMap() {
+    selectedMapWorld = activeStage ? activeStage.worldId : Math.min(10, Math.ceil(stageProgress.unlockedStage / 10));
     buildStageMapModal();
     stageMapModal.hidden = false;
+  }
+
+  // ===== 60FPS STAGE CLEAR CONFETTI & FIREWORKS CELEBRATION ENGINE =====
+  const CONFETTI_COLORS = ["#f43f5e", "#f97316", "#facc15", "#22c55e", "#38bdf8", "#a855f7", "#ec4899", "#ffffff"];
+
+  function launchClearConfettiCannon() {
+    clearConfetti.length = 0;
+    clearSparks.length = 0;
+    clearFireworkTimer = 0.25;
+    const w = stageWrap.clientWidth || 400;
+    const h = stageWrap.clientHeight || 560;
+
+    // 130 festive ribbons + stars blasted from both bottom corners & top shower!
+    for (let i = 0; i < 130; i += 1) {
+      const fromSide = i < 90;
+      const isLeft = i % 2 === 0;
+      const x = fromSide ? (isLeft ? w * 0.08 : w * 0.92) : Math.random() * w;
+      const y = fromSide ? h * 0.85 : -10 - Math.random() * 80;
+      const vx = fromSide
+        ? (isLeft ? 1 : -1) * (110 + Math.random() * 240)
+        : (Math.random() - 0.5) * 90;
+      const vy = fromSide
+        ? -(420 + Math.random() * 340)
+        : (60 + Math.random() * 140);
+      clearConfetti.push({
+        x, y, vx, vy,
+        w: 6 + Math.random() * 7,
+        h: 4 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 12,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        shape: i % 5 === 0 ? "star" : (i % 4 === 0 ? "circle" : "rect"),
+        wobble: Math.random() * Math.PI * 2,
+      });
+    }
+    spawnClearFireworkBurst(w * 0.25, h * 0.22);
+    spawnClearFireworkBurst(w * 0.75, h * 0.20);
+  }
+
+  function spawnClearFireworkBurst(cx, cy) {
+    const baseColor = CONFETTI_COLORS[Math.floor(Math.random() * (CONFETTI_COLORS.length - 1))];
+    for (let i = 0; i < 28; i += 1) {
+      const a = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+      const spd = 70 + Math.random() * 155;
+      clearSparks.push({
+        x: cx, y: cy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        r: 2.5 + Math.random() * 3,
+        color: i % 3 === 0 ? "#fef08a" : baseColor,
+        age: 0,
+        maxAge: 0.65 + Math.random() * 0.4,
+      });
+    }
+  }
+
+  function stepAndRenderClearCelebration(dt) {
+    if (!stageCleared || !cfctx || !clearFxCanvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = stageWrap.clientWidth || 400;
+    const h = stageWrap.clientHeight || 560;
+    const tw = Math.round(w * dpr);
+    const th = Math.round(h * dpr);
+    if (clearFxCanvas.width !== tw || clearFxCanvas.height !== th) {
+      clearFxCanvas.width = tw;
+      clearFxCanvas.height = th;
+    }
+    cfctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cfctx.clearRect(0, 0, w, h);
+
+    // Periodic celebratory fireworks!
+    clearFireworkTimer -= dt;
+    if (clearFireworkTimer <= 0) {
+      clearFireworkTimer = 0.65 + Math.random() * 0.45;
+      spawnClearFireworkBurst(w * (0.15 + Math.random() * 0.7), h * (0.12 + Math.random() * 0.34));
+    }
+
+    // Update & draw confetti ribbons (loops seamlessly from top so the party never dies!)
+    for (const c of clearConfetti) {
+      c.vy += 420 * dt;
+      c.vx *= Math.pow(0.45, dt);
+      c.wobble += dt * 7;
+      c.x += (c.vx + Math.sin(c.wobble) * 32) * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vRot * dt;
+      if (c.y > h + 24) {
+        c.y = -12;
+        c.x = Math.random() * w;
+        c.vy = 75 + Math.random() * 110;
+        c.vx = (Math.random() - 0.5) * 60;
+      }
+
+      cfctx.save();
+      cfctx.translate(c.x, c.y);
+      cfctx.rotate(c.rot);
+      cfctx.scale(1, Math.max(0.25, Math.abs(Math.cos(c.wobble))));
+      cfctx.fillStyle = c.color;
+      if (c.shape === "circle") {
+        cfctx.beginPath();
+        cfctx.arc(0, 0, c.w * 0.42, 0, Math.PI * 2);
+        cfctx.fill();
+      } else if (c.shape === "star") {
+        cfctx.beginPath();
+        for (let k = 0; k < 10; k += 1) {
+          const rad = k % 2 === 0 ? c.w * 0.65 : c.w * 0.28;
+          const ang = (k * Math.PI) / 5;
+          if (k === 0) cfctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          else cfctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        cfctx.closePath();
+        cfctx.fill();
+      } else {
+        cfctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
+      }
+      cfctx.restore();
+    }
+
+    // Update & draw glittering firework sparks
+    for (let i = clearSparks.length - 1; i >= 0; i -= 1) {
+      const s = clearSparks[i];
+      s.age += dt;
+      if (s.age >= s.maxAge) {
+        clearSparks.splice(i, 1);
+        continue;
+      }
+      s.vy += 180 * dt;
+      s.vx *= Math.pow(0.25, dt);
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const p = s.age / s.maxAge;
+      cfctx.save();
+      cfctx.globalAlpha = Math.max(0, 1 - p);
+      cfctx.fillStyle = s.color;
+      cfctx.shadowColor = s.color;
+      cfctx.shadowBlur = 8;
+      cfctx.beginPath();
+      cfctx.arc(s.x, s.y, s.r * (1 - p * 0.5), 0, Math.PI * 2);
+      cfctx.fill();
+      cfctx.restore();
+    }
   }
 
   function checkStageGoalsComplete() {
@@ -415,15 +601,21 @@
       window.SUIKA_3D.spawnMergeFX(210, 300, 95, "#22c55e", 11, 4);
     }
 
-    clearStarsEl.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+    // Sequential Slamming Stars (1..3) + 4-Dragon Dance + 60fps Confetti Cannon!
+    clearStarEls.forEach((el, idx) => {
+      if (!el) return;
+      el.classList.toggle("is-empty", idx >= stars);
+      el.textContent = idx < stars ? "⭐" : "☆";
+    });
     clearBadgeEl.textContent = activeStage.id >= STAGES.length
-      ? "👑 ALL 10 STAGES MASTERED!!"
-      : `🎉 STAGE ${activeStage.id} CLEAR!!`;
+      ? "👑 100 STAGE GRAND MASTER!!"
+      : activeStage.isBoss
+        ? `🔥 WORLD ${activeStage.worldId} BOSS CLEAR!!`
+        : `🎉 STAGE ${activeStage.id} CLEAR!!`;
     clearSubEl.textContent = getLang() === "vi" ? activeStage.desc.vi : activeStage.desc.ko;
     clearScoreEl.textContent = score.toLocaleString();
     clearLeftEl.textContent = activeStage.limitType === "drops" ? `${dropsLeft}회` : `${Math.ceil(timeLeftSec)}s`;
     clearComboEl.textContent = `${maxCombo}x`;
-    clearCharImg.src = `assets/chars/${(TIERS[highestLevelReached] && TIERS[highestLevelReached].charId) || "kkoryong"}.png`;
 
     if (activeStage.id < STAGES.length) {
       btnNextStage.textContent = `🚀 STAGE ${activeStage.id + 1} 도전! →`;
@@ -435,6 +627,7 @@
     dangerPill.hidden = true;
     shotClockPill.hidden = true;
     stageClearOverlay.hidden = false;
+    launchClearConfettiCannon();
     updateHUD();
   }
 
@@ -443,6 +636,12 @@
     let changed = false;
     activeStage.goals.forEach((g, idx) => {
       if (g.type === "thaw" && type === "thaw") {
+        goalProgress[idx] = (goalProgress[idx] || 0) + 1;
+        changed = true;
+      } else if (g.type === "combo" && type === "combo") {
+        goalProgress[idx] = (goalProgress[idx] || 0) + 1;
+        changed = true;
+      } else if (g.type === "fever" && type === "fever") {
         goalProgress[idx] = (goalProgress[idx] || 0) + 1;
         changed = true;
       } else if (g.type === "make" && type === "make" && level >= g.level) {
@@ -746,7 +945,10 @@
     if (shakeCharges <= hammerCharges && shakeCharges <= swapCharges) shakeCharges += 1;
     else if (hammerCharges <= swapCharges) hammerCharges += 1;
     else swapCharges += 1;
-    showCutin("⚡ 100% OVERDRIVE · BOOSTER +1!", "🔥 FEVER x2.5!!", "kkoryong", 1.5);
+    recordGoalEvent("fever");
+    if (!stageCleared) {
+      showCutin("⚡ 100% OVERDRIVE · BOOSTER +1!", "🔥 FEVER x2.5!!", "kkoryong", 1.5);
+    }
   }
 
   function processPendingMerges() {
@@ -787,6 +989,7 @@
       else comboCount = 1;
       comboTimer = COMBO_WINDOW_SEC;
       if (comboCount > maxCombo) maxCombo = comboCount;
+      if (comboCount === 2) recordGoalEvent("combo");
 
       scoreBumpTimer = 0.22;
       if (scoreCardEl) scoreCardEl.classList.add("is-bump");
@@ -1126,6 +1329,11 @@
     if (window.SUIKA_3D) {
       window.SUIKA_3D.clearAllFruits();
       window.SUIKA_3D.setStageGeometry(activeStage);
+    }
+    if (stageWrap) {
+      stageWrap.style.background = (activeStage && activeStage.theme && activeStage.theme.bg)
+        ? activeStage.theme.bg
+        : "linear-gradient(180deg, #38bdf8 0%, #bae6fd 34%, #fef3c7 68%, #fb923c 100%)";
     }
 
     score = 0;
@@ -1864,6 +2072,7 @@
     lastTs = ts;
     stepSimulation(dt);
     renderFrame(dt);
+    if (stageCleared) stepAndRenderClearCelebration(dt);
     requestAnimationFrame(loop);
   }
 
@@ -1927,8 +2136,12 @@
     triggerSwap: triggerSwapBooster,
     toggleHammer: toggleHammerBooster,
     stepPhysics: (frames = 60) => {
-      for (let i = 0; i < frames; i += 1) stepSimulation(1 / 60);
+      for (let i = 0; i < frames; i += 1) {
+        stepSimulation(1 / 60);
+        if (stageCleared) stepAndRenderClearCelebration(1 / 60);
+      }
       renderFrame(1 / 60);
+      if (stageCleared) stepAndRenderClearCelebration(1 / 60);
     },
     restart: initGame,
   };

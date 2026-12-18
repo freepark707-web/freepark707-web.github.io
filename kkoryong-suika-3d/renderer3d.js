@@ -26,6 +26,10 @@
   let ghostRingMesh = null;
   let dangerBarMat = null;
   let feverRimMat = null;
+  let tableMatRef = null;
+  let floorMatRef = null;
+  let glassMatRef = null;
+  let defaultRimColor = 0xf59e0b;
   let sirenMat = null;
   let cloudMatRef = null;
   let bgClouds = [];
@@ -397,18 +401,20 @@
     const depth = BOX_DEPTH;
 
     // Warm sunlit maple-wood tabletop shelf underneath
+    tableMatRef = new THREE.MeshStandardMaterial({ color: 0xe6a562, roughness: 0.62, metalness: 0.04 });
     const table = new THREE.Mesh(
       new THREE.BoxGeometry(bw + 7.5, 0.9, depth + 5.5),
-      new THREE.MeshStandardMaterial({ color: 0xe6a562, roughness: 0.62, metalness: 0.04 })
+      tableMatRef
     );
     table.position.set(0, -bh * 0.5 - 0.68, -0.35);
     table.receiveShadow = true;
     grp.add(table);
 
     // Rich caramel-oak bevel container floor slab
+    floorMatRef = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.36, metalness: 0.08 });
     const floorMesh = new THREE.Mesh(
       new THREE.BoxGeometry(bw + wallT * 2 + 0.16, 0.46, depth + 0.24),
-      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.36, metalness: 0.08 })
+      floorMatRef
     );
     floorMesh.position.set(0, -bh * 0.5 - 0.18, 0);
     floorMesh.receiveShadow = true;
@@ -439,7 +445,7 @@
     grp.add(backGlass);
 
     // Left & Right translucent crystal acrylic glass walls (crisp icy-blue glass tint!)
-    const glassMat = new THREE.MeshPhysicalMaterial({
+    glassMatRef = new THREE.MeshPhysicalMaterial({
       color: 0xe0f2fe,
       roughness: 0.08,
       metalness: 0.04,
@@ -448,11 +454,11 @@
       opacity: 0.42,
     });
     const sideGeo = new THREE.BoxGeometry(wallT, bh + 0.2, depth);
-    const leftWall = new THREE.Mesh(sideGeo, glassMat);
+    const leftWall = new THREE.Mesh(sideGeo, glassMatRef);
     leftWall.position.set(-bw * 0.5 - wallT * 0.5, 0, 0);
     grp.add(leftWall);
 
-    const rightWall = new THREE.Mesh(sideGeo, glassMat);
+    const rightWall = new THREE.Mesh(sideGeo, glassMatRef);
     rightWall.position.set(bw * 0.5 + wallT * 0.5, 0, 0);
     grp.add(rightWall);
 
@@ -740,6 +746,12 @@
     while (stageObstacleGroup.children.length) {
       stageObstacleGroup.remove(stageObstacleGroup.children[0]);
     }
+    // Apply World Theme 3D colors!
+    const theme = stageCfg && stageCfg.theme ? stageCfg.theme : null;
+    if (floorMatRef) floorMatRef.color.setHex(theme ? theme.floor : 0xb45309);
+    if (tableMatRef) tableMatRef.color.setHex(theme ? theme.table : 0xe6a562);
+    if (glassMatRef) glassMatRef.color.setHex(theme ? theme.glass : 0xe0f2fe);
+    defaultRimColor = theme ? theme.rim : 0xf59e0b;
     if (!stageCfg) return;
 
     // 1) 3D Pinball Bumpers (Glowing neon cylinders + golden halo!)
@@ -990,8 +1002,8 @@
         feverRimMat.emissive.set(0xef4444);
         feverRimMat.emissiveIntensity = 0.45 + Math.abs(Math.sin(t * 14)) * 0.85;
       } else {
-        feverRimMat.emissive.set(0xf59e0b);
-        feverRimMat.emissiveIntensity = 0.25;
+        feverRimMat.emissive.setHex(defaultRimColor);
+        feverRimMat.emissiveIntensity = 0.28;
       }
     }
     if (sirenMat) {

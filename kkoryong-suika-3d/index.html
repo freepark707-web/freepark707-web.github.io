@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#fff7ed" />
     <title>꼬룡이 3D 수박 어드벤처 · Suika 3D Stages</title>
     <link rel="icon" type="image/png" href="assets/chars/kkoryong.png" />
-    <link rel="stylesheet" href="styles.css?v=3" />
+    <link rel="stylesheet" href="styles.css?v=4" />
   </head>
   <body>
     <main class="suika-shell" id="suika-shell">
@@ -84,15 +84,27 @@
         <!-- Subtle Initial Control Hint -->
         <div id="start-hint" class="start-hint">👆 좌우로 끌어 조준, 손 떼면 쾅! 낙하!</div>
 
-        <!-- Stage Clear Celebration Overlay -->
-        <div id="stage-clear-overlay" class="gameover-overlay" hidden>
+        <!-- Stage Clear Celebration Overlay (4-Dragon Dance + 60fps Confetti & Fireworks!) -->
+        <div id="stage-clear-overlay" class="gameover-overlay clear-overlay" hidden>
+          <canvas id="clear-fx-canvas" class="clear-fx-canvas" aria-hidden="true"></canvas>
           <div class="go-card clear-card">
-            <div class="clear-stars" id="clear-stars">⭐⭐⭐</div>
-            <div class="go-badge clear-badge" id="clear-badge">🎉 STAGE 1 CLEAR!!</div>
-            <div class="go-hero">
-              <img id="clear-char-img" src="assets/chars/kkoryong.png" alt="꼬룡이" />
-              <div class="go-best-tier" id="clear-sub">🍎 황금 사과 2개 완성!</div>
+            <div class="clear-sunburst" aria-hidden="true"></div>
+            <div class="clear-stars" id="clear-stars">
+              <span class="c-star" id="c-star-1">⭐</span>
+              <span class="c-star" id="c-star-2">⭐</span>
+              <span class="c-star" id="c-star-3">⭐</span>
             </div>
+            <div class="go-badge clear-badge" id="clear-badge">🎉 STAGE 1 CLEAR!!</div>
+            <div class="clear-dance-stage" id="clear-dance-stage">
+              <span class="dance-note n1" aria-hidden="true">🎵</span>
+              <span class="dance-note n2" aria-hidden="true">✨</span>
+              <span class="dance-note n3" aria-hidden="true">🎶</span>
+              <img class="dancer d-naryong" src="assets/chars/naryong.png" alt="나룡이" />
+              <img class="dancer d-ttungryong" src="assets/chars/ttungryong.png" alt="뚱룡이" />
+              <img class="dancer d-kkoryong" id="clear-char-img" src="assets/chars/kkoryong.png" alt="꼬룡이" />
+              <img class="dancer d-gwiryeong" src="assets/chars/gwiryeong.png" alt="귀룡이" />
+            </div>
+            <div class="go-best-tier clear-sub-pill" id="clear-sub">🍎 황금 사과 2개 완성!</div>
             <div class="go-stats">
               <div><span id="cl-score-lbl">점수</span><strong id="clear-score">0</strong></div>
               <div><span id="cl-left-lbl">여유</span><strong id="clear-left">0</strong></div>
@@ -126,17 +138,19 @@
           </div>
         </div>
 
-        <!-- 10-Stage World Map Modal -->
+        <!-- 100-Stage (10 Worlds) Map Modal -->
         <div id="stage-map-modal" class="stage-map-modal" hidden>
           <div class="map-sheet">
             <div class="map-header">
-              <strong id="map-title">🗺️ 꼬룡이 3D 수박 월드 (10 스테이지)</strong>
+              <strong id="map-title">🗺️ 100 스테이지 월드</strong>
+              <span class="map-total-stars" id="map-total-stars">⭐ 0 / 300</span>
               <button type="button" id="btn-close-map" class="map-close-btn">✕</button>
             </div>
+            <div class="map-world-tabs" id="map-world-tabs"></div>
             <div class="map-grid" id="map-grid"></div>
             <div class="map-footer">
               <button type="button" id="btn-mode-infinite" class="map-inf-btn">♾️ 무한 랭킹 모드</button>
-              <button type="button" id="btn-unlock-all" class="map-unlock-btn">🔓 전체 스테이지 오픈</button>
+              <button type="button" id="btn-unlock-all" class="map-unlock-btn">🔓 100단계 전체 오픈</button>
             </div>
           </div>
         </div>
@@ -176,8 +190,8 @@
 
     <script src="vendor/matter.min.js"></script>
     <script src="vendor/three.min.js"></script>
-    <script src="stages.js?v=3"></script>
-    <script src="renderer3d.js?v=3"></script>
-    <script src="game.js?v=3"></script>
+    <script src="stages.js?v=4"></script>
+    <script src="renderer3d.js?v=4"></script>
+    <script src="game.js?v=4"></script>
   </body>
 </html>
