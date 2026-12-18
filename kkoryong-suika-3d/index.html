@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <meta name="theme-color" content="#fff7ed" />
-    <title>꼬룡이 3D 수박게임 · Suika 3D Kkoryong</title>
+    <title>꼬룡이 3D 수박 어드벤처 · Suika 3D Stages</title>
     <link rel="icon" type="image/png" href="assets/chars/kkoryong.png" />
-    <link rel="stylesheet" href="styles.css?v=2" />
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
     <main class="suika-shell" id="suika-shell">
@@ -47,6 +47,15 @@
         </div>
       </header>
 
+      <!-- Stage Adventure Mission Bar -->
+      <section class="mission-bar" id="mission-bar">
+        <button type="button" id="btn-stage-map" class="stage-chip" title="스테이지 선택">
+          🗺️ <span id="stage-chip-txt">S1 · 체리 동산</span> ▾
+        </button>
+        <div class="mission-goals" id="mission-goals"></div>
+        <div class="mission-limit" id="mission-limit">🎯 26</div>
+      </section>
+
       <!-- Main 3D Crystal Glass Box Stage -->
       <section class="stage-wrap" id="stage-wrap">
         <canvas id="gl-canvas" class="gl-canvas"></canvas>
@@ -64,7 +73,6 @@
           <button type="button" id="btn-cancel-hammer" class="hammer-cancel">✕</button>
         </div>
         <div id="hero-cutin" class="hero-cutin" hidden>
-          <div class="cutin-burst"></div>
           <img id="cutin-img" class="cutin-img" src="assets/chars/kkoryong.png" alt="" hidden />
           <div class="cutin-text-wrap">
             <div id="cutin-sub" class="cutin-sub">MEGA CHAIN!!</div>
@@ -76,7 +84,28 @@
         <!-- Subtle Initial Control Hint -->
         <div id="start-hint" class="start-hint">👆 좌우로 끌어 조준, 손 떼면 쾅! 낙하!</div>
 
-        <!-- Game Over Overlay -->
+        <!-- Stage Clear Celebration Overlay -->
+        <div id="stage-clear-overlay" class="gameover-overlay" hidden>
+          <div class="go-card clear-card">
+            <div class="clear-stars" id="clear-stars">⭐⭐⭐</div>
+            <div class="go-badge clear-badge" id="clear-badge">🎉 STAGE 1 CLEAR!!</div>
+            <div class="go-hero">
+              <img id="clear-char-img" src="assets/chars/kkoryong.png" alt="꼬룡이" />
+              <div class="go-best-tier" id="clear-sub">🍎 황금 사과 2개 완성!</div>
+            </div>
+            <div class="go-stats">
+              <div><span id="cl-score-lbl">점수</span><strong id="clear-score">0</strong></div>
+              <div><span id="cl-left-lbl">여유</span><strong id="clear-left">0</strong></div>
+              <div><span id="cl-combo-lbl">최대 콤보</span><strong id="clear-combo">0x</strong></div>
+            </div>
+            <div class="clear-actions">
+              <button type="button" id="btn-next-stage" class="go-retry-btn">🚀 다음 스테이지 →</button>
+              <button type="button" id="btn-clear-retry" class="go-sub-btn">🔄 다시</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Game Over / Mission Failed Overlay -->
         <div id="gameover-overlay" class="gameover-overlay" hidden>
           <div class="go-card">
             <div class="go-badge" id="go-badge">💥 GAME OVER!</div>
@@ -90,7 +119,25 @@
               <div><span id="go-combo-lbl">최대 콤보</span><strong id="go-combo">0x</strong></div>
             </div>
             <div class="go-new-best" id="go-new-best" hidden>🎉 NEW BEST RECORD!! 신기록 달성!!</div>
-            <button type="button" id="btn-play-again" class="go-retry-btn">🔄 다시 도전! · Chơi lại!</button>
+            <div class="clear-actions">
+              <button type="button" id="btn-play-again" class="go-retry-btn">🔄 다시 도전!</button>
+              <button type="button" id="btn-go-map" class="go-sub-btn">🗺️ 맵</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 10-Stage World Map Modal -->
+        <div id="stage-map-modal" class="stage-map-modal" hidden>
+          <div class="map-sheet">
+            <div class="map-header">
+              <strong id="map-title">🗺️ 꼬룡이 3D 수박 월드 (10 스테이지)</strong>
+              <button type="button" id="btn-close-map" class="map-close-btn">✕</button>
+            </div>
+            <div class="map-grid" id="map-grid"></div>
+            <div class="map-footer">
+              <button type="button" id="btn-mode-infinite" class="map-inf-btn">♾️ 무한 랭킹 모드</button>
+              <button type="button" id="btn-unlock-all" class="map-unlock-btn">🔓 전체 스테이지 오픈</button>
+            </div>
           </div>
         </div>
       </section>
@@ -129,7 +176,8 @@
 
     <script src="vendor/matter.min.js"></script>
     <script src="vendor/three.min.js"></script>
-    <script src="renderer3d.js?v=2"></script>
-    <script src="game.js?v=2"></script>
+    <script src="stages.js?v=3"></script>
+    <script src="renderer3d.js?v=3"></script>
+    <script src="game.js?v=3"></script>
   </body>
 </html>

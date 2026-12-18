@@ -2,26 +2,26 @@
   "use strict";
 
   const { Engine, World, Body, Bodies, Events } = Matter;
+  const STAGES = window.SUIKA_STAGES || [];
 
   // ===== 11-TIER HIGH-DENSITY ALADDIN X RATIO + OFFICIAL KKORYONG 4 DRAGON BROTHERS =====
   const TIERS = [
     null, // 1-indexed (1..11)
-    { level: 1,  emoji: "🍒", ko: "루비 체리",      vi: "Anh đào",    radius: 19,  score: 1,   color: "#e11d48", rimColor: "#fda4af", bgColor: "#ffe4e6", charId: null },
-    { level: 2,  emoji: "🍓", ko: "탱글 딸기",      vi: "Dâu tây",    radius: 25,  score: 3,   color: "#f43f5e", rimColor: "#fecdd3", bgColor: "#fff1f2", charId: null },
-    { level: 3,  emoji: "🍇", ko: "보라 포도",      vi: "Nho tím",    radius: 32,  score: 6,   color: "#7c3aed", rimColor: "#c4b5fd", bgColor: "#ede9fe", charId: null },
-    { level: 4,  emoji: "🍊", ko: "한라봉",        vi: "Quýt ngọt",  radius: 39,  score: 10,  color: "#f97316", rimColor: "#fed7aa", bgColor: "#ffedd5", charId: null },
-    { level: 5,  emoji: "🍩", ko: "딸기 도넛",      vi: "Bánh donut", radius: 47,  score: 15,  color: "#ec4899", rimColor: "#fbcfe8", bgColor: "#fdf2f8", charId: null },
-    { level: 6,  emoji: "🍎", ko: "황금 사과",      vi: "Táo đỏ",     radius: 56,  score: 21,  color: "#dc2626", rimColor: "#fca5a5", bgColor: "#fef2f2", charId: null },
-    { level: 7,  emoji: "💛", ko: "나룡이 각성!",    vi: "Naryong",    radius: 66,  score: 28,  color: "#eab308", rimColor: "#fef08a", bgColor: "#fef9c3", charId: "naryong",    badge: "Zzz" },
-    { level: 8,  emoji: "🩷", ko: "뚱룡이 각성!",    vi: "Ttungryong", radius: 77,  score: 36,  color: "#f472b6", rimColor: "#fbcfe8", bgColor: "#fce7f3", charId: "ttungryong", badge: "🍩" },
-    { level: 9,  emoji: "💙", ko: "귀룡이 각성!",    vi: "Gwiryeong",  radius: 89,  score: 45,  color: "#38bdf8", rimColor: "#bae6fd", bgColor: "#e0f2fe", charId: "gwiryeong",  badge: "✨" },
-    { level: 10, emoji: "💚", ko: "꼬룡이 각성!",    vi: "Kkoryong",   radius: 102, score: 55,  color: "#10b981", rimColor: "#a7f3d0", bgColor: "#d1fae5", charId: "kkoryong",   badge: "😆" },
+    { level: 1,  emoji: "🍒", ko: "루비 체리",       vi: "Anh đào",    radius: 19,  score: 1,   color: "#e11d48", rimColor: "#fda4af", bgColor: "#ffe4e6", charId: null },
+    { level: 2,  emoji: "🍓", ko: "탱글 딸기",       vi: "Dâu tây",    radius: 25,  score: 3,   color: "#f43f5e", rimColor: "#fecdd3", bgColor: "#fff1f2", charId: null },
+    { level: 3,  emoji: "🍇", ko: "보라 포도",       vi: "Nho tím",    radius: 32,  score: 6,   color: "#7c3aed", rimColor: "#c4b5fd", bgColor: "#ede9fe", charId: null },
+    { level: 4,  emoji: "🍊", ko: "한라봉",         vi: "Quýt ngọt",  radius: 39,  score: 10,  color: "#f97316", rimColor: "#fed7aa", bgColor: "#ffedd5", charId: null },
+    { level: 5,  emoji: "🍩", ko: "딸기 도넛",       vi: "Bánh donut", radius: 47,  score: 15,  color: "#ec4899", rimColor: "#fbcfe8", bgColor: "#fdf2f8", charId: null },
+    { level: 6,  emoji: "🍎", ko: "황금 사과",       vi: "Táo đỏ",     radius: 56,  score: 21,  color: "#dc2626", rimColor: "#fca5a5", bgColor: "#fef2f2", charId: null },
+    { level: 7,  emoji: "💛", ko: "나룡이 각성!",     vi: "Naryong",    radius: 66,  score: 28,  color: "#eab308", rimColor: "#fef08a", bgColor: "#fef9c3", charId: "naryong",    badge: "Zzz" },
+    { level: 8,  emoji: "🩷", ko: "뚱룡이 각성!",     vi: "Ttungryong", radius: 77,  score: 36,  color: "#f472b6", rimColor: "#fbcfe8", bgColor: "#fce7f3", charId: "ttungryong", badge: "🍩" },
+    { level: 9,  emoji: "💙", ko: "귀룡이 각성!",     vi: "Gwiryeong",  radius: 89,  score: 45,  color: "#38bdf8", rimColor: "#bae6fd", bgColor: "#e0f2fe", charId: "gwiryeong",  badge: "✨" },
+    { level: 10, emoji: "💚", ko: "꼬룡이 각성!",     vi: "Kkoryong",   radius: 102, score: 55,  color: "#10b981", rimColor: "#a7f3d0", bgColor: "#d1fae5", charId: "kkoryong",   badge: "😆" },
     { level: 11, emoji: "🍉", ko: "수박왕관 레전드!", vi: "Vua Dưa Hấu", radius: 116, score: 66, color: "#16a34a", rimColor: "#fde047", bgColor: "#dcfce7", charId: "kkoryong",   badge: "" },
   ];
 
   const MAX_LEVEL = 11;
   const DOUBLE_WATERMELON_BONUS = 500;
-  // Authentic Aladdin X drop pool: ONLY Tiers 1..5 can be dropped!
   const DROP_WEIGHTED_POOL = [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5];
 
   const BOARD_W = 420;
@@ -34,7 +34,21 @@
   const DANGER_LIMIT_SEC = 2.5;
   const COMBO_WINDOW_SEC = 1.75;
   const FEVER_DURATION_SEC = 6.5;
-  const BEST_STORAGE_KEY = "kkoryong_suika_3d_best_v2";
+  const BEST_STORAGE_KEY = "kkoryong_suika_3d_best_v3";
+  const PROG_STORAGE_KEY = "kkoryong_suika_3d_stage_prog_v3";
+
+  // ===== PERSISTENT STAGE PROGRESS =====
+  let stageProgress = { unlockedStage: 1, stars: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROG_STORAGE_KEY) || "null");
+    if (saved && typeof saved.unlockedStage === "number") {
+      stageProgress = { unlockedStage: Math.max(1, saved.unlockedStage), stars: saved.stars || {} };
+    }
+  } catch (_) {}
+
+  function saveProgress() {
+    try { localStorage.setItem(PROG_STORAGE_KEY, JSON.stringify(stageProgress)); } catch (_) {}
+  }
 
   // ===== I18N =====
   const LANG_MODES = ["both", "ko", "vi"];
@@ -61,9 +75,15 @@
   const feverMeterPct = document.getElementById("fever-meter-pct");
   const feverBarFill = document.getElementById("fever-bar-fill");
 
+  const btnStageMap = document.getElementById("btn-stage-map");
+  const stageChipTxt = document.getElementById("stage-chip-txt");
+  const missionGoalsEl = document.getElementById("mission-goals");
+  const missionLimitEl = document.getElementById("mission-limit");
+
   const btnLang = document.getElementById("btn-lang");
   const btnRestart = document.getElementById("btn-restart");
   const btnPlayAgain = document.getElementById("btn-play-again");
+  const btnGoMap = document.getElementById("btn-go-map");
   const btnShake = document.getElementById("btn-shake");
   const btnHammer = document.getElementById("btn-hammer");
   const btnSwap = document.getElementById("btn-swap");
@@ -88,13 +108,35 @@
   const dangerPill = document.getElementById("danger-pill");
   const startHint = document.getElementById("start-hint");
 
+  // Stage Clear Overlay
+  const stageClearOverlay = document.getElementById("stage-clear-overlay");
+  const clearStarsEl = document.getElementById("clear-stars");
+  const clearBadgeEl = document.getElementById("clear-badge");
+  const clearCharImg = document.getElementById("clear-char-img");
+  const clearSubEl = document.getElementById("clear-sub");
+  const clearScoreEl = document.getElementById("clear-score");
+  const clearLeftEl = document.getElementById("clear-left");
+  const clearComboEl = document.getElementById("clear-combo");
+  const btnNextStage = document.getElementById("btn-next-stage");
+  const btnClearRetry = document.getElementById("btn-clear-retry");
+
+  // Game Over Overlay
   const gameoverOverlay = document.getElementById("gameover-overlay");
+  const goBadgeEl = document.getElementById("go-badge");
   const goCharImg = document.getElementById("go-char-img");
   const goBestTierEl = document.getElementById("go-best-tier");
   const goScoreEl = document.getElementById("go-score");
   const goBestEl = document.getElementById("go-best");
   const goComboEl = document.getElementById("go-combo");
   const goNewBestEl = document.getElementById("go-new-best");
+
+  // World Map Modal
+  const stageMapModal = document.getElementById("stage-map-modal");
+  const mapGridEl = document.getElementById("map-grid");
+  const btnCloseMap = document.getElementById("btn-close-map");
+  const btnModeInfinite = document.getElementById("btn-mode-infinite");
+  const btnUnlockAll = document.getElementById("btn-unlock-all");
+
   const evoStrip = document.getElementById("evo-strip");
 
   const CHAR_IMGS = {
@@ -104,7 +146,7 @@
     naryong: document.getElementById("char-naryong"),
   };
 
-  // ===== AUDIO PLACEHOLDER HOOKS (Luxury ElevenLabs SFX will be added last!) =====
+  // ===== AUDIO PLACEHOLDER HOOKS (ElevenLabs Luxury SFX will be added last!) =====
   const sfxHook = {
     drop: () => {},
     land: () => {},
@@ -114,8 +156,12 @@
     shake: () => {},
     hammer: () => {},
     swap: () => {},
-    shotTick: () => {},
-    dangerHeartbeat: () => {},
+    iceCrack: () => {},
+    bombExplode: () => {},
+    bombDefuse: () => {},
+    bumperHit: () => {},
+    trampolineBounce: () => {},
+    stageClear: () => {},
     gameOver: () => {},
   };
 
@@ -125,61 +171,70 @@
   const activeFruits = new Map();
   let pendingMerges = [];
 
+  // Stage Mode State (currentStageId: 1..10 = Adventure Stage, 0 = Infinite Mode)
+  let currentStageId = 1;
+  let activeStage = STAGES[0] || null;
+  let stageCleared = false;
+  let stageElapsedSec = 0;
+  let dropsLeft = 26;
+  let timeLeftSec = 0;
+  let outOfDropsGraceSec = 0;
+  let waveTilt = 0;
+  let goalProgress = []; // parallel array of counts for activeStage.goals
+  let lastEarnedStars = 0;
+
   let score = 0;
   let bestScore = 0;
-  try {
-    bestScore = Number(localStorage.getItem(BEST_STORAGE_KEY) || "0") || 0;
-  } catch (_) {}
+  try { bestScore = Number(localStorage.getItem(BEST_STORAGE_KEY) || "0") || 0; } catch (_) {}
 
   let dropX = BOARD_W * 0.5;
   let heldLevel = 1;
   let nextLevel = 2;
+  let heldIsBomb = false;
   let canDrop = true;
   let cooldownTimer = 0;
   let dropCount = 0;
   let highestLevelReached = 1;
   let gameOver = false;
 
-  // High-Impact & Tension State!
+  // High-Impact & Tension State
   let hitStopSec = 0;
   let flashAlpha = 0;
   let speedLinesSec = 0;
   let cutinTimer = 0;
   let scoreBumpTimer = 0;
-
   let dangerSec = 0;
-  let tensionLevel = 0; // 0..1 based on stack height & overflow!
+  let tensionLevel = 0;
   let dangerFruitId = null;
 
-  // Shot Clock (after 1st drop, forces brisk exciting arcade rhythm!)
   let shotClockMax = 6.5;
   let shotClockRemain = 6.5;
 
-  // Combo & FEVER OVERDRIVE Gauge (0..100%)
   let comboCount = 0;
   let maxCombo = 0;
   let comboTimer = 0;
-  let feverCharge = 0; // 0..100
+  let feverCharge = 0;
   let feverTimer = 0;
 
-  // Boosters
   let shakeCharges = 3;
   let hammerCharges = 2;
   let swapCharges = 3;
   let hammerMode = false;
   let shakeCooldown = 0;
 
-  // Near-miss electric spark pairs (recomputed every frame!)
   let nearMissPairs = [];
-
   const popups = [];
   let isPointerDragging = false;
   let dragStartClientX = 0;
 
   // ===== HELPERS =====
+  function getStageById(id) {
+    return STAGES.find((s) => s.id === id) || null;
+  }
+
   function pickDropLevel() {
-    if (dropCount === 0) return 1;
-    if (dropCount === 1) return 2;
+    if (dropCount === 0 && !activeStage) return 1;
+    if (dropCount === 1 && !activeStage) return 2;
     return DROP_WEIGHTED_POOL[Math.floor(Math.random() * DROP_WEIGHTED_POOL.length)];
   }
 
@@ -189,9 +244,7 @@
   }
 
   function vibrate(pattern) {
-    try {
-      if (navigator.vibrate) navigator.vibrate(pattern);
-    } catch (_) {}
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {}
   }
 
   function triggerFlash(strength = 0.55) {
@@ -209,7 +262,6 @@
       cutinImg.hidden = true;
     }
     heroCutin.hidden = false;
-    // Restart slam CSS animation cleanly
     heroCutin.style.animation = "none";
     void heroCutin.offsetWidth;
     heroCutin.style.animation = "";
@@ -238,8 +290,170 @@
   }
 
   function currentShotClockDuration() {
-    // Starts snappy (6.5s) and tightens to 4.5s at high score for rising adrenaline!
+    if (activeStage && activeStage.limitType === "time") return 6.0;
     return Math.max(4.5, 6.5 - Math.floor(score / 350) * 0.4);
+  }
+
+  // ===== STAGE MISSION & WORLD MAP UI =====
+  function renderMissionBar() {
+    const l = getLang();
+    if (!activeStage) {
+      stageChipTxt.textContent = l === "vi" ? "♾️ Vô tận" : "♾️ 무한모드";
+      missionGoalsEl.innerHTML = `<span class="goal-pill">🏆 ${l === "vi" ? "Kỷ lục tự do" : "자유 최고점수 도전!"}</span>`;
+      missionLimitEl.textContent = "♾️ FREE";
+      missionLimitEl.classList.remove("is-urgent");
+      return;
+    }
+
+    const sName = l === "vi" ? activeStage.name.vi : activeStage.name.ko;
+    stageChipTxt.textContent = `${activeStage.icon} ${sName}`;
+
+    missionGoalsEl.innerHTML = "";
+    activeStage.goals.forEach((g, idx) => {
+      const cur = Math.min(g.count, goalProgress[idx] || 0);
+      const done = cur >= g.count;
+      const pill = document.createElement("span");
+      pill.className = "goal-pill" + (done ? " is-done" : "");
+      if (g.type === "thaw") {
+        pill.textContent = `🧊 ${cur}/${g.count}${done ? " ✓" : ""}`;
+      } else {
+        const t = TIERS[g.level];
+        pill.textContent = `${t ? t.emoji : "⭐"} ${cur}/${g.count}${done ? " ✓" : ""}`;
+      }
+      missionGoalsEl.appendChild(pill);
+    });
+
+    if (activeStage.limitType === "drops") {
+      missionLimitEl.textContent = `🎯 ${dropsLeft}회`;
+      missionLimitEl.classList.toggle("is-urgent", dropsLeft <= 5);
+    } else {
+      const sec = Math.max(0, Math.ceil(timeLeftSec));
+      missionLimitEl.textContent = `⏱️ ${sec}s`;
+      missionLimitEl.classList.toggle("is-urgent", sec <= 15);
+    }
+  }
+
+  function buildStageMapModal() {
+    if (!mapGridEl) return;
+    mapGridEl.innerHTML = "";
+    const l = getLang();
+    const gimmickBadges = {
+      bumper: "🔵 범퍼",
+      ice: "🧊 얼음",
+      slopes: "📐 슬로프",
+      bomb: "💣 폭탄",
+      wave: "🌊 파도",
+      trampoline: "🟩 트램펄린",
+    };
+
+    STAGES.forEach((st) => {
+      const unlocked = st.id <= stageProgress.unlockedStage;
+      const earned = stageProgress.stars[st.id] || 0;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "map-stage-card"
+        + (currentStageId === st.id ? " is-current" : "")
+        + (earned > 0 ? " is-cleared" : "");
+      card.disabled = !unlocked;
+      card.dataset.stageId = String(st.id);
+
+      const starsTxt = earned > 0 ? "⭐".repeat(earned) + "☆".repeat(3 - earned) : (unlocked ? "☆☆☆" : "🔒");
+      const limitTag = st.limitType === "drops" ? `🎯 ${st.limitVal}회` : `⏱️ ${st.limitVal}s`;
+      const gTags = [limitTag].concat((st.gimmicks || []).map((k) => gimmickBadges[k] || k));
+
+      card.innerHTML = `
+        <div class="ms-top">
+          <span>${st.icon} ${l === "vi" ? st.name.vi : st.name.ko}</span>
+          <span class="ms-stars">${starsTxt}</span>
+        </div>
+        <div class="ms-desc">${l === "vi" ? st.desc.vi : st.desc.ko}</div>
+        <div class="ms-tags">${gTags.map((x) => `<span>${x}</span>`).join("")}</div>
+      `;
+      card.addEventListener("click", () => {
+        stageMapModal.hidden = true;
+        startStage(st.id);
+      });
+      mapGridEl.appendChild(card);
+    });
+  }
+
+  function openStageMap() {
+    buildStageMapModal();
+    stageMapModal.hidden = false;
+  }
+
+  function checkStageGoalsComplete() {
+    if (!activeStage || stageCleared || gameOver) return;
+    const allDone = activeStage.goals.every((g, i) => (goalProgress[i] || 0) >= g.count);
+    if (!allDone) return;
+
+    stageCleared = true;
+    hammerMode = false;
+    hitStopSec = 0.08;
+    triggerFlash(0.85);
+    speedLinesSec = 2.0;
+    sfxHook.stageClear();
+    vibrate([40, 30, 60, 30, 90]);
+
+    // Calculate 1..3 Stars based on remaining drops or time!
+    const rem = activeStage.limitType === "drops" ? dropsLeft : timeLeftSec;
+    const stars = rem >= activeStage.star3Left ? 3 : rem >= activeStage.star2Left ? 2 : 1;
+    lastEarnedStars = stars;
+
+    // Save stars & unlock next stage!
+    const prevStars = stageProgress.stars[activeStage.id] || 0;
+    if (stars > prevStars) stageProgress.stars[activeStage.id] = stars;
+    if (activeStage.id >= stageProgress.unlockedStage && activeStage.id < STAGES.length) {
+      stageProgress.unlockedStage = activeStage.id + 1;
+    }
+    saveProgress();
+
+    // Celebratory 3D fireworks burst!
+    if (window.SUIKA_3D) {
+      window.SUIKA_3D.spawnMergeFX(120, 220, 80, "#fde047", 11, 3);
+      window.SUIKA_3D.spawnMergeFX(300, 200, 80, "#ec4899", 11, 3);
+      window.SUIKA_3D.spawnMergeFX(210, 300, 95, "#22c55e", 11, 4);
+    }
+
+    clearStarsEl.textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+    clearBadgeEl.textContent = activeStage.id >= STAGES.length
+      ? "👑 ALL 10 STAGES MASTERED!!"
+      : `🎉 STAGE ${activeStage.id} CLEAR!!`;
+    clearSubEl.textContent = getLang() === "vi" ? activeStage.desc.vi : activeStage.desc.ko;
+    clearScoreEl.textContent = score.toLocaleString();
+    clearLeftEl.textContent = activeStage.limitType === "drops" ? `${dropsLeft}회` : `${Math.ceil(timeLeftSec)}s`;
+    clearComboEl.textContent = `${maxCombo}x`;
+    clearCharImg.src = `assets/chars/${(TIERS[highestLevelReached] && TIERS[highestLevelReached].charId) || "kkoryong"}.png`;
+
+    if (activeStage.id < STAGES.length) {
+      btnNextStage.textContent = `🚀 STAGE ${activeStage.id + 1} 도전! →`;
+    } else {
+      btnNextStage.textContent = "♾️ 무한 랭킹 모드 →";
+    }
+
+    heroCutin.hidden = true;
+    dangerPill.hidden = true;
+    shotClockPill.hidden = true;
+    stageClearOverlay.hidden = false;
+    updateHUD();
+  }
+
+  function recordGoalEvent(type, level = 0) {
+    if (!activeStage || stageCleared) return;
+    let changed = false;
+    activeStage.goals.forEach((g, idx) => {
+      if (g.type === "thaw" && type === "thaw") {
+        goalProgress[idx] = (goalProgress[idx] || 0) + 1;
+        changed = true;
+      } else if (g.type === "make" && type === "make" && level >= g.level) {
+        goalProgress[idx] = (goalProgress[idx] || 0) + 1;
+        changed = true;
+      }
+    });
+    if (changed) {
+      renderMissionBar();
+      checkStageGoalsComplete();
+    }
   }
 
   // ===== UI RENDERING =====
@@ -320,8 +534,7 @@
     }
     bestValEl.textContent = bestScore.toLocaleString();
 
-    // Fever Overdrive Meter
-    const feverOn = feverTimer > 0 && !gameOver;
+    const feverOn = feverTimer > 0 && !gameOver && !stageCleared;
     const pct = feverOn ? Math.round((feverTimer / FEVER_DURATION_SEC) * 100) : Math.round(feverCharge);
     feverBarFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
     feverMeterPct.textContent = feverOn ? `${Math.ceil(feverTimer)}s!` : `${pct}%`;
@@ -332,19 +545,21 @@
     cntHammerEl.textContent = String(hammerCharges);
     cntSwapEl.textContent = String(swapCharges);
 
-    btnShake.disabled = gameOver || shakeCharges <= 0 || shakeCooldown > 0 || activeFruits.size === 0;
-    btnHammer.disabled = gameOver || hammerCharges <= 0 || activeFruits.size === 0;
-    btnSwap.disabled = gameOver || swapCharges <= 0 || !canDrop;
+    const locked = gameOver || stageCleared;
+    btnShake.disabled = locked || shakeCharges <= 0 || shakeCooldown > 0 || activeFruits.size === 0;
+    btnHammer.disabled = locked || hammerCharges <= 0 || activeFruits.size === 0;
+    btnSwap.disabled = locked || swapCharges <= 0 || !canDrop;
     btnHammer.classList.toggle("is-active", hammerMode);
     stageWrap.classList.toggle("is-hammer-mode", hammerMode);
     hammerBanner.hidden = !hammerMode;
 
     feverBadge.hidden = !feverOn;
     stageWrap.classList.toggle("is-fever", feverOn);
-    stageWrap.classList.toggle("is-danger", dangerSec > 0 || tensionLevel >= 0.72);
+    stageWrap.classList.toggle("is-danger", !locked && (dangerSec > 0 || tensionLevel >= 0.72));
     if (feverOn) {
       feverBadge.textContent = `🔥 FEVER OVERDRIVE x2.5!! (${Math.ceil(feverTimer)}s)`;
     }
+    renderMissionBar();
   }
 
   function updateLanguageUI() {
@@ -354,26 +569,27 @@
     lblHammerEl.textContent = l === "vi" ? "Búa đập" : "뿅망치";
     lblSwapEl.textContent = l === "vi" ? "Đổi quả" : "바꾸기";
     hammerBannerTxt.textContent = l === "vi"
-      ? "🔨 Chạm vào quả muốn xóa!"
+      ? "🔨 Chạm vào quả muốn xóa / phá băng!"
       : l === "ko"
-        ? "🔨 없앨 구슬을 톡! 터치하세요!"
+        ? "🔨 없앨 구슬(얼음/폭탄 가능!)을 톡! 터치!"
         : "🔨 없앨 구슬을 톡! · Chạm để xóa!";
-    startHint.textContent = l === "vi"
-      ? "👆 Kéo trái/phải để ngắm, thả tay rơi mạnh!"
-      : l === "ko"
-        ? "👆 좌우로 끌어 조준하고 손 떼면 쾅! 낙하!"
-        : "👆 좌우 조준, 손 떼면 쾅! · Kéo thả để rơi!";
-    btnPlayAgain.textContent = l === "vi" ? "🔄 Chơi lại!" : l === "ko" ? "🔄 다시 도전!" : "🔄 다시 도전! · Chơi lại!";
+    startHint.textContent = activeStage
+      ? `🎯 ${l === "vi" ? activeStage.desc.vi : activeStage.desc.ko}`
+      : (l === "vi" ? "👆 Kéo trái/phải để ngắm, thả tay rơi mạnh!" : "👆 좌우 조준, 손 떼면 쾅! 낙하!");
+    btnPlayAgain.textContent = l === "vi" ? "🔄 Chơi lại!" : "🔄 다시 도전!";
+    renderMissionBar();
   }
 
-  // ===== MATTER.JS PHYSICS ENGINE =====
+  // ===== MATTER.JS PHYSICS & STAGE GIMMICKS =====
   function createFruitBody(level, x, y, opts = {}) {
     const tier = TIERS[level];
     const r = tier.radius;
     const clampedX = Math.max(r + 2, Math.min(BOARD_W - r - 2, x));
     const clampedY = Math.min(BOARD_H - r - 1, Math.max(18, y));
 
+    const isFrozen = Boolean(opts.frozen);
     const body = Bodies.circle(clampedX, clampedY, r, {
+      isStatic: isFrozen,
       density: 0.0016 + level * 0.00038,
       restitution: 0.16,
       friction: 0.22,
@@ -387,9 +603,11 @@
       body,
       tier,
       level,
+      frozen: isFrozen,
+      bombTurns: opts.bombTurns || 0,
       bornAt: performance.now(),
       merged: false,
-      landedOnce: Boolean(opts.pop),
+      landedOnce: Boolean(opts.pop || isFrozen),
       scaleX: opts.pop ? 0.45 : 1.0,
       scaleY: opts.pop ? 0.45 : 1.0,
       velScaleX: opts.pop ? 11.5 : 0,
@@ -401,13 +619,99 @@
     return meta;
   }
 
+  function thawFrozenFruit(meta) {
+    if (!meta || !meta.frozen) return;
+    meta.frozen = false;
+    Body.setStatic(meta.body, false);
+    Body.setVelocity(meta.body, { x: (Math.random() - 0.5) * 2.5, y: -3.2 });
+    meta.scaleX = 1.24;
+    meta.scaleY = 0.82;
+    sfxHook.iceCrack();
+    triggerFlash(0.28);
+    if (window.SUIKA_3D) {
+      window.SUIKA_3D.spawnMergeFX(meta.body.position.x, meta.body.position.y, meta.tier.radius * 1.1, "#38bdf8", 6, 2);
+    }
+    addPopup(meta.body.position.x, meta.body.position.y - 18, "🧊 CRACK! 해동!", "#0284c7", 1.2);
+    recordGoalEvent("thaw");
+  }
+
+  function triggerBombExplosion(meta) {
+    if (!meta || !activeFruits.has(meta.body.id)) return;
+    const bx = meta.body.position.x;
+    const by = meta.body.position.y;
+    World.remove(world, meta.body);
+    activeFruits.delete(meta.body.id);
+
+    hitStopSec = 0.075;
+    triggerFlash(0.85);
+    speedLinesSec = 0.9;
+    sfxHook.bombExplode();
+    vibrate([50, 30, 80]);
+    if (window.SUIKA_3D) {
+      window.SUIKA_3D.triggerBoxShake();
+      window.SUIKA_3D.spawnMergeFX(bx, by, 95, "#ef4444", 10, 3);
+    }
+    addPopup(bx, by - 16, "💥 BOOM!!", "#dc2626", 1.5);
+    showCutin("💣 TIME BOMB DETONATED!", "💥 쾅!! 위기 발생!", null, 1.0);
+
+    // Blast nearby fruits upward (creates crazy dramatic danger!)
+    activeFruits.forEach((other) => {
+      if (other.frozen) return;
+      const dx = other.body.position.x - bx;
+      const dy = other.body.position.y - by;
+      const d = Math.hypot(dx, dy);
+      if (d < 210) {
+        const k = 1 - d / 210;
+        Body.setVelocity(other.body, {
+          x: other.body.velocity.x + (dx / Math.max(12, d)) * 6.5 * k,
+          y: other.body.velocity.y - (9.2 * k + 2.0),
+        });
+      }
+    });
+  }
+
+  function tickAllBombsOnDrop() {
+    const exploding = [];
+    activeFruits.forEach((meta) => {
+      if (meta.bombTurns > 0) {
+        meta.bombTurns -= 1;
+        if (meta.bombTurns <= 0) exploding.push(meta);
+      }
+    });
+    exploding.forEach(triggerBombExplosion);
+  }
+
   function handleCollisionPair(bodyA, bodyB) {
     const mA = activeFruits.get(bodyA.id);
     const mB = activeFruits.get(bodyB.id);
 
-    // Weighty landing thump + 3D dust/impact ring!
+    // Stage 3D Obstacle Interactions (Pinball Bumper & Emerald Trampoline!)
+    const fruitMeta = mA || mB;
+    const otherBody = mA ? bodyB : bodyA;
+    if (fruitMeta && !fruitMeta.frozen && otherBody) {
+      if (otherBody.label === "bumper") {
+        const dx = fruitMeta.body.position.x - otherBody.position.x;
+        const dy = fruitMeta.body.position.y - otherBody.position.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        Body.setVelocity(fruitMeta.body, { x: (dx / d) * 7.8, y: (dy / d) * 7.8 - 2.2 });
+        fruitMeta.scaleX = 1.22;
+        fruitMeta.scaleY = 0.80;
+        sfxHook.bumperHit();
+        if (window.SUIKA_3D) window.SUIKA_3D.spawnLandFX(otherBody.position.x, otherBody.position.y, 26, "#f59e0b");
+      } else if (otherBody.label === "trampoline") {
+        if (fruitMeta.body.velocity.y > 1.2) {
+          Body.setVelocity(fruitMeta.body, { x: fruitMeta.body.velocity.x * 1.15, y: -11.4 });
+          fruitMeta.scaleX = 0.78;
+          fruitMeta.scaleY = 1.28;
+          sfxHook.trampolineBounce();
+          if (window.SUIKA_3D) window.SUIKA_3D.spawnLandFX(fruitMeta.body.position.x, BOARD_H - 12, fruitMeta.tier.radius, "#10b981");
+        }
+      }
+    }
+
+    // Weighty landing thump
     [mA, mB].forEach((m) => {
-      if (!m) return;
+      if (!m || m.frozen) return;
       const spd = Math.hypot(m.body.velocity.x, m.body.velocity.y);
       if (spd > 3.0) {
         m.scaleX = Math.min(1.24, m.scaleX + 0.12);
@@ -415,15 +719,14 @@
         if (!m.landedOnce) {
           m.landedOnce = true;
           sfxHook.land(m.level, spd);
-          if (window.SUIKA_3D) {
-            window.SUIKA_3D.spawnLandFX(m.body.position.x, m.body.position.y, m.tier.radius, m.tier.rimColor);
-          }
+          if (window.SUIKA_3D) window.SUIKA_3D.spawnLandFX(m.body.position.x, m.body.position.y, m.tier.radius, m.tier.rimColor);
         }
       }
     });
 
     if (!mA || !mB) return;
     if (mA.merged || mB.merged) return;
+    if (mA.frozen || mB.frozen) return; // Frozen fruits must be thawed first!
     if (mA.level !== mB.level) return;
 
     mA.merged = true;
@@ -440,15 +743,10 @@
     sfxHook.feverStart();
     vibrate([30, 20, 50]);
 
-    // Reward player with +1 free booster refill (prioritizes lowest charge!)
-    if (shakeCharges <= hammerCharges && shakeCharges <= swapCharges) {
-      shakeCharges += 1;
-    } else if (hammerCharges <= swapCharges) {
-      hammerCharges += 1;
-    } else {
-      swapCharges += 1;
-    }
-    showCutin("⚡ 100% OVERDRIVE · BOOSTER +1!", "🔥 FEVER x2.5!!", "kkoryong", 1.55);
+    if (shakeCharges <= hammerCharges && shakeCharges <= swapCharges) shakeCharges += 1;
+    else if (hammerCharges <= swapCharges) hammerCharges += 1;
+    else swapCharges += 1;
+    showCutin("⚡ 100% OVERDRIVE · BOOSTER +1!", "🔥 FEVER x2.5!!", "kkoryong", 1.5);
   }
 
   function processPendingMerges() {
@@ -461,29 +759,41 @@
       const midX = (mA.body.position.x + mB.body.position.x) * 0.5;
       const midY = (mA.body.position.y + mB.body.position.y) * 0.5;
       const lv = mA.level;
+      const defusedBomb = (mA.bombTurns > 0 || mB.bombTurns > 0);
 
       World.remove(world, mA.body);
       World.remove(world, mB.body);
       activeFruits.delete(mA.body.id);
       activeFruits.delete(mB.body.id);
 
-      // Combo Chain Tracker
-      if (comboTimer > 0) {
-        comboCount += 1;
-      } else {
-        comboCount = 1;
+      if (defusedBomb) {
+        score += 150;
+        sfxHook.bombDefuse();
+        addPopup(midX, midY - 26, "💣 DEFUSED! +150", "#16a34a", 1.25);
       }
+
+      // Thaw any nearby 🧊 Frozen Ice Cage caught in the merge shockwave!
+      const thawR = TIERS[Math.min(MAX_LEVEL, lv + 1)].radius + 108;
+      activeFruits.forEach((other) => {
+        if (!other.frozen) return;
+        const d = Math.hypot(other.body.position.x - midX, other.body.position.y - midY);
+        if (d <= thawR + other.tier.radius) {
+          thawFrozenFruit(other);
+        }
+      });
+
+      // Combo Chain Tracker
+      if (comboTimer > 0) comboCount += 1;
+      else comboCount = 1;
       comboTimer = COMBO_WINDOW_SEC;
       if (comboCount > maxCombo) maxCombo = comboCount;
 
-      // Score bump animation
       scoreBumpTimer = 0.22;
       if (scoreCardEl) scoreCardEl.classList.add("is-bump");
 
       const feverMult = feverTimer > 0 ? 2.5 : (comboCount >= 2 ? Math.min(2.2, 1 + (comboCount - 1) * 0.35) : 1.0);
 
       if (lv >= MAX_LEVEL) {
-        // Authentic Aladdin X DOUBLE WATERMELON VANISH!!
         const gain = Math.round(DOUBLE_WATERMELON_BONUS * feverMult);
         score += gain;
         hitStopSec = 0.095;
@@ -496,7 +806,7 @@
           window.SUIKA_3D.spawnMergeFX(midX, midY, 100, "#22c55e", 11, 3);
         }
         addPopup(midX, midY - 12, `🍉👑 DOUBLE VANISH! +${gain}`, "#16a34a", 1.45);
-        showCutin("LEGENDARY CLEAR!!", `🍉👑 더블 수박 대폭발! +${gain}`, "kkoryong", 2.2);
+        recordGoalEvent("make", 11);
         continue;
       }
 
@@ -508,10 +818,9 @@
         y: Math.max(-3.0, (mA.body.velocity.y + mB.body.velocity.y) * 0.22 - 1.15),
       });
 
-      // Punchy radial shockwave impulse to neighbors so chains cascade dramatically!
       const pushR = nextTier.radius * 2.35;
       activeFruits.forEach((other) => {
-        if (other.body.id === spawned.body.id) return;
+        if (other.body.id === spawned.body.id || other.frozen) return;
         const dx = other.body.position.x - midX;
         const dy = other.body.position.y - midY;
         const dist = Math.hypot(dx, dy);
@@ -531,7 +840,6 @@
       sfxHook.merge(nextLv, comboCount);
       vibrate(Math.min(55, 14 + nextLv * 4 + comboCount * 6));
 
-      // REAL IMPACT JUICE: Hit-stop + Flash + 3D Camera Punch Zoom + Speed Lines!
       if (nextLv >= 4 || comboCount >= 2) {
         hitStopSec = Math.max(hitStopSec, Math.min(0.085, 0.032 + nextLv * 0.004 + (comboCount - 1) * 0.015));
         triggerFlash(Math.min(0.85, 0.22 + nextLv * 0.045 + (comboCount - 1) * 0.14));
@@ -549,44 +857,56 @@
       const comboSuffix = comboCount >= 2 ? ` 🔥${comboCount}x!` : "";
       addPopup(midX, midY - nextTier.radius * 0.45, `+${gain}${comboSuffix}`, nextTier.color, 1.05 + Math.min(0.55, nextLv * 0.045 + (comboCount - 1) * 0.12));
 
-      // Charge FEVER OVERDRIVE gauge!
       if (feverTimer <= 0) {
         feverCharge = Math.min(100, feverCharge + 10 + nextLv * 2.5 + Math.max(0, comboCount - 1) * 14);
-        if (feverCharge >= 100) {
-          activateFeverOverdrive();
-        }
+        if (feverCharge >= 100) activateFeverOverdrive();
       }
 
-      // Big Impact Cut-In on EVERY Dragon Brother Awakening (T7..T11) or 2+ Combo!
       const isNewMilestone = nextLv > highestLevelReached;
       if (isNewMilestone) {
         highestLevelReached = nextLv;
         refreshEvoStrip();
       }
-      if (nextLv >= 7) {
-        if (isNewMilestone) {
-          shakeCharges += 1;
-          showCutin(`✨ NEW TIER ${nextLv} · 흔들기 +1!`, tierLabel(nextTier), nextTier.charId, 1.55);
-        } else {
-          showCutin(comboCount >= 2 ? `🔥 ${comboCount} COMBO AWAKEN!!` : `⚡ DRAGON AWAKENING!!`, tierLabel(nextTier), nextTier.charId, 1.35);
+
+      // Check stage mission goals!
+      recordGoalEvent("make", nextLv);
+
+      if (!stageCleared) {
+        if (nextLv >= 7) {
+          if (isNewMilestone) {
+            shakeCharges += 1;
+            showCutin(`✨ NEW TIER ${nextLv} · 흔들기 +1!`, tierLabel(nextTier), nextTier.charId, 1.45);
+          } else {
+            showCutin(comboCount >= 2 ? `🔥 ${comboCount} COMBO AWAKEN!!` : "⚡ DRAGON AWAKENING!!", tierLabel(nextTier), nextTier.charId, 1.3);
+          }
+        } else if (comboCount >= 2 && cutinTimer <= 0.1) {
+          const subTxt = comboCount >= 4 ? "ULTRA MEGA CHAIN!!" : comboCount === 3 ? "SUPER CHAIN!!" : "DOUBLE COMBO!!";
+          showCutin(subTxt, `🔥 ${comboCount} COMBO! +${gain}`, comboCount >= 3 ? "kkoryong" : null, 1.05);
         }
-      } else if (comboCount >= 2 && cutinTimer <= 0.1) {
-        const subTxt = comboCount >= 4 ? "ULTRA MEGA CHAIN!!" : comboCount === 3 ? "SUPER CHAIN!!" : "DOUBLE COMBO!!";
-        showCutin(subTxt, `🔥 ${comboCount} COMBO! +${gain}`, comboCount >= 3 ? "kkoryong" : null, 1.05);
       }
     }
     updateHUD();
   }
 
   function dropHeldFruit(isAutoShot = false) {
-    if (gameOver || !canDrop || hammerMode) return;
+    if (gameOver || stageCleared || !canDrop || hammerMode) return;
+    if (activeStage && activeStage.limitType === "drops" && dropsLeft <= 0) return;
+
+    // Tick existing stage bombs on every drop!
+    tickAllBombsOnDrop();
+
     const lv = heldLevel;
     const x = clampDropX(dropX, lv);
-    const meta = createFruitBody(lv, x, DROP_Y, { pop: false });
-    // Crisp downward drop kick so it slams in briskly!
+    const bombTurns = heldIsBomb && activeStage ? (activeStage.bombTurns || 5) : 0;
+    const meta = createFruitBody(lv, x, DROP_Y, { pop: false, bombTurns });
     Body.setVelocity(meta.body, { x: 0, y: 2.8 });
 
     dropCount += 1;
+    if (activeStage && activeStage.limitType === "drops") {
+      dropsLeft = Math.max(0, dropsLeft - 1);
+      if (dropsLeft === 0) outOfDropsGraceSec = 1.8;
+    }
+
     if (dropCount === 1 && startHint) startHint.classList.add("is-hidden");
     if (isAutoShot) {
       addPopup(x, DROP_Y + 34, "⏱️ AUTO DROP!", "#dc2626", 1.1);
@@ -598,11 +918,11 @@
     sfxHook.drop(lv);
     heldLevel = nextLevel;
     nextLevel = pickDropLevel();
+    heldIsBomb = Boolean(activeStage && activeStage.bombEveryDrops && ((dropCount + 1) % activeStage.bombEveryDrops === 0));
     dropX = clampDropX(dropX, heldLevel);
     canDrop = false;
     cooldownTimer = DROP_COOLDOWN_MS / 1000;
 
-    // Reset Shot Clock for next drop!
     shotClockMax = currentShotClockDuration();
     shotClockRemain = shotClockMax;
 
@@ -612,7 +932,7 @@
 
   // ===== 3 STRATEGIC BOOSTERS =====
   function triggerShakeBooster() {
-    if (gameOver || shakeCharges <= 0 || shakeCooldown > 0 || activeFruits.size === 0) return;
+    if (gameOver || stageCleared || shakeCharges <= 0 || shakeCooldown > 0 || activeFruits.size === 0) return;
     shakeCharges -= 1;
     shakeCooldown = 1.0;
     sfxHook.shake();
@@ -623,6 +943,7 @@
     if (window.SUIKA_3D) window.SUIKA_3D.triggerBoxShake();
     const dir = Math.random() < 0.5 ? -1 : 1;
     activeFruits.forEach((meta) => {
+      if (meta.frozen) return;
       const b = meta.body;
       const massFactor = Math.min(1.75, 0.52 + meta.level * 0.13);
       Body.setVelocity(b, {
@@ -637,7 +958,7 @@
   }
 
   function toggleHammerBooster() {
-    if (gameOver || hammerCharges <= 0 || activeFruits.size === 0) return;
+    if (gameOver || stageCleared || hammerCharges <= 0 || activeFruits.size === 0) return;
     hammerMode = !hammerMode;
     updateHUD();
   }
@@ -655,18 +976,13 @@
       const rad = window.SUIKA_3D ? window.SUIKA_3D.projectRadius(meta.body.position.x, meta.body.position.y, meta.tier.radius) : meta.tier.radius;
       if (!proj) return;
       const d = Math.hypot(sx - proj.x, sy - proj.y);
-      if (d <= rad * 1.22 && d < bestDist) {
+      if (d <= rad * 1.25 && d < bestDist) {
         bestDist = d;
         bestMeta = meta;
       }
     });
 
     if (!bestMeta) return false;
-
-    const { x, y } = bestMeta.body.position;
-    const tier = bestMeta.tier;
-    World.remove(world, bestMeta.body);
-    activeFruits.delete(bestMeta.body.id);
 
     hammerCharges -= 1;
     hammerMode = false;
@@ -675,16 +991,34 @@
     sfxHook.hammer();
     vibrate(35);
 
-    if (window.SUIKA_3D) {
-      window.SUIKA_3D.spawnMergeFX(x, y, tier.radius * 1.25, "#f43f5e", Math.max(5, tier.level), 2);
+    if (bestMeta.frozen) {
+      // Hammer shatters 3D ice cage immediately!
+      thawFrozenFruit(bestMeta);
+      updateHUD();
+      return true;
     }
-    addPopup(x, y - 10, "🔨 SMASH POP!!", "#f43f5e", 1.28);
+
+    const { x, y } = bestMeta.body.position;
+    const tier = bestMeta.tier;
+    const wasBomb = bestMeta.bombTurns > 0;
+    World.remove(world, bestMeta.body);
+    activeFruits.delete(bestMeta.body.id);
+
+    if (window.SUIKA_3D) {
+      window.SUIKA_3D.spawnMergeFX(x, y, tier.radius * 1.25, wasBomb ? "#22c55e" : "#f43f5e", Math.max(5, tier.level), 2);
+    }
+    if (wasBomb) {
+      score += 150;
+      addPopup(x, y - 12, "🔨💣 DEFUSED! +150", "#16a34a", 1.3);
+    } else {
+      addPopup(x, y - 10, "🔨 SMASH POP!!", "#f43f5e", 1.28);
+    }
     updateHUD();
     return true;
   }
 
   function triggerSwapBooster() {
-    if (gameOver || swapCharges <= 0 || !canDrop) return;
+    if (gameOver || stageCleared || swapCharges <= 0 || !canDrop) return;
     swapCharges -= 1;
     const tmp = heldLevel;
     heldLevel = nextLevel;
@@ -697,9 +1031,9 @@
     updateHUD();
   }
 
-  // ===== GAME OVER =====
-  function triggerGameOver() {
-    if (gameOver) return;
+  // ===== GAME OVER / MISSION FAIL =====
+  function triggerGameOver(reason = "overflow") {
+    if (gameOver || stageCleared) return;
     gameOver = true;
     hammerMode = false;
     triggerFlash(0.8);
@@ -708,6 +1042,16 @@
 
     const isNewBest = score > 0 && score >= bestScore;
     const topTier = TIERS[highestLevelReached] || TIERS[1];
+
+    if (activeStage) {
+      goBadgeEl.textContent = reason === "time"
+        ? "⏱️ TIME UP! 미션 실패!"
+        : reason === "drops"
+          ? "🎯 드롭 소진! 아쉽다!"
+          : `💥 STAGE ${activeStage.id} 실패!`;
+    } else {
+      goBadgeEl.textContent = "💥 GAME OVER!";
+    }
     goBestTierEl.textContent = getLang() === "vi"
       ? `Cao nhất: ${tierLabel(topTier)}`
       : `최고 진화: ${tierLabel(topTier)}`;
@@ -726,7 +1070,13 @@
     updateHUD();
   }
 
-  // ===== INIT / RESET =====
+  // ===== START STAGE / INFINITE MODE =====
+  function startStage(stageId) {
+    currentStageId = stageId;
+    activeStage = stageId > 0 ? getStageById(stageId) : null;
+    initGame();
+  }
+
   function initGame() {
     if (engine) {
       World.clear(engine.world, false);
@@ -746,6 +1096,7 @@
     engine.gravity.y = 2.08;
     world = engine.world;
 
+    // Static Container Walls
     const wallOpts = { isStatic: true, friction: 0.32, restitution: 0.12 };
     World.add(world, [
       Bodies.rectangle(-WALL_T * 0.5, BOARD_H * 0.5, WALL_T, BOARD_H + 300, wallOpts),
@@ -753,18 +1104,39 @@
       Bodies.rectangle(BOARD_W * 0.5, BOARD_H + WALL_T * 0.5, BOARD_W + WALL_T * 2, WALL_T, wallOpts),
     ]);
 
+    // Build Stage-Specific Physics Obstacles!
+    if (activeStage) {
+      (activeStage.bumpers || []).forEach((bm) => {
+        World.add(world, Bodies.circle(bm.x, bm.y, bm.r, { isStatic: true, restitution: 1.05, friction: 0.05, label: "bumper" }));
+      });
+      (activeStage.slopes || []).forEach((sl) => {
+        World.add(world, Bodies.rectangle(sl.x, sl.y, sl.w, sl.h, { isStatic: true, angle: sl.angle, friction: 0.12, restitution: 0.15, label: "slope" }));
+      });
+      (activeStage.trampolines || []).forEach((tr) => {
+        World.add(world, Bodies.rectangle(tr.x, tr.y, tr.w, tr.h, { isStatic: true, restitution: 1.1, friction: 0.1, label: "trampoline" }));
+      });
+    }
+
     Events.on(engine, "collisionStart", (ev) => {
       for (const pair of ev.pairs) {
         handleCollisionPair(pair.bodyA, pair.bodyB);
       }
     });
 
-    if (window.SUIKA_3D) window.SUIKA_3D.clearAllFruits();
+    if (window.SUIKA_3D) {
+      window.SUIKA_3D.clearAllFruits();
+      window.SUIKA_3D.setStageGeometry(activeStage);
+    }
 
     score = 0;
     dropCount = 0;
     highestLevelReached = 1;
     gameOver = false;
+    stageCleared = false;
+    stageElapsedSec = 0;
+    outOfDropsGraceSec = 0;
+    waveTilt = 0;
+
     hitStopSec = 0;
     flashAlpha = 0;
     speedLinesSec = 0;
@@ -773,43 +1145,76 @@
     tensionLevel = 0;
     dangerFruitId = null;
 
-    shotClockMax = 6.5;
-    shotClockRemain = 6.5;
-
     comboCount = 0;
     maxCombo = 0;
     comboTimer = 0;
     feverCharge = 0;
     feverTimer = 0;
 
-    shakeCharges = 3;
-    hammerCharges = 2;
-    swapCharges = 3;
+    if (activeStage) {
+      goalProgress = activeStage.goals.map(() => 0);
+      dropsLeft = activeStage.limitType === "drops" ? activeStage.limitVal : 999;
+      timeLeftSec = activeStage.limitType === "time" ? activeStage.limitVal : 0;
+      shakeCharges = activeStage.boosters.shake;
+      hammerCharges = activeStage.boosters.hammer;
+      swapCharges = activeStage.boosters.swap;
+
+      // Pre-spawn stage puzzle setup (frozen cages, starting bombs, boss capsules!)
+      (activeStage.preSpawn || []).forEach((ps) => {
+        const m = createFruitBody(ps.level, ps.x, ps.y, {
+          pop: false,
+          frozen: Boolean(ps.frozen),
+          bombTurns: ps.bombTurns || 0,
+        });
+        m.bornAt -= 3000;
+        if (ps.level > highestLevelReached) highestLevelReached = ps.level;
+      });
+    } else {
+      goalProgress = [];
+      dropsLeft = 999;
+      timeLeftSec = 0;
+      shakeCharges = 3;
+      hammerCharges = 2;
+      swapCharges = 3;
+    }
+
     hammerMode = false;
     shakeCooldown = 0;
 
     heldLevel = pickDropLevel();
-    dropCount = 1;
     nextLevel = pickDropLevel();
-    dropCount = 0;
+    heldIsBomb = false;
     dropX = BOARD_W * 0.5;
     canDrop = true;
     cooldownTimer = 0;
 
+    shotClockMax = currentShotClockDuration();
+    shotClockRemain = shotClockMax;
+
     gameoverOverlay.hidden = true;
+    stageClearOverlay.hidden = true;
     dangerPill.hidden = true;
     shotClockPill.hidden = true;
     heroCutin.hidden = true;
     if (startHint) startHint.classList.remove("is-hidden");
 
     refreshEvoStrip();
+    updateLanguageUI();
     drawNextPreview();
     updateHUD();
+
+    if (activeStage) {
+      showCutin(
+        `STAGE ${activeStage.id} · ${activeStage.limitType === "drops" ? `🎯 ${activeStage.limitVal}회` : `⏱️ ${activeStage.limitVal}초`}`,
+        `${activeStage.icon} ${getLang() === "vi" ? activeStage.desc.vi : activeStage.desc.ko}`,
+        null,
+        1.65
+      );
+    }
   }
 
   // ===== FIXED-STEP SIMULATION =====
   function stepSimulation(dt) {
-    // Visual impact decays always tick smoothly
     if (flashAlpha > 0) {
       flashAlpha = Math.max(0, flashAlpha - dt * 3.8);
       if (impactFlashEl) impactFlashEl.style.opacity = flashAlpha.toFixed(3);
@@ -824,12 +1229,42 @@
       if (scoreBumpTimer <= 0 && scoreCardEl) scoreCardEl.classList.remove("is-bump");
     }
 
-    if (gameOver) return;
+    if (gameOver || stageCleared) return;
 
-    // 💥 HIT-STOP FREEZE FRAMES (Brief fighting-game impact pause on big merges!)
     if (hitStopSec > 0) {
       hitStopSec = Math.max(0, hitStopSec - dt);
       return;
+    }
+
+    stageElapsedSec += dt;
+
+    // 🌊 Wave Gravity Gimmick (Stage 6 & Stage 10 Boss!)
+    if (activeStage && activeStage.waveStrength) {
+      const gx = Math.sin(stageElapsedSec * 0.72) * activeStage.waveStrength;
+      engine.gravity.x = gx;
+      waveTilt = -gx * 0.085;
+    } else {
+      engine.gravity.x = 0;
+      waveTilt = 0;
+    }
+
+    // ⏱️ Stage Time-Attack Countdown!
+    if (activeStage && activeStage.limitType === "time" && dropCount >= 1) {
+      timeLeftSec = Math.max(0, timeLeftSec - dt);
+      renderMissionBar();
+      if (timeLeftSec <= 0) {
+        triggerGameOver("time");
+        return;
+      }
+    }
+
+    // Out-of-drops grace window so last drop can finish chain-merging!
+    if (activeStage && activeStage.limitType === "drops" && dropsLeft <= 0) {
+      outOfDropsGraceSec -= dt;
+      if (outOfDropsGraceSec <= 0 && !stageCleared) {
+        triggerGameOver("drops");
+        return;
+      }
     }
 
     if (cooldownTimer > 0) {
@@ -852,8 +1287,8 @@
       updateHUD();
     }
 
-    // ⏱️ ARCADE SHOT CLOCK (activates after 1st drop, pauses during Hammer mode)
-    if (dropCount >= 1 && canDrop && !hammerMode) {
+    // ⏱️ Shot Clock Tension Timer
+    if (dropCount >= 1 && canDrop && !hammerMode && (!activeStage || activeStage.limitType !== "drops" || dropsLeft > 0)) {
       shotClockRemain -= dt;
       if (shotClockRemain <= 2.6 && shotClockRemain > 0) {
         shotClockPill.hidden = false;
@@ -869,26 +1304,24 @@
       shotClockPill.hidden = true;
     }
 
-    // Step Matter.js physics
     Engine.update(engine, dt * 1000);
     processPendingMerges();
 
-    // Near-miss same-tier electric spark detection + FEVER gentle magnetic snap!
+    // Near-miss sparks + FEVER magnetic pull
     nearMissPairs = [];
     const list = Array.from(activeFruits.values());
     for (let i = 0; i < list.length; i += 1) {
       const a = list[i];
+      if (a.frozen) continue;
       for (let j = i + 1; j < list.length; j += 1) {
         const b = list[j];
-        if (a.level !== b.level) continue;
+        if (b.frozen || a.level !== b.level) continue;
         const dx = b.body.position.x - a.body.position.x;
         const dy = b.body.position.y - a.body.position.y;
         const dist = Math.hypot(dx, dy);
-        const touchDist = a.tier.radius + b.tier.radius;
-        const gap = dist - touchDist;
+        const gap = dist - (a.tier.radius + b.tier.radius);
         if (gap > -2 && gap < 22) {
           nearMissPairs.push({ a, b, gap });
-          // During FEVER OVERDRIVE, gently pull near-miss twins together for insane combos!
           if (feverTimer > 0 && dist > 1) {
             const pull = 0.0022;
             Body.applyForce(a.body, a.body.position, { x: (dx / dist) * pull, y: (dy / dist) * pull });
@@ -898,7 +1331,6 @@
       }
     }
 
-    // Elastic 3D Squash & Stretch + Stack Tension Height + Danger Line Overflow!
     const nowMs = performance.now();
     let highestSettledTopY = BOARD_H;
     let highestOverMeta = null;
@@ -914,18 +1346,15 @@
       meta.scaleY = Math.max(0.42, Math.min(1.48, meta.scaleY + meta.velScaleY * dt));
 
       const ageMs = nowMs - meta.bornAt;
-      if (ageMs > BORN_GRACE_MS) {
+      if (ageMs > BORN_GRACE_MS && !meta.frozen) {
         const topY = meta.body.position.y - meta.tier.radius;
-        if (topY < highestSettledTopY) {
-          highestSettledTopY = topY;
-        }
+        if (topY < highestSettledTopY) highestSettledTopY = topY;
         if (topY < DANGER_Y && (!highestOverMeta || topY < highestOverMeta.body.position.y - highestOverMeta.tier.radius)) {
           highestOverMeta = meta;
         }
       }
     });
 
-    // Stack height ratio (starts building tension at 60% full -> maxes out at danger line!)
     const fillRatio = Math.max(0, Math.min(1, (BOARD_H - highestSettledTopY) / (BOARD_H - DANGER_Y)));
     const targetTension = fillRatio > 0.58 ? Math.min(1, (fillRatio - 0.58) / 0.42) : 0;
     tensionLevel += (targetTension - tensionLevel) * Math.min(1, dt * 6);
@@ -938,7 +1367,7 @@
       dangerPill.hidden = false;
       dangerPill.textContent = `🚨 DANGER ${remain.toFixed(1)}s!`;
       if (dangerSec >= DANGER_LIMIT_SEC) {
-        triggerGameOver();
+        triggerGameOver("overflow");
       }
     } else {
       dangerFruitId = null;
@@ -946,7 +1375,6 @@
       if (dangerSec <= 0.05) dangerPill.hidden = true;
     }
 
-    // Heartbeat Crimson Vignette pulsing with Tension!
     if (tensionVignetteEl) {
       if (tensionLevel > 0.05) {
         const pulse = 0.55 + Math.abs(Math.sin(nowMs * 0.009 * (1 + tensionLevel))) * 0.45;
@@ -957,7 +1385,6 @@
     }
     stageWrap.classList.toggle("is-danger", dangerSec > 0 || tensionLevel >= 0.72);
 
-    // Update floating score popups
     for (let i = popups.length - 1; i >= 0; i -= 1) {
       popups[i].age += dt;
       popups[i].y -= 42 * dt;
@@ -965,7 +1392,7 @@
     }
   }
 
-  // ===== RETINA 2D OVERLAY RENDERER (SPEED LINES + SPARKS + PANIC FACES + 4 DRAGONS + POPUPS) =====
+  // ===== RETINA 2D OVERLAY RENDERER =====
   function syncFxCanvasSize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = stageWrap.clientWidth || 400;
@@ -1011,7 +1438,6 @@
     const eyeR = Math.max(1.9, r * 0.115);
 
     if (isPanicking) {
-      // PANIC FACE: wide anxious white eyes + tiny pupil + shaky "O" mouth + blue sweat drop!
       [-eyeOffX, eyeOffX].forEach((ex) => {
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = "#2b1810";
@@ -1025,13 +1451,10 @@
         ctx.arc(ex, eyeY, eyeR * 0.5, 0, Math.PI * 2);
         ctx.fill();
       });
-      // Anxious "O" mouth
       ctx.fillStyle = "#991b1b";
       ctx.beginPath();
       ctx.ellipse(0, eyeY + eyeR * 1.45, eyeR * 0.72, eyeR * 0.92, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      // Glossy animated blue sweat droplet!
       const dropY = -r * 0.55 + ((tNow * 18) % 8);
       ctx.fillStyle = "#38bdf8";
       ctx.strokeStyle = "#ffffff";
@@ -1046,14 +1469,12 @@
       return;
     }
 
-    // Rosy cheeks
     ctx.fillStyle = "rgba(255, 182, 193, 0.65)";
     ctx.beginPath();
     ctx.ellipse(-eyeOffX * 1.45, eyeY + eyeR * 1.15, eyeR * 1.15, eyeR * 0.72, 0, 0, Math.PI * 2);
     ctx.ellipse(eyeOffX * 1.45, eyeY + eyeR * 1.15, eyeR * 1.15, eyeR * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Eyes
     ctx.fillStyle = "#2b1810";
     ctx.strokeStyle = "#2b1810";
     ctx.lineWidth = Math.max(1.4, r * 0.065);
@@ -1077,7 +1498,6 @@
       });
     }
 
-    // Happy smile
     ctx.beginPath();
     ctx.arc(0, eyeY + eyeR * 0.88, eyeR * (level === 5 ? 1.12 : 0.95), 0.14 * Math.PI, 0.86 * Math.PI);
     ctx.stroke();
@@ -1139,6 +1559,8 @@
         y: meta.body.position.y,
         angle: meta.body.angle,
         tier: meta.tier,
+        frozen: meta.frozen,
+        bombTurns: meta.bombTurns,
         scaleX: meta.scaleX,
         scaleY: meta.scaleY,
         blinkPhase: meta.blinkPhase,
@@ -1149,42 +1571,51 @@
     const heldTier = TIERS[heldLevel];
     const ghostLandingY = computeGhostLandingY(dropX, heldTier.radius);
 
-    // 1) Three.js 3D Glass Box + 3D Fruits + 3D Punch Zoom & Siren Lights
     if (window.SUIKA_3D && window.SUIKA_3D.isReady()) {
       window.SUIKA_3D.render({
         fruits: fruitsArr,
         dropX,
         dropY: DROP_Y,
         heldTier,
-        canDrop,
+        canDrop: canDrop && !stageCleared && (!activeStage || activeStage.limitType !== "drops" || dropsLeft > 0),
         ghostLandingY,
-        gameOver,
+        gameOver: gameOver || stageCleared,
         dangerRatio: dangerSec / DANGER_LIMIT_SEC,
         tensionLevel,
-        feverActive: feverTimer > 0 && !gameOver,
+        feverActive: feverTimer > 0 && !gameOver && !stageCleared,
         shotClockRemain: dropCount >= 1 ? shotClockRemain : 99,
+        waveTilt,
       }, dt);
     }
 
-    // 2) Retina 2D Overlay
     const { w, h } = syncFxCanvasSize();
     fctx.clearRect(0, 0, w, h);
 
     if (window.SUIKA_3D && window.SUIKA_3D.isReady()) {
-      // Anime radial speed lines during Combos & FEVER OVERDRIVE!
       if (speedLinesSec > 0 || feverTimer > 0) {
         const str = feverTimer > 0 ? 0.65 : Math.min(1, speedLinesSec * 1.4);
         drawAnimeSpeedLines(fctx, w, h, tNow, str);
       }
 
-      // Held fruit face + Shot Clock circular tension ring around the cloud!
-      if (canDrop && !gameOver && heldTier) {
+      // Held fruit face + Bomb warning + Shot Clock ring
+      if (canDrop && !gameOver && !stageCleared && heldTier) {
         const hp = window.SUIKA_3D.projectToScreen(dropX, DROP_Y, heldTier.radius * 0.02 * 0.72);
         const hr = window.SUIKA_3D.projectRadius(dropX, DROP_Y, heldTier.radius);
         if (hp) {
           const shotUrgent = dropCount >= 1 && shotClockRemain <= 2.5;
           if (heldTier.level <= 6) {
             drawKawaiiFace(fctx, hp.x, hp.y, hr, 0, false, heldTier.level, shotUrgent, tNow);
+          }
+          if (heldIsBomb) {
+            fctx.save();
+            fctx.font = "900 13px 'Pretendard', sans-serif";
+            fctx.textAlign = "center";
+            fctx.lineWidth = 3;
+            fctx.strokeStyle = "#fff";
+            fctx.strokeText("💣 NEXT BOMB!", hp.x, hp.y - hr - 10);
+            fctx.fillStyle = "#dc2626";
+            fctx.fillText("💣 NEXT BOMB!", hp.x, hp.y - hr - 10);
+            fctx.restore();
           }
           if (dropCount >= 1 && shotClockRemain < shotClockMax - 0.8) {
             const ratio = Math.max(0, shotClockRemain / shotClockMax);
@@ -1199,7 +1630,7 @@
         }
       }
 
-      // 🧲 Near-Miss Same-Tier Electric Merge Sparks!
+      // Near-Miss Electric Merge Sparks
       for (const pair of nearMissPairs) {
         const pA = window.SUIKA_3D.projectToScreen(pair.a.body.position.x, pair.a.body.position.y, 0.3);
         const pB = window.SUIKA_3D.projectToScreen(pair.b.body.position.x, pair.b.body.position.y, 0.3);
@@ -1219,7 +1650,7 @@
         fctx.restore();
       }
 
-      // Active fruits inside the 3D Glass Box
+      // Active fruits inside 3D Glass Box
       const nowMs = performance.now();
       for (const item of fruitsArr) {
         const zFront = item.tier.level >= 7 ? 0.12 : item.tier.radius * 0.02 * 0.78;
@@ -1227,7 +1658,7 @@
         if (!proj) continue;
         const rad = window.SUIKA_3D.projectRadius(item.x, item.y, item.tier.radius) * ((item.scaleX + item.scaleY) * 0.5);
 
-        const isSettledHigh = (nowMs - item.bornAt > BORN_GRACE_MS) && (item.y - item.tier.radius < DANGER_Y + 95);
+        const isSettledHigh = !item.frozen && (nowMs - item.bornAt > BORN_GRACE_MS) && (item.y - item.tier.radius < DANGER_Y + 95);
         const isPanicking = Boolean(isSettledHigh && (tensionLevel > 0.35 || item.id === dangerFruitId));
 
         if (item.tier.level >= 7 && item.tier.charId) {
@@ -1237,7 +1668,43 @@
           drawKawaiiFace(fctx, proj.x, proj.y, rad, item.angle, blink, item.tier.level, isPanicking, tNow);
         }
 
-        // Blazing Crimson Danger Countdown Ring directly around the overflowing fruit!
+        // 🧊 Crisp Frost Badge on Frozen Fruits!
+        if (item.frozen) {
+          fctx.save();
+          fctx.font = `900 ${Math.round(Math.max(13, rad * 0.42))}px 'Pretendard', sans-serif`;
+          fctx.textAlign = "center";
+          fctx.textBaseline = "middle";
+          fctx.lineWidth = 3.5;
+          fctx.strokeStyle = "rgba(255,255,255,0.95)";
+          fctx.strokeText("❄️", proj.x - rad * 0.58, proj.y - rad * 0.58);
+          fctx.fillStyle = "#0284c7";
+          fctx.fillText("❄️", proj.x - rad * 0.58, proj.y - rad * 0.58);
+          fctx.restore();
+        }
+
+        // 💣 Pulsing Time-Bomb Countdown Pill!
+        if (item.bombTurns > 0) {
+          const urgent = item.bombTurns <= 2;
+          const pulse = urgent ? 1 + Math.abs(Math.sin(tNow * 16)) * 0.18 : 1;
+          fctx.save();
+          fctx.translate(proj.x, proj.y - rad * 0.92);
+          fctx.scale(pulse, pulse);
+          fctx.fillStyle = urgent ? "#dc2626" : "#1e293b";
+          fctx.strokeStyle = urgent ? "#fef08a" : "#f97316";
+          fctx.lineWidth = 2.5;
+          fctx.beginPath();
+          fctx.roundRect(-24, -12, 48, 24, 12);
+          fctx.fill();
+          fctx.stroke();
+          fctx.fillStyle = "#ffffff";
+          fctx.font = "900 13px 'Pretendard', sans-serif";
+          fctx.textAlign = "center";
+          fctx.textBaseline = "middle";
+          fctx.fillText(`💣${item.bombTurns}`, 0, 1);
+          fctx.restore();
+        }
+
+        // Blazing Crimson Danger Countdown Ring
         if (item.id === dangerFruitId && dangerSec > 0) {
           const remainRatio = Math.max(0, 1 - dangerSec / DANGER_LIMIT_SEC);
           fctx.save();
@@ -1251,10 +1718,10 @@
           fctx.restore();
         }
 
-        // Target ring highlight during Hammer Pop Mode
+        // Hammer Target Reticle
         if (hammerMode) {
           fctx.save();
-          fctx.strokeStyle = "rgba(244, 63, 94, 0.95)";
+          fctx.strokeStyle = item.frozen ? "#0ea5e9" : "rgba(244, 63, 94, 0.95)";
           fctx.lineWidth = 2.8;
           fctx.setLineDash([5, 4]);
           fctx.beginPath();
@@ -1264,7 +1731,7 @@
         }
       }
 
-      // Punchy Floating Score & Combo Popups
+      // Floating Score & Combo Popups
       for (const pop of popups) {
         const p = pop.age / pop.maxAge;
         const proj = window.SUIKA_3D.projectToScreen(pop.x, pop.y, 0.85);
@@ -1303,7 +1770,7 @@
   }
 
   stageWrap.addEventListener("pointerdown", (e) => {
-    if (gameOver) return;
+    if (gameOver || stageCleared || !stageMapModal.hidden) return;
     if (e.target.closest("button")) return;
     e.preventDefault();
 
@@ -1321,7 +1788,7 @@
   });
 
   stageWrap.addEventListener("pointermove", (e) => {
-    if (!isPointerDragging || gameOver || hammerMode) return;
+    if (!isPointerDragging || gameOver || stageCleared || hammerMode) return;
     e.preventDefault();
     dropX = screenXToBoardX(e.clientX);
   });
@@ -1330,7 +1797,7 @@
     if (!isPointerDragging) return;
     isPointerDragging = false;
     if (e) e.preventDefault();
-    if (!gameOver && !hammerMode) {
+    if (!gameOver && !stageCleared && !hammerMode) {
       dropX = screenXToBoardX(e ? e.clientX : dragStartClientX);
       dropHeldFruit(false);
     }
@@ -1340,7 +1807,7 @@
   stageWrap.addEventListener("pointercancel", () => { isPointerDragging = false; });
 
   window.addEventListener("keydown", (e) => {
-    if (gameOver) return;
+    if (gameOver || stageCleared || !stageMapModal.hidden) return;
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
       dropX = clampDropX(dropX - 18, heldLevel);
     } else if (e.code === "ArrowRight" || e.code === "KeyD") {
@@ -1352,6 +1819,28 @@
   });
 
   // ===== UI BUTTON WIRING =====
+  btnStageMap.addEventListener("click", openStageMap);
+  btnCloseMap.addEventListener("click", () => { stageMapModal.hidden = true; });
+  btnModeInfinite.addEventListener("click", () => {
+    stageMapModal.hidden = true;
+    startStage(0);
+  });
+  btnUnlockAll.addEventListener("click", () => {
+    stageProgress.unlockedStage = STAGES.length;
+    saveProgress();
+    buildStageMapModal();
+  });
+
+  btnNextStage.addEventListener("click", () => {
+    if (activeStage && activeStage.id < STAGES.length) startStage(activeStage.id + 1);
+    else startStage(0);
+  });
+  btnClearRetry.addEventListener("click", () => initGame());
+  btnGoMap.addEventListener("click", () => {
+    gameoverOverlay.hidden = true;
+    openStageMap();
+  });
+
   btnShake.addEventListener("click", triggerShakeBooster);
   btnHammer.addEventListener("click", toggleHammerBooster);
   btnCancelHammer.addEventListener("click", () => { hammerMode = false; updateHUD(); });
@@ -1381,7 +1870,15 @@
   // ===== DETERMINISTIC QA HANDLE =====
   window.KKORYONG_SUIKA_3D = {
     tiers: TIERS,
+    stages: STAGES,
     getState: () => ({
+      stageId: currentStageId,
+      stageCleared,
+      lastEarnedStars,
+      unlockedStage: stageProgress.unlockedStage,
+      goalProgress: goalProgress.slice(),
+      dropsLeft,
+      timeLeftSec: Number(timeLeftSec.toFixed(1)),
       score,
       bestScore,
       dropX: Math.round(dropX),
@@ -1391,9 +1888,13 @@
       dropCount,
       highestLevelReached,
       fruitCount: activeFruits.size,
+      frozenCount: Array.from(activeFruits.values()).filter((m) => m.frozen).length,
+      bombCount: Array.from(activeFruits.values()).filter((m) => m.bombTurns > 0).length,
       fruits: Array.from(activeFruits.values()).map((m) => ({
         id: m.body.id,
         level: m.level,
+        frozen: m.frozen,
+        bombTurns: m.bombTurns,
         x: Math.round(m.body.position.x),
         y: Math.round(m.body.position.y),
       })),
@@ -1403,19 +1904,18 @@
       feverActive: feverTimer > 0,
       tensionLevel: Number(tensionLevel.toFixed(2)),
       dangerSec: Number(dangerSec.toFixed(2)),
-      shotClockRemain: Number(shotClockRemain.toFixed(2)),
-      nearMissCount: nearMissPairs.length,
-      cutinActive: cutinTimer > 0,
-      speedLinesActive: speedLinesSec > 0 || feverTimer > 0,
+      waveTilt: Number(waveTilt.toFixed(4)),
       gameOver,
       boosters: { shake: shakeCharges, hammer: hammerCharges, swap: swapCharges, hammerMode },
       is3DReady: Boolean(window.SUIKA_3D && window.SUIKA_3D.isReady()),
     }),
+    startStage,
+    openStageMap,
     setDropX: (x) => { dropX = clampDropX(x, heldLevel); },
     drop: () => dropHeldFruit(false),
-    spawnAt: (level, x, y, ageBackMs = 0) => {
-      const m = createFruitBody(level, x, y, { pop: true });
-      if (ageBackMs > 0) m.bornAt -= ageBackMs;
+    spawnAt: (level, x, y, opts = {}) => {
+      const m = createFruitBody(level, x, y, { pop: true, frozen: Boolean(opts.frozen), bombTurns: opts.bombTurns || 0 });
+      if (opts.ageBackMs) m.bornAt -= opts.ageBackMs;
       if (level > highestLevelReached) {
         highestLevelReached = level;
         refreshEvoStrip();
@@ -1437,7 +1937,6 @@
     window.SUIKA_3D.init(glCanvas, { boardW: BOARD_W, boardH: BOARD_H, dangerY: DANGER_Y });
   }
   buildEvoStrip();
-  updateLanguageUI();
-  initGame();
+  startStage(1);
   requestAnimationFrame(loop);
 })();

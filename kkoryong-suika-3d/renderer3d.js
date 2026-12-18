@@ -16,6 +16,7 @@
 
   // Groups
   let boxGroup = null;
+  let stageObstacleGroup = null;
   let fruitGroup = null;
   let fxGroup = null;
   let cloudGroup = null;
@@ -587,6 +588,9 @@
     boxGroup = buildGlassBox();
     scene.add(boxGroup);
 
+    stageObstacleGroup = new THREE.Group();
+    boxGroup.add(stageObstacleGroup);
+
     fruitGroup = new THREE.Group();
     boxGroup.add(fruitGroup);
 
@@ -731,6 +735,147 @@
     bodyMeshes.clear();
   }
 
+  function setStageGeometry(stageCfg) {
+    if (!ready || !stageObstacleGroup) return;
+    while (stageObstacleGroup.children.length) {
+      stageObstacleGroup.remove(stageObstacleGroup.children[0]);
+    }
+    if (!stageCfg) return;
+
+    // 1) 3D Pinball Bumpers (Glowing neon cylinders + golden halo!)
+    (stageCfg.bumpers || []).forEach((bm) => {
+      const p3 = to3D(bm.x, bm.y, 0);
+      const r3 = bm.r * SCALE;
+      const grp = new THREE.Group();
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(r3, r3, BOX_DEPTH * 0.78, 24),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(bm.color || "#f59e0b"),
+          emissive: new THREE.Color(bm.color || "#f59e0b"),
+          emissiveIntensity: 0.42,
+          roughness: 0.16,
+          metalness: 0.25,
+        })
+      );
+      cyl.rotation.x = Math.PI * 0.5;
+      grp.add(cyl);
+
+      const cap = new THREE.Mesh(
+        new THREE.TorusGeometry(r3 * 1.02, 0.06, 10, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      cap.position.z = BOX_DEPTH * 0.39;
+      grp.add(cap);
+
+      grp.position.set(p3.x, p3.y, 0);
+      stageObstacleGroup.add(grp);
+    });
+
+    // 2) 3D Carved Wood V-Slopes
+    (stageCfg.slopes || []).forEach((sl) => {
+      const p3 = to3D(sl.x, sl.y, 0);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(sl.w * SCALE, sl.h * SCALE, BOX_DEPTH * 0.88),
+        new THREE.MeshStandardMaterial({
+          color: 0xd97706,
+          emissive: 0x92400e,
+          emissiveIntensity: 0.15,
+          roughness: 0.32,
+          metalness: 0.1,
+        })
+      );
+      mesh.position.set(p3.x, p3.y, 0);
+      mesh.rotation.z = -sl.angle;
+      stageObstacleGroup.add(mesh);
+    });
+
+    // 3) 3D Springy Emerald Trampoline Pads
+    (stageCfg.trampolines || []).forEach((tr) => {
+      const p3 = to3D(tr.x, tr.y, 0);
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(tr.w * SCALE, tr.h * SCALE, BOX_DEPTH * 0.86),
+        new THREE.MeshStandardMaterial({
+          color: 0x10b981,
+          emissive: 0x059669,
+          emissiveIntensity: 0.55,
+          roughness: 0.18,
+          metalness: 0.15,
+        })
+      );
+      pad.position.set(p3.x, p3.y, 0);
+      stageObstacleGroup.add(pad);
+
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(tr.w * SCALE * 0.82, 0.06, BOX_DEPTH * 0.88),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      stripe.position.set(p3.x, p3.y + tr.h * SCALE * 0.52, 0);
+      stageObstacleGroup.add(stripe);
+    });
+  }
+
+  function syncFruitStatusOverlays(mesh, item, t) {
+    const r = item.tier.radius * SCALE;
+    // 🧊 3D Translucent Frost Ice Crystal Cube around frozen fruits!
+    let iceMesh = mesh.getObjectByName("iceCage");
+    if (item.frozen) {
+      if (!iceMesh) {
+        iceMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(r * 2.18, r * 2.18, r * 2.18),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x7dd3fc,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 0.28,
+            roughness: 0.06,
+            metalness: 0.1,
+            clearcoat: 1.0,
+            transparent: true,
+            opacity: 0.44,
+          })
+        );
+        iceMesh.name = "iceCage";
+        mesh.add(iceMesh);
+      }
+      iceMesh.visible = true;
+      iceMesh.rotation.y = Math.sin(t * 0.8 + item.id) * 0.12;
+    } else if (iceMesh) {
+      iceMesh.visible = false;
+    }
+
+    // 💣 3D Bomb Fuse & Blazing Spark on top of time-bomb fruits!
+    let bombGrp = mesh.getObjectByName("bombFuse");
+    if (item.bombTurns > 0) {
+      if (!bombGrp) {
+        bombGrp = new THREE.Group();
+        bombGrp.name = "bombFuse";
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(r * 0.28, r * 0.34, r * 0.25, 12),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.6 })
+        );
+        cap.position.y = r * 1.02;
+        bombGrp.add(cap);
+        const spark = new THREE.Mesh(
+          sphereGeoLow,
+          new THREE.MeshBasicMaterial({ color: 0xff2222 })
+        );
+        spark.scale.setScalar(r * 0.26);
+        spark.position.y = r * 1.28;
+        spark.name = "bombSpark";
+        bombGrp.add(spark);
+        mesh.add(bombGrp);
+      }
+      bombGrp.visible = true;
+      const sp = bombGrp.getObjectByName("bombSpark");
+      if (sp) {
+        const pulse = 0.8 + Math.abs(Math.sin(t * (item.bombTurns <= 2 ? 26 : 12))) * 0.65;
+        sp.scale.setScalar(r * 0.24 * pulse);
+        sp.material.color.set(Math.sin(t * 24) > 0 ? 0xfef08a : 0xef4444);
+      }
+    } else if (bombGrp) {
+      bombGrp.visible = false;
+    }
+  }
+
   function render(state, dt) {
     if (!ready) return;
     const t = performance.now() * 0.001;
@@ -763,11 +908,12 @@
       const sy = item.scaleY || 1;
       entry.mesh.scale.set(sx, sy, (sx + sy) * 0.5);
 
-      // Rotate hero orbit rings & golden crown
+      // Rotate hero orbit rings & golden crown + sync Ice/Bomb 3D overlays!
       const orbit = entry.mesh.getObjectByName("orbitRing");
       if (orbit) orbit.rotation.z = t * 1.8;
       const crown = entry.mesh.getObjectByName("crown");
       if (crown) crown.rotation.y = t * 1.6;
+      syncFruitStatusOverlays(entry.mesh, item, t);
     }
 
     // Remove dead meshes
@@ -919,7 +1065,7 @@
     const osc = Math.sin(t * 48);
     boxGroup.position.x = boxJoltX * osc;
     boxGroup.position.y = Math.abs(boxJoltY * osc);
-    boxGroup.rotation.z = boxJoltRot * osc;
+    boxGroup.rotation.z = boxJoltRot * osc + (state.waveTilt || 0);
 
     camera.position.x = camCurX + sx;
     camera.position.y = 1.15 + sy;
@@ -959,6 +1105,7 @@
     spawnLandFX,
     triggerBoxShake,
     clearAllFruits,
+    setStageGeometry,
     projectToScreen,
     projectRadius,
     isReady: () => ready,
