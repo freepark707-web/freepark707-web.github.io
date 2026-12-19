@@ -5,13 +5,13 @@
 
   function createDefault() {
     return {
-      version: 4,
+      version: 6,
       bestKills: 0,
       bestTimeSec: 0,
       bestLevel: 1,
       gold: 0,
       heroId: "kkoryong",
-      cameraMode: "3d",
+      cameraMode: "vamp3d",
       permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0 },
     };
   }
@@ -22,10 +22,12 @@
       if (!txt) return createDefault();
       const raw = JSON.parse(txt);
       const validHero = CFG.heroes.some((h) => h.id === raw.heroId) ? raw.heroId : "kkoryong";
-      const validCam = raw.cameraMode === "top" ? "top" : "3d";
+      const validCam = (raw.cameraMode === "top" || raw.cameraMode === "tps3d" || raw.cameraMode === "vamp3d")
+        ? raw.cameraMode
+        : "vamp3d";
       const pu = raw.permUpgrades || {};
       return {
-        version: 4,
+        version: 6,
         bestKills: Math.max(0, Number(raw.bestKills) || 0),
         bestTimeSec: Math.max(0, Number(raw.bestTimeSec) || 0),
         bestLevel: Math.max(1, Number(raw.bestLevel) || 1),

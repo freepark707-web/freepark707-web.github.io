@@ -65,12 +65,16 @@
         ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders)
         : null;
       this.saveState = window.SURV_STORAGE.load();
-      this.cameraMode = (this.saveState.cameraMode !== "top" && this.renderer3d && this.renderer3d.ready) ? "3d" : "top";
+      const savedCam = this.saveState.cameraMode;
+      this.cameraMode = (savedCam !== "top" && this.renderer3d && this.renderer3d.ready)
+        ? (savedCam === "tps3d" ? "tps3d" : "vamp3d")
+        : "top";
       this.cameraYaw = 0; // 0 = 북쪽(-Y)을 향해 3D 눈밭 길을 걸어감!
+      this.camZoom = 1.0;
       this.heroFacingBack = true; // 3D 백뷰 기본: 앞길을 향해 뒷모습으로 걸어감!
       this.moveLeanX = 0;
       if (this.canvas3d) {
-        this.canvas3d.style.display = this.cameraMode === "3d" ? "block" : "none";
+        this.canvas3d.style.display = this.is3DMode() ? "block" : "none";
       }
 
       this.imgs = {};
@@ -187,30 +191,51 @@
       }
     }
 
+    is3DMode() {
+      return (this.cameraMode === "vamp3d" || this.cameraMode === "tps3d") && !!(this.renderer3d && this.renderer3d.ready);
+    }
+
     setCameraMode(mode) {
-      const want3d = mode === "3d" && this.renderer3d && this.renderer3d.ready;
-      this.cameraMode = want3d ? "3d" : "top";
-      if (this.canvas3d) {
-        this.canvas3d.style.display = this.cameraMode === "3d" ? "block" : "none";
+      const can3d = !!(this.renderer3d && this.renderer3d.ready);
+      if (mode === "3d") mode = "vamp3d";
+      if (!can3d || mode === "top") {
+        this.cameraMode = "top";
+      } else {
+        this.cameraMode = mode === "tps3d" ? "tps3d" : "vamp3d";
       }
-      if (this.cameraMode === "3d" && this.renderer3d) {
-        this.renderer3d.camInitialized = false;
+      if (this.canvas3d) {
+        this.canvas3d.style.display = this.is3DMode() ? "block" : "none";
+      }
+      if (this.is3DMode() && this.renderer3d) {
         this.renderer3d.resize(this.vw, this.vh);
       }
       this.saveState.cameraMode = this.cameraMode;
       window.SURV_STORAGE.save(this.saveState);
       if (this.mode === "playing") {
-        this.showBanner(
-          this.cameraMode === "3d" ? "🚶 3D 백뷰 걸어가기 시점 전환!" : "🗺️ 클래식 탑뷰 시점 전환!",
-          1.8,
-        );
+        const label = this.cameraMode === "vamp3d"
+          ? "⚔️ 3D 뱀서 황금뷰 (46° 전방위 시야!)"
+          : this.cameraMode === "tps3d"
+            ? "🚶 3D 몰입 백뷰 (28° 로우앵글 걷기!)"
+            : "🗺️ 클래식 탑뷰 (90° 위에서 보기!)";
+        this.showBanner(label, 2.0);
       }
       this.emitHud();
       return this.cameraMode;
     }
 
+    cycleCameraMode() {
+      const order = ["vamp3d", "tps3d", "top"];
+      const next = order[(order.indexOf(this.cameraMode) + 1) % order.length];
+      return this.setCameraMode(next);
+    }
+
+    adjustZoom(delta) {
+      if (!this.is3DMode()) return;
+      this.camZoom = Math.max(0.75, Math.min(1.42, (this.camZoom || 1.0) + delta));
+    }
+
     rotateCamera(deltaYaw) {
-      if (this.cameraMode !== "3d") return;
+      if (!this.is3DMode()) return;
       this.cameraYaw += deltaYaw;
     }
 
@@ -459,8 +484,8 @@
 
     getMoveDirection() {
       const raw = this.getRawInputDirection();
-      if (this.cameraMode !== "3d") return raw;
-      // 3D 백뷰 모드: 조이스틱 위(W)=카메라 정면 전진, 좌우(A/D)=카메라 기준 좌우 이동!
+      if (!this.is3DMode()) return raw;
+      // 3D 모드: 조이스틱 위(W)=카메라 정면 전진, 좌우(A/D)=카메라 기준 좌우 이동!
       const yaw = this.cameraYaw || 0;
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
@@ -756,14 +781,15 @@
       const prevPy = this.py;
       const rawIn = this.getRawInputDirection();
       this.moveLeanX += (rawIn.x - this.moveLeanX) * Math.min(1, dtSec * 12);
-      if (this.cameraMode === "3d") {
+      if (this.is3DMode()) {
         // 앞으로 걸어가면 뒷모습, 카메라 쪽(뒤)으로 걸어오면 앞모습!
         if (rawIn.y < -0.14) this.heroFacingBack = true;
         else if (rawIn.y > 0.28) this.heroFacingBack = false;
         else if (Math.abs(rawIn.x) > 0.2) this.heroFacingBack = true;
 
-        if (Math.abs(rawIn.x) > 0.16 && rawIn.y <= 0.35) {
-          // 원핸드 쾌적 주행: 좌우로 걸을 때 3D 카메라가 자연스럽게 회전!
+        // ⚔️ 뱀서 황금뷰(vamp3d)에서는 카이팅 시 어지럼증 0%를 위해 카메라 방향 고정!
+        // 🚶 몰입 백뷰(tps3d)에서만 원핸드 좌우 자동 회전 지원!
+        if (this.cameraMode === "tps3d" && Math.abs(rawIn.x) > 0.16 && rawIn.y <= 0.35) {
           this.cameraYaw -= rawIn.x * 1.15 * dtSec;
         }
       }
@@ -831,7 +857,7 @@
 
       // 3) 자동 타겟팅 & 시그니처 주무기 (3D 백뷰에서는 전방 시야의 적을 우선 조준!)
       let nearest = this.findNearestEnemy(480);
-      if (this.cameraMode === "3d" && this.heroFacingBack) {
+      if (this.cameraMode === "tps3d" && this.heroFacingBack) {
         const fwdX = -Math.sin(this.cameraYaw || 0);
         const fwdY = -Math.cos(this.cameraYaw || 0);
         let bestFwd = null;
@@ -842,7 +868,6 @@
           const d = Math.hypot(dx, dy);
           if (d > 480) continue;
           const dot = (dx * fwdX + dy * fwdY) / Math.max(1, d);
-          // 정면 시야(dot > -0.1)의 적에게 가중치 우선권 부여, 단 155px 이내 초근접 적은 즉시 방어!
           const score = d < 155 ? d * 0.75 : (dot > -0.1 ? d * 0.85 : d * 1.85);
           if (score < bestScore) { bestScore = score; bestFwd = e; }
         }
@@ -851,7 +876,7 @@
       if (nearest) {
         this.facingAngle = Math.atan2(nearest.y - this.py, nearest.x - this.px);
         this.facingLeft = Math.cos(this.facingAngle) < -0.1;
-      } else if (this.cameraMode === "3d" && this.heroFacingBack) {
+      } else if (this.is3DMode() && this.heroFacingBack) {
         this.facingAngle = Math.atan2(-Math.cos(this.cameraYaw || 0), -Math.sin(this.cameraYaw || 0));
       } else if (Math.hypot(mv.x, mv.y) > 0.1) {
         this.facingAngle = Math.atan2(mv.y, mv.x);
@@ -1339,7 +1364,7 @@
       const vh = this.vh;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      if (this.cameraMode === "3d" && this.renderer3d && this.renderer3d.ready) {
+      if (this.is3DMode()) {
         this.renderer3d.render(this);
         ctx.clearRect(0, 0, vw, vh);
 
@@ -1770,7 +1795,7 @@
       rctx.fillRect(0, 0, s, s);
 
       // 3D 모드일 때는 위쪽 = 내가 바라보는 3D 정면이 되도록 레이더 회전 + 전방 시야 콘!
-      if (this.cameraMode === "3d") {
+      if (this.is3DMode()) {
         rctx.save();
         rctx.fillStyle = "rgba(56, 189, 248, 0.14)";
         rctx.beginPath();
@@ -1839,7 +1864,7 @@
       rctx.fillStyle = "#facc15";
       rctx.beginPath(); rctx.moveTo(0, -7); rctx.lineTo(5, 5); rctx.lineTo(0, 2); rctx.lineTo(-5, 5); rctx.closePath(); rctx.fill();
       rctx.restore();
-      if (this.cameraMode === "3d") rctx.restore();
+      if (this.is3DMode()) rctx.restore();
       rctx.restore();
 
       rctx.strokeStyle = "rgba(226, 232, 240, 0.78)";
@@ -1900,6 +1925,7 @@
         mode: this.mode,
         cameraMode: this.cameraMode,
         cameraYaw: Number((this.cameraYaw || 0).toFixed(2)),
+        camZoom: Number((this.camZoom || 1.0).toFixed(2)),
         has3D: !!(this.renderer3d && this.renderer3d.ready),
         heroId: this.hero.id,
         hp: Math.round(this.hp),

@@ -30,7 +30,8 @@
   const btnCamMode = document.getElementById("btn-cam-mode");
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
-  const camOpt3d = document.getElementById("cam-opt-3d");
+  const camOptVamp = document.getElementById("cam-opt-vamp");
+  const camOptTps = document.getElementById("cam-opt-tps");
   const camOptTop = document.getElementById("cam-opt-top");
   const joyZone = document.getElementById("joystick-zone");
   const joyKnob = document.getElementById("joy-knob");
@@ -121,7 +122,7 @@
     hudKills.textContent = info.kills;
     hudGold.textContent = `${info.runGold}G`;
     if (btnCamMode && info.cameraMode) {
-      btnCamMode.textContent = info.cameraMode === "3d" ? "🎥" : "🗺️";
+      btnCamMode.textContent = info.cameraMode === "vamp3d" ? "⚔️" : info.cameraMode === "tps3d" ? "🚶" : "🗺️";
     }
 
     if (info.boss) {
@@ -195,10 +196,11 @@
   }, surv3dCanvas);
 
   function syncCameraButtons() {
-    const is3d = engine.cameraMode === "3d";
-    if (camOpt3d) camOpt3d.classList.toggle("is-active", is3d);
-    if (camOptTop) camOptTop.classList.toggle("is-active", !is3d);
-    if (btnCamMode) btnCamMode.textContent = is3d ? "🎥" : "🗺️";
+    const m = engine.cameraMode;
+    if (camOptVamp) camOptVamp.classList.toggle("is-active", m === "vamp3d");
+    if (camOptTps) camOptTps.classList.toggle("is-active", m === "tps3d");
+    if (camOptTop) camOptTop.classList.toggle("is-active", m === "top");
+    if (btnCamMode) btnCamMode.textContent = m === "vamp3d" ? "⚔️" : m === "tps3d" ? "🚶" : "🗺️";
   }
 
   function refreshLobby() {
@@ -260,14 +262,21 @@
   if (btnCamMode) {
     btnCamMode.addEventListener("click", () => {
       SFX.unlock();
-      engine.setCameraMode(engine.cameraMode === "3d" ? "top" : "3d");
+      engine.cycleCameraMode();
       syncCameraButtons();
     });
   }
-  if (camOpt3d) {
-    camOpt3d.addEventListener("click", () => {
+  if (camOptVamp) {
+    camOptVamp.addEventListener("click", () => {
       SFX.unlock();
-      engine.setCameraMode("3d");
+      engine.setCameraMode("vamp3d");
+      syncCameraButtons();
+    });
+  }
+  if (camOptTps) {
+    camOptTps.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setCameraMode("tps3d");
       syncCameraButtons();
     });
   }
@@ -279,11 +288,11 @@
     });
   }
 
-  // 3D 백뷰 모드: 화면 드래그(스와이프)로 자유롭게 360° 시점 회전!
+  // 3D 모드: 화면 드래그(스와이프)로 자유롭게 360° 시점 회전 + 마우스 휠로 줌 조절!
   let lookPointerId = null;
   let lookLastX = 0;
   survCanvas.addEventListener("pointerdown", (e) => {
-    if (engine.mode !== "playing" || engine.cameraMode !== "3d") return;
+    if (engine.mode !== "playing" || !engine.is3DMode()) return;
     lookPointerId = e.pointerId;
     lookLastX = e.clientX;
   });
@@ -296,6 +305,10 @@
   const endLook = (e) => { if (e.pointerId === lookPointerId) lookPointerId = null; };
   window.addEventListener("pointerup", endLook);
   window.addEventListener("pointercancel", endLook);
+  window.addEventListener("wheel", (e) => {
+    if (engine.mode !== "playing" || !engine.is3DMode()) return;
+    engine.adjustZoom(e.deltaY > 0 ? 0.07 : -0.07);
+  }, { passive: true });
 
   // 360° 가상 조이스틱
   let joyPointerId = null;
@@ -365,7 +378,7 @@
     if (e.code === "Space") { e.preventDefault(); engine.fireHeld = true; }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); engine.triggerDash(); }
     if (e.code === "KeyE" || e.code === "KeyQ") { e.preventDefault(); engine.triggerUltimate(); }
-    if (e.code === "KeyV") { e.preventDefault(); engine.setCameraMode(engine.cameraMode === "3d" ? "top" : "3d"); syncCameraButtons(); }
+    if (e.code === "KeyV") { e.preventDefault(); engine.cycleCameraMode(); syncCameraButtons(); }
   });
   window.addEventListener("keyup", (e) => {
     engine.keys[e.code] = false;

@@ -504,17 +504,17 @@ html, body {
 
 .cam-toggle-bar {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
 }
 
 .cam-opt-btn {
-  padding: 7px 6px;
-  border-radius: 11px;
+  padding: 7px 4px;
+  border-radius: 10px;
   border: 2px solid rgba(148, 163, 184, 0.35);
   background: rgba(255, 255, 255, 0.06);
   color: #cbd5e1;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 900;
   cursor: pointer;
 }
