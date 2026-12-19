@@ -181,9 +181,9 @@
       this.renderer.setClearColor(0x16294b, 1);
 
       this.scene = new THREE.Scene();
-      this.scene.fog = new THREE.FogExp2(0x1f365e, 0.0082);
+      this.scene.fog = new THREE.FogExp2(0x1f365e, 0.0052);
 
-      this.camera = new THREE.PerspectiveCamera(50, 1, 0.3, 210);
+      this.camera = new THREE.PerspectiveCamera(46, 1, 0.3, 240);
       this.camPos = new THREE.Vector3();
       this.camLook = new THREE.Vector3();
       this.camInitialized = false;
@@ -346,29 +346,29 @@
       const addCabin = (cx, cz, w, d) => {
         const cg = new THREE.Group();
         cg.position.set(cx, 0, cz);
-        const bw = Math.max(4.5, w * 0.86);
-        const bd = Math.max(4.2, d * 0.82);
-        const bh = 3.4;
+        const bw = Math.max(4.5, w * 0.84);
+        const bd = Math.max(4.2, d * 0.80);
+        const bh = 2.65;
 
         // 통나무 본체
         const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), logMat);
         body.position.y = bh * 0.5;
         cg.add(body);
 
-        // 박공 지붕 (나무 처마 + 두툼한 흰 눈 지붕!)
-        const roofBase = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.76, 2.5, 4), roofTrimMat);
+        // 박공 지붕 (높이 최적화로 58° 뱀서 시야에서 캐릭터 가림 방지!)
+        const roofBase = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.74, 1.85, 4), roofTrimMat);
         roofBase.rotation.y = Math.PI * 0.25;
-        roofBase.position.y = bh + 1.15;
+        roofBase.position.y = bh + 0.85;
         cg.add(roofBase);
 
-        const snowCap = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.73, 2.35, 4), snowRoofMat);
+        const snowCap = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.71, 1.72, 4), snowRoofMat);
         snowCap.rotation.y = Math.PI * 0.25;
-        snowCap.position.y = bh + 1.32;
+        snowCap.position.y = bh + 0.98;
         cg.add(snowCap);
 
         // 돌 굴뚝
-        const chim = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.2, 0.85), lanternPoleMat);
-        chim.position.set(bw * 0.26, bh + 1.65, -bd * 0.16);
+        const chim = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.8), lanternPoleMat);
+        chim.position.set(bw * 0.26, bh + 1.25, -bd * 0.16);
         cg.add(chim);
 
         // 사방 따뜻한 불빛 창문
@@ -760,26 +760,27 @@
       const yaw = engine.cameraYaw || 0; // 0 = 북쪽(-Z) 바라봄
 
       // 1) 듀얼 3D 카메라 프리셋:
-      //    - vamp3d (⚔️ 3D 뱀서 황금뷰 ~46°): 전후좌우 360° 군단 회피 + 3D 입체 건물/나무/뒷모습을 동시에!
-      //    - tps3d  (🚶 3D 몰입 백뷰 ~28°): 어깨너머 로우앵글 눈밭 모험 시점!
+      //    - vamp3d (⚔️ 3D 뱀서뷰 58° — Survivor.io 황금 하이앵글!):
+      //      캐릭터 정중앙 배치(lookAhead=0) + 58° 고각 광역 시야로 전·후·좌·우 360° 모든 적·탄막·보석 완벽 포착!
+      //    - tps3d  (🚶 3D 백뷰 28°): 어깨너머 시네마틱 모험 시점!
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
       const isPortrait = this.vh > this.vw;
       const isVamp = engine.cameraMode !== "tps3d";
       const zoom = engine.camZoom || 1.0;
       const hasBoss = engine.enemies.some((e) => e.isBoss && e.hp > 0);
-      const crowdPull = hasBoss ? 1.15 : engine.enemies.length >= 22 ? 1.08 : 1.0;
-      const ultPull = engine.ultTimer > 0 ? 1.1 : 1.0;
+      const crowdPull = hasBoss ? 1.12 : engine.enemies.length >= 24 ? 1.06 : 1.0;
+      const ultPull = engine.ultTimer > 0 ? 1.08 : 1.0;
       const zMult = zoom * crowdPull * ultPull;
 
       let baseDist, baseH, lookAhead, lookY, baseFov;
       if (isVamp) {
-        // ⚔️ 뱀서 황금 각도 (~46°~49°): 화면 전체가 전장! 뒤에서 오는 오리·보스 충격파까지 완벽 시야!
-        baseDist = (isPortrait ? 16.8 : 14.2) * zMult;
-        baseH = (isPortrait ? 19.6 : 16.2) * zMult;
-        lookAhead = 1.45;
-        lookY = 0.45;
-        baseFov = isPortrait ? 49 : 46;
+        // ⚔️ Survivor.io 스타일 58° 하이앵글 3D 뱀서뷰! 뒤·옆 사각지대 0%!
+        baseDist = (isPortrait ? 18.2 : 16.2) * zMult;
+        baseH = (isPortrait ? 30.2 : 26.8) * zMult;
+        lookAhead = 0.0;
+        lookY = 0.0;
+        baseFov = isPortrait ? 48 : 45;
       } else {
         // 🚶 로우앵글 몰입 백뷰 (~28°): 하늘·보름달·통나무집을 정면으로 보며 걸어가기!
         baseDist = (isPortrait ? 14.2 : 11.8) * zMult;
@@ -837,9 +838,10 @@
       const walkTilt = (isMoving ? Math.sin(engine.walkPhase) * 0.13 : 0) - (engine.moveLeanX || 0) * 0.13;
       const squash = isMoving ? (1 + Math.sin(engine.walkPhase * 2) * 0.05) : 1;
 
+      const spScale = isVamp ? 1.18 : 1.0;
       this.heroGroup.position.set(hx, 0, hz);
       this.heroSprite.position.y = 0.08 + walkBob;
-      this.heroSprite.scale.set(2.9 / squash, 3.25 * squash, 1);
+      this.heroSprite.scale.set((2.9 * spScale) / squash, 3.25 * spScale * squash, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
 
@@ -899,7 +901,7 @@
           slot.spMat.map = tex;
           slot.spMat.needsUpdate = true;
         }
-        const sz = e.isBoss ? 5.6 : e.kind === "gold" ? 2.65 : e.kind === "dash" ? 2.4 : 2.15;
+        const sz = (e.isBoss ? 5.8 : e.kind === "gold" ? 2.8 : e.kind === "dash" ? 2.55 : 2.3) * (isVamp ? 1.15 : 1.0);
         slot.sp.scale.set(sz * 0.9, sz, 1);
         slot.sp.position.y = 0.08 + hop;
         slot.spMat.rotation = Math.sin(e.wobble) * 0.1;

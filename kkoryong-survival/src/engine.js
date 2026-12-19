@@ -213,9 +213,9 @@
       window.SURV_STORAGE.save(this.saveState);
       if (this.mode === "playing") {
         const label = this.cameraMode === "vamp3d"
-          ? "⚔️ 3D 뱀서 황금뷰 (46° 전방위 시야!)"
+          ? "⚔️ 3D 뱀서뷰 (58° 하이앵글 360° 시야!)"
           : this.cameraMode === "tps3d"
-            ? "🚶 3D 몰입 백뷰 (28° 로우앵글 걷기!)"
+            ? "🚶 3D 백뷰 (28° 시네마틱 걷기!)"
             : "🗺️ 클래식 탑뷰 (90° 위에서 보기!)";
         this.showBanner(label, 2.0);
       }
@@ -1643,6 +1643,56 @@
     }
 
     renderScreenOverlays(ctx, vw, vh) {
+      // 화면 밖 보스(👑) · 황금 보물상자(🎁) 방향 표시 화살표 (사각지대 기습 방지!)
+      if (this.mode === "playing") {
+        const targets = [];
+        for (const e of this.enemies) {
+          if (e.isBoss && e.hp > 0) targets.push({ x: e.x, y: e.y, icon: "👑", color: "#f97316" });
+        }
+        for (const g of this.gems) {
+          if (g.kind === "chest") targets.push({ x: g.x, y: g.y, icon: "🎁", color: "#4ade80" });
+        }
+        const pad = 42;
+        for (const t of targets) {
+          let sx, sy, off = false;
+          if (this.is3DMode()) {
+            const pt = this.renderer3d.projectToScreen(t.x, t.y, 1.5);
+            if (!pt || pt.x < pad || pt.x > vw - pad || pt.y < pad || pt.y > vh - pad) {
+              off = true;
+              const yaw = this.cameraYaw || 0;
+              const dx = t.x - this.px;
+              const dy = t.y - this.py;
+              const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw);
+              const ry = dx * Math.sin(yaw) + dy * Math.cos(yaw);
+              const ang = Math.atan2(ry, rx);
+              sx = vw * 0.5 + Math.cos(ang) * (vw * 0.5 - pad);
+              sy = vh * 0.5 + Math.sin(ang) * (vh * 0.5 - pad);
+            }
+          } else {
+            const tx = t.x - this.px + vw * 0.5;
+            const ty = t.y - this.py + vh * 0.5;
+            if (tx < pad || tx > vw - pad || ty < pad || ty > vh - pad) {
+              off = true;
+              const ang = Math.atan2(t.y - this.py, t.x - this.px);
+              sx = vw * 0.5 + Math.cos(ang) * (vw * 0.5 - pad);
+              sy = vh * 0.5 + Math.sin(ang) * (vh * 0.5 - pad);
+            }
+          }
+          if (off) {
+            ctx.save();
+            ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+            ctx.strokeStyle = t.color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.font = "16px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(t.icon, sx, sy + 1);
+            ctx.restore();
+          }
+        }
+      }
+
       if (this.bannerTimer > 0 && this.bannerText) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.bannerTimer * 1.8);
