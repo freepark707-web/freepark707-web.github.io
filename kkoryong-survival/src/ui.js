@@ -47,11 +47,14 @@
   const btnFire = document.getElementById("btn-fire");
 
   const lobbyModal = document.getElementById("lobby-modal");
+  const recRank = document.getElementById("rec-rank");
   const recKills = document.getElementById("rec-kills");
   const recTime = document.getElementById("rec-time");
-  const recLv = document.getElementById("rec-lv");
   const recGold = document.getElementById("rec-gold");
   const recStamps = document.getElementById("rec-stamps");
+  const rankLvTxt = document.getElementById("rank-lv-txt");
+  const rankNextTxt = document.getElementById("rank-next-txt");
+  const rankFill = document.getElementById("rank-fill");
   const heroGrid = document.getElementById("hero-grid");
   const heroDesc = document.getElementById("hero-desc");
   const lobbyArmory = document.getElementById("lobby-armory");
@@ -229,17 +232,28 @@
     const st = res.stage || {};
     nextStageToLaunch = st.nextStageId || "goldmark";
     const nextCfg = (CFG.stages || []).find((x) => x.id === nextStageToLaunch);
+    const nextUnlocked = nextCfg ? STORAGE.isStageUnlocked(saveState, nextCfg) : true;
+    const effLv = STORAGE.getEffectiveLevel(saveState);
     if (scTitle) scTitle.textContent = `${st.icon || "🏙️"} ${st.name || "지역"} 해방 완료!`;
     if (scStamp) scStamp.textContent = `🛂 ${st.stampLabel || "STAMPED"} · CLEAR!`;
-    if (scPostcard) scPostcard.textContent = st.postcard || st.desc || "";
-    if (scBonus) scBonus.textContent = `+${res.bonusGold}G`;
+    if (scPostcard) {
+      const unlockLine = (res.unlockedStages && res.unlockedStages.length > 0)
+        ? `🔓 NEW STAGE 해금!! [${res.unlockedStages.map((s) => s.shortName).join(", ")}] 오픈!\n`
+        : "";
+      scPostcard.textContent = `${unlockLine}${st.postcard || st.desc || ""}`;
+    }
+    if (scBonus) scBonus.textContent = `+${res.bonusGold}G (⭐Lv.${effLv})`;
     if (scKills) scKills.textContent = `${res.kills}마리`;
     if (scTime) scTime.textContent = fmtTime(res.timeSec);
     if (scTotalGold) scTotalGold.textContent = `${saveState.gold}G`;
     if (btnNextStage) {
-      btnNextStage.textContent = nextCfg
-        ? `🚀 다음 지역 출격! (${nextCfg.shortName})`
-        : "🚀 다음 지역 출격!";
+      if (nextCfg && !nextUnlocked) {
+        btnNextStage.textContent = `🔒 ${nextCfg.shortName} (Lv.${nextCfg.unlockLv} 필요 · 현재 Lv.${effLv} · 다시 출격!)`;
+      } else {
+        btnNextStage.textContent = nextCfg
+          ? `🚀 다음 지역 출격! (${nextCfg.shortName} · ${nextCfg.levelBand})`
+          : "🚀 다음 지역 출격!";
+      }
     }
     if (stageclearModal) stageclearModal.hidden = false;
   }
@@ -278,21 +292,61 @@
     if (btnCamMode) btnCamMode.textContent = m === "vamp3d" ? "⚔️" : m === "tps3d" ? "🚶" : "🗺️";
   }
 
+  function renderRankBar() {
+    const effLv = STORAGE.getEffectiveLevel(saveState);
+    const expNeed = STORAGE.getAccountExpNeed(saveState.playerLevel || 1);
+    const pct = Math.min(100, Math.round(((saveState.playerExp || 0) / Math.max(1, expNeed)) * 100));
+    const nextLocked = STORAGE.getNextLockedStage(saveState);
+    if (recRank) recRank.textContent = `Lv.${effLv}`;
+    if (rankLvTxt) rankLvTxt.textContent = `⭐ 탐험가 Lv.${effLv} (${pct}%)`;
+    if (rankNextTxt) {
+      rankNextTxt.textContent = nextLocked
+        ? `🔒 다음 스테이지: ${nextLocked.shortName} (Lv.${nextLocked.unlockLv} 해금)`
+        : "🏆 모든 레벨 스테이지 해금 완료!";
+    }
+    if (rankFill) rankFill.style.width = `${pct}%`;
+  }
+
   function renderStageSelector() {
     if (!stageGrid) return;
     const stages = CFG.stages || [];
     const cleared = (saveState && saveState.clearedStages) || {};
+    const effLv = STORAGE.getEffectiveLevel(saveState);
+    if (!STORAGE.isStageUnlocked(saveState, engine.stageId)) {
+      engine.setStage("goldmark", true);
+      saveState.stageId = "goldmark";
+    }
     const curId = engine.stageId || "goldmark";
     stageGrid.innerHTML = "";
     stages.forEach((st) => {
       const isCle = !!cleared[st.id];
+      const unlocked = STORAGE.isStageUnlocked(saveState, st);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.id = `stage-opt-${st.id}`;
-      btn.className = "stage-opt-btn" + (st.id === curId ? " is-active" : "") + (isCle ? " is-cleared" : "");
-      btn.innerHTML = `<span>${st.shortName}</span><small>${isCle ? "🛂 스탬프 획득!" : `🪙보상 ${st.rewardMult}x`}</small>`;
+      btn.className = "stage-opt-btn"
+        + (st.id === curId ? " is-active" : "")
+        + (isCle ? " is-cleared" : "")
+        + (!unlocked ? " is-locked" : "");
+      const lvPill = unlocked
+        ? `<span class="stage-lv-tag">${st.levelBand || `Lv.${st.unlockLv || 1}+`}</span>`
+        : `<span class="stage-lv-tag">🔒 Lv.${st.unlockLv} 해금</span>`;
+      const subTxt = !unlocked
+        ? `${st.levelBand} · 🪙${st.rewardMult}x`
+        : isCle
+          ? "🛂 스탬프 획득!"
+          : `보스 Lv.${st.bossReqLv || 3} · 🪙${st.rewardMult}x`;
+      btn.innerHTML = `${lvPill}<span>${st.shortName}</span><small>${subTxt}</small>`;
       btn.addEventListener("click", () => {
         SFX.unlock();
+        if (!unlocked) {
+          if (SFX.dashWarn) SFX.dashWarn();
+          if (stageDesc) {
+            stageDesc.classList.add("is-locked-warn");
+            stageDesc.textContent = `🔒 탐험가 Lv.${st.unlockLv} 달성 시 [${st.name}] 스테이지가 해금됩니다! (현재 Lv.${effLv} — 앞 지역에서 사냥·미션 해결로 레벨업하세요!)`;
+          }
+          return;
+        }
         engine.setStage(st.id);
         saveState.stageId = st.id;
         renderStageSelector();
@@ -301,12 +355,14 @@
     });
     const curSt = stages.find((s) => s.id === curId) || stages[0];
     if (stageDesc && curSt) {
-      stageDesc.textContent = `${curSt.country} · ${curSt.desc}`;
+      stageDesc.classList.remove("is-locked-warn");
+      stageDesc.textContent = `${curSt.country} · [${curSt.levelBand}] · 목표 보스 Lv.${curSt.bossReqLv || 3} — ${curSt.desc}`;
     }
     if (recStamps) {
       const cnt = stages.filter((s) => cleared[s.id]).length;
       recStamps.textContent = `${cnt}/${stages.length}`;
     }
+    renderRankBar();
   }
 
   function updateSaveTimeLabel() {
@@ -347,7 +403,6 @@
   function refreshLobby() {
     recKills.textContent = saveState.bestKills;
     recTime.textContent = fmtTime(saveState.bestTimeSec);
-    recLv.textContent = saveState.bestLevel;
     recGold.textContent = `${saveState.gold}G`;
 
     heroGrid.innerHTML = "";
@@ -437,9 +492,10 @@
     const runTxt = run
       ? `있음 (${run.stageId} · Lv.${run.level} · 🪙${run.runGold}G)`
       : "없음";
+    const effLv = STORAGE.getEffectiveLevel(saveState);
     saveSummary.innerHTML = `
-      <div>🪙 보유 골드: <b>${saveState.gold}G</b> · 🛠️ 영구 강화: <b>+${totalUp}</b> · 🛂 도장: <b>${stamps}/${(CFG.stages || []).length}</b></div>
-      <div>🏆 최고 기록: 처치 <b>${saveState.bestKills}</b> · 생존 <b>${fmtTime(saveState.bestTimeSec)}</b> · Lv.<b>${saveState.bestLevel}</b></div>
+      <div>⭐ 탐험가: <b>Lv.${effLv}</b> · 🪙 골드: <b>${saveState.gold}G</b> · 🛠️ 강화: <b>+${totalUp}</b> · 🛂 도장: <b>${stamps}/${(CFG.stages || []).length}</b></div>
+      <div>🏆 최고 기록: 처치 <b>${saveState.bestKills}</b> · 생존 <b>${fmtTime(saveState.bestTimeSec)}</b> · 최고 Lv.<b>${saveState.bestLevel}</b></div>
       <div>▶️ 이어하기 슬롯: <b>${runTxt}</b></div>
       <div>🕒 마지막 저장: <b>${STORAGE.formatSavedAt(saveState.savedAt)}</b></div>
     `;
@@ -631,8 +687,10 @@
   if (btnNextStage) {
     btnNextStage.addEventListener("click", () => {
       SFX.unlock();
-      engine.setStage(nextStageToLaunch);
-      saveState.stageId = nextStageToLaunch;
+      if (STORAGE.isStageUnlocked(saveState, nextStageToLaunch)) {
+        engine.setStage(nextStageToLaunch);
+        saveState.stageId = nextStageToLaunch;
+      }
       startBattle();
     });
   }
@@ -801,7 +859,7 @@
     setMove: (x, y) => { engine.moveVec = { x, y }; },
     setFire: (on) => { engine.fireHeld = !!on; },
     setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
-    setStage: (id) => { const s = engine.setStage(id); saveState.stageId = s; renderStageSelector(); syncCameraButtons(); return s; },
+    setStage: (id, force = false) => { const s = engine.setStage(id, force); saveState.stageId = s; renderStageSelector(); syncCameraButtons(); return s; },
     getState: () => engine.getState(),
   };
 })();

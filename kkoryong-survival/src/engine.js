@@ -282,8 +282,12 @@
       };
     }
 
-    setStage(stageId) {
-      this.stageId = (stageId === "snow" || stageId === "hotungmau") ? stageId : "goldmark";
+    setStage(stageId, force = false) {
+      const target = (stageId === "snow" || stageId === "hotungmau") ? stageId : "goldmark";
+      if (!force && window.SURV_STORAGE && !window.SURV_STORAGE.isStageUnlocked(this.saveState, target)) {
+        return this.stageId;
+      }
+      this.stageId = target;
       this.saveState.stageId = this.stageId;
       window.SURV_STORAGE.save(this.saveState);
       if (this.renderer3d && this.renderer3d.ready) {
@@ -294,6 +298,42 @@
         this.showBanner(`${st.icon || "🗺️"} ${st.name} 지역으로 전환!`, 2.2);
       }
       return this.stageId;
+    }
+
+    awardAccountExp(expGain = 0) {
+      if (!window.SURV_STORAGE || !window.SURV_STORAGE.grantAccountExp) return null;
+      const prog = window.SURV_STORAGE.grantAccountExp(this.saveState, expGain, this.level);
+      if (prog && prog.unlockedStages && prog.unlockedStages.length > 0) {
+        const names = prog.unlockedStages.map((s) => s.shortName || s.name).join(", ");
+        if (SFX.stageClear) SFX.stageClear();
+        this.showBanner(`🔓 NEW STAGE 해금!! [${names}] 입장 가능!!`, 4.2);
+      }
+      if (typeof this.cb.onSaveUpdated === "function") this.cb.onSaveUpdated(this.saveState);
+      return prog;
+    }
+
+    trySpawnStageBoss() {
+      const allDone = this.missions.length > 0 && this.missions.every((x) => x.done);
+      if (!allDone || this.stageBossSpawned) return false;
+      const stCfg = this.getStageConfig();
+      const reqLv = Math.max(1, Number(stCfg.bossReqLv) || 3);
+      if (this.level < reqLv) {
+        this.stagePhase = "levelwait";
+        this.showBanner(`⭐ 거점 3곳 완료! 전투 Lv.${reqLv} 달성 시 보스가 깨어납니다! (현재 Lv.${this.level})`, 3.6);
+        this.emitHud();
+        return false;
+      }
+      this.stageBossSpawned = true;
+      this.stagePhase = "boss";
+      const bossTitle = stCfg.bossName || "👑 지역 수호 보스";
+      const bPt = this.findOpenPoint(this.px, this.py - 300, 56);
+      this.spawnEnemyAt(bPt.x, bPt.y, "boss", bossTitle);
+      SFX.bossWarn();
+      this.shakeTimer = 0.5;
+      this.showBanner(`⚠️ Lv.${reqLv} & 거점 3곳 완료! ${bossTitle} 출현!! 격파하여 이동 게이트를 열어라!`, 4.0);
+      this.saveCurrentRun(false);
+      this.emitHud();
+      return true;
     }
 
     findOpenPoint(targetX, targetY, pad = 52) {
@@ -404,21 +444,12 @@
       this.gems.push({ kind: "medkit", x: m.x + 28, y: m.y + 18, val: Math.round(this.maxHp * 0.28) });
       this.showBanner(m.fact || `${m.icon} ${m.title} 해결 완료!`, 3.6);
 
-      // 대량 보너스 경험치 지급
+      // 대량 보너스 경험치 지급 + 영구 탐험가 EXP 적립!
       this.grantExp(Math.round(this.expNeed * 0.62));
+      this.awardAccountExp(Math.round(65 * mult));
 
-      // 3개 미션 모두 해결 시 -> 지역 수호 보스 소환!!
-      const allDone = this.missions.length > 0 && this.missions.every((x) => x.done);
-      if (allDone && !this.stageBossSpawned) {
-        this.stageBossSpawned = true;
-        this.stagePhase = "boss";
-        const bossTitle = stCfg.bossName || "👑 지역 수호 보스";
-        const bPt = this.findOpenPoint(this.px, this.py - 300, 56);
-        this.spawnEnemyAt(bPt.x, bPt.y, "boss", bossTitle);
-        SFX.bossWarn();
-        this.shakeTimer = 0.5;
-        this.showBanner(`⚠️ 모든 거점 해결! ${bossTitle} 출현!! 격파하여 이동 게이트를 열어라!`, 4.0);
-      }
+      // 3개 미션 모두 해결 + 목표 전투 레벨 달성 시 -> 지역 수호 보스 소환!!
+      this.trySpawnStageBoss();
       this.saveCurrentRun(false);
       this.emitHud();
     }
@@ -499,20 +530,25 @@
     triggerStageClear() {
       const stCfg = this.getStageConfig();
       const bonusGold = stCfg.clearBonusGold || 180;
+      const mult = stCfg.rewardMult || 1.0;
+      const clearExp = (stCfg.clearExpBonus || 280) + Math.round(this.kills * 4 * mult);
       this.mode = "stageclear";
       if (SFX.stageClear) SFX.stageClear();
       else SFX.chestOpen();
-      const { firstClear } = window.SURV_STORAGE.recordStageClear(this.saveState, this.stageId, bonusGold);
+      const clrRes = window.SURV_STORAGE.recordStageClear(this.saveState, this.stageId, bonusGold, clearExp, this.level);
       const timeInt = Math.floor(this.elapsed);
-      window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold);
+      const resRec = window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold, 0);
+      const unlockedStages = [...(clrRes.unlockedStages || []), ...(resRec.unlockedStages || [])];
       window.SURV_STORAGE.clearActiveRun(this.saveState);
       if (typeof this.cb.onSaveUpdated === "function") this.cb.onSaveUpdated(this.saveState);
       this.emitHud();
       if (typeof this.cb.onStageClear === "function") {
         this.cb.onStageClear({
           stage: stCfg,
-          firstClear,
+          firstClear: clrRes.firstClear,
           bonusGold,
+          accountExpGained: clearExp,
+          unlockedStages,
           runGold: this.runGold,
           kills: this.kills,
           timeSec: timeInt,
@@ -1092,7 +1128,11 @@
       else if (kind === "gold") { baseHp = 280; baseSpd = 2.4; dmg = 80; }
       else if (isBoss) { baseHp = 3200; baseSpd = 1.85; dmg = 420; }
 
-      const hp = Math.round(baseHp * wCfg.hpMult);
+      const stCfg = this.getStageConfig();
+      const stHpMult = stCfg.enemyHpMult || 1.0;
+      const stDmgMult = stCfg.enemyDmgMult || 1.0;
+      const hp = Math.round(baseHp * wCfg.hpMult * stHpMult);
+      const finalDmg = Math.round(dmg * stDmgMult);
       this.enemies.push({
         x: ent.x,
         y: ent.y,
@@ -1103,7 +1143,7 @@
         hp,
         maxHp: hp,
         speed: baseSpd * wCfg.spdMult,
-        damage: dmg,
+        damage: finalDmg,
         hitCd: 0,
         slowTimer: 0,
         hurtFlash: 0,
@@ -1282,6 +1322,8 @@
       this.mode = "playing";
       this.lastAt = performance.now();
       this.invulnTimer = Math.max(this.invulnTimer, 0.7);
+      this.awardAccountExp(25);
+      this.trySpawnStageBoss();
       this.saveCurrentRun(false);
       this.emitHud();
     }
@@ -2031,7 +2073,9 @@
       this.mode = "gameover";
       SFX.gameOver();
       const timeInt = Math.floor(this.elapsed);
-      const { isNewBest } = window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold);
+      const stCfg = this.getStageConfig();
+      const killAccountExp = Math.round(this.kills * 4 * (stCfg.rewardMult || 1.0));
+      const { isNewBest } = window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold, killAccountExp);
       window.SURV_STORAGE.clearActiveRun(this.saveState);
       if (typeof this.cb.onSaveUpdated === "function") this.cb.onSaveUpdated(this.saveState);
       this.emitHud();
@@ -2951,11 +2995,16 @@
       if (this.stagePhase === "boss") {
         return { done, total, phase: "boss", badge: "👑 보스 출현!", title: `${stCfg.bossName || "지역 보스"}를 격파하여 게이트를 열어라!` };
       }
+      if (this.stagePhase === "levelwait") {
+        const reqLv = Math.max(1, Number(stCfg.bossReqLv) || 3);
+        return { done, total, phase: "levelwait", badge: `⭐ Lv.${reqLv} 필요`, title: `거점 3곳 완료! 전투 Lv.${reqLv} 달성 시 보스 출현 (현재 Lv.${this.level})` };
+      }
+      const reqLv = Math.max(1, Number(stCfg.bossReqLv) || 3);
       return {
         done,
         total,
         phase: "explore",
-        badge: `🧭 탐험 ${done}/${total}`,
+        badge: `🧭 탐험 ${done}/${total} · 목표 Lv.${reqLv}`,
         title: next ? `${next.icon} ${next.title} — ${next.hint}` : "거점 탐색 중...",
       };
     }

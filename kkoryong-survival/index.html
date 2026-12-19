@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=11.1" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <canvas id="surv-3d-canvas"></canvas>
@@ -113,11 +113,21 @@
       <div class="lobby-tag">✈️ 꼬룡이 월드투어 · 탐험 &amp; 거점 해결 3D 서바이벌</div>
       <h1 class="lobby-title">꼬룡이 서바이벌!</h1>
       <div class="lobby-records">
+        <span>⭐ 탐험 <b id="rec-rank">Lv.1</b></span>
         <span>💀 최다 <b id="rec-kills">0</b></span>
         <span>⏱️ 최장 <b id="rec-time">00:00</b></span>
-        <span>⭐ Lv.<b id="rec-lv">1</b></span>
         <span>🪙 <b id="rec-gold">0G</b></span>
         <span>🛂 <b id="rec-stamps">0/3</b></span>
+      </div>
+
+      <div id="rank-bar" class="rank-bar">
+        <div class="rank-bar-top">
+          <span id="rank-lv-txt" class="rank-lv-txt">⭐ 탐험가 Lv.1</span>
+          <span id="rank-next-txt" class="rank-next-txt">🔓 다음 지역: 1-2 호뚱머우 (Lv.5)</span>
+        </div>
+        <div class="rank-track">
+          <div id="rank-fill" class="rank-fill" style="width:0%"></div>
+        </div>
       </div>
 
       <div id="hero-grid" class="hero-grid"></div>
@@ -234,11 +244,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=11"></script>
-  <script src="src/storage.js?v=11"></script>
-  <script src="src/sfx.js?v=11"></script>
-  <script src="src/renderer3d.js?v=11"></script>
-  <script src="src/engine.js?v=11"></script>
-  <script src="src/ui.js?v=11.1"></script>
+  <script src="src/config.js?v=12"></script>
+  <script src="src/storage.js?v=12"></script>
+  <script src="src/sfx.js?v=12"></script>
+  <script src="src/renderer3d.js?v=12"></script>
+  <script src="src/engine.js?v=12"></script>
+  <script src="src/ui.js?v=12"></script>
 </body>
 </html>

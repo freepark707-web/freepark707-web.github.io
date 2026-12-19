@@ -6,8 +6,10 @@
 
   function createDefault() {
     return {
-      version: 11,
+      version: 12,
       savedAt: 0,
+      playerLevel: 1,
+      playerExp: 0,
       bestKills: 0,
       bestTimeSec: 0,
       bestLevel: 1,
@@ -21,6 +23,33 @@
     };
   }
 
+  function getAccountExpNeed(lv) {
+    const l = Math.max(1, Math.floor(Number(lv) || 1));
+    return Math.round(80 + (l - 1) * 45);
+  }
+
+  function getEffectiveLevel(st) {
+    if (!st) return 1;
+    return Math.max(1, Math.floor(Number(st.playerLevel) || 1), Math.floor(Number(st.bestLevel) || 1));
+  }
+
+  function isStageUnlocked(st, stageOrId) {
+    const stages = CFG.stages || [];
+    const cfg = typeof stageOrId === "string"
+      ? stages.find((s) => s.id === stageOrId)
+      : stageOrId;
+    if (!cfg) return true;
+    const req = Math.max(1, Number(cfg.unlockLv) || 1);
+    if (req <= 1) return true;
+    if (st && st.clearedStages && st.clearedStages[cfg.id]) return true;
+    return getEffectiveLevel(st) >= req;
+  }
+
+  function getNextLockedStage(st) {
+    const stages = CFG.stages || [];
+    return stages.find((s) => !isStageUnlocked(st, s)) || null;
+  }
+
   function sanitizeRun(raw) {
     if (!raw || typeof raw !== "object") return null;
     const validHero = CFG.heroes.some((h) => h.id === raw.heroId) ? raw.heroId : "kkoryong";
@@ -28,7 +57,7 @@
     const validCam = (raw.cameraMode === "top" || raw.cameraMode === "tps3d" || raw.cameraMode === "vamp3d")
       ? raw.cameraMode
       : "vamp3d";
-    const validPhase = ["explore", "boss", "portal", "endless"].includes(raw.stagePhase) ? raw.stagePhase : "explore";
+    const validPhase = ["explore", "levelwait", "boss", "portal", "endless"].includes(raw.stagePhase) ? raw.stagePhase : "explore";
     const hp = Math.max(1, Math.round(Number(raw.hp) || 1));
     const maxHp = Math.max(hp, Math.round(Number(raw.maxHp) || hp));
 
@@ -128,12 +157,16 @@
         if (cnt > 0) cs[k] = cnt;
       });
     }
-    return {
-      version: 11,
+    const bestLv = Math.max(1, Math.floor(Number(raw.bestLevel) || 1));
+    const pLv = Math.max(bestLv, Math.floor(Number(raw.playerLevel) || 1));
+    const st = {
+      version: 12,
       savedAt: Math.max(0, Number(raw.savedAt) || 0),
+      playerLevel: pLv,
+      playerExp: Math.max(0, Math.floor(Number(raw.playerExp) || 0)),
       bestKills: Math.max(0, Math.floor(Number(raw.bestKills) || 0)),
       bestTimeSec: Math.max(0, Math.floor(Number(raw.bestTimeSec) || 0)),
-      bestLevel: Math.max(1, Math.floor(Number(raw.bestLevel) || 1)),
+      bestLevel: bestLv,
       gold: Math.max(0, Math.floor(Number(raw.gold) || 0)),
       heroId: validHero,
       stageId: validStage,
@@ -147,6 +180,10 @@
       },
       activeRun: sanitizeRun(raw.activeRun),
     };
+    if (!isStageUnlocked(st, st.stageId)) {
+      st.stageId = "goldmark";
+    }
+    return st;
   }
 
   function load() {
@@ -161,7 +198,7 @@
 
   function save(st) {
     try {
-      st.version = 11;
+      st.version = 12;
       st.savedAt = Date.now();
       localStorage.setItem(CFG.storageKey, JSON.stringify(st));
       return true;
@@ -203,23 +240,45 @@
     return true;
   }
 
-  function recordResult(st, kills, timeSec, level, earnedGold) {
+  function grantAccountExp(st, expGain = 0, runLevel = 1) {
+    const oldEff = getEffectiveLevel(st);
+    const prevUnlocked = new Set((CFG.stages || []).filter((s) => isStageUnlocked(st, s)).map((s) => s.id));
+    st.playerLevel = Math.max(1, Math.floor(Number(st.playerLevel) || 1));
+    st.playerExp = Math.max(0, Math.floor(Number(st.playerExp) || 0)) + Math.max(0, Math.floor(expGain || 0));
+    if (runLevel > (st.bestLevel || 1)) st.bestLevel = Math.floor(runLevel);
+    if (st.bestLevel > st.playerLevel) st.playerLevel = st.bestLevel;
+    while (st.playerExp >= getAccountExpNeed(st.playerLevel)) {
+      st.playerExp -= getAccountExpNeed(st.playerLevel);
+      st.playerLevel += 1;
+    }
+    const newEff = getEffectiveLevel(st);
+    const unlockedStages = (CFG.stages || []).filter((s) => !prevUnlocked.has(s.id) && isStageUnlocked(st, s));
+    save(st);
+    return {
+      leveledUp: newEff > oldEff,
+      oldLevel: oldEff,
+      newLevel: newEff,
+      unlockedStages,
+    };
+  }
+
+  function recordResult(st, kills, timeSec, level, earnedGold, accountExpGain = 0) {
     const isNewBest = kills > st.bestKills;
     if (kills > st.bestKills) st.bestKills = kills;
     if (timeSec > st.bestTimeSec) st.bestTimeSec = timeSec;
     if (level > st.bestLevel) st.bestLevel = level;
     st.gold += Math.max(0, Math.floor(earnedGold || 0));
-    save(st);
-    return { state: st, isNewBest };
+    const prog = grantAccountExp(st, accountExpGain, level);
+    return { state: st, isNewBest, ...prog };
   }
 
-  function recordStageClear(st, stageId, bonusGold = 0) {
+  function recordStageClear(st, stageId, bonusGold = 0, bonusAccountExp = 0, runLevel = 1) {
     if (!st.clearedStages || typeof st.clearedStages !== "object") st.clearedStages = {};
     const firstClear = !st.clearedStages[stageId];
     st.clearedStages[stageId] = (st.clearedStages[stageId] || 0) + 1;
     st.gold += Math.max(0, Math.floor(bonusGold || 0));
-    save(st);
-    return { state: st, firstClear };
+    const prog = grantAccountExp(st, bonusAccountExp, runLevel);
+    return { state: st, firstClear, ...prog };
   }
 
   function calcChecksum(str) {
@@ -307,6 +366,11 @@
     clearActiveRun,
     reset,
     sanitizeState,
+    getAccountExpNeed,
+    getEffectiveLevel,
+    isStageUnlocked,
+    getNextLockedStage,
+    grantAccountExp,
     getUpgradeCost,
     buyPermUpgrade,
     recordResult,
