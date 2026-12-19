@@ -208,6 +208,9 @@
       CFG.heroes.forEach((h) => {
         this.loadSpriteTex(`hero_${h.id}`, h.imagePath);
         if (h.backImagePath) this.loadSpriteTex(`hero_back_${h.id}`, h.backImagePath);
+        if (h.sideImagePath) {
+          this.loadMirroredSpritePair(`hero_side_r_${h.id}`, `hero_side_l_${h.id}`, h.sideImagePath);
+        }
       });
 
       this.shadowTex = makeShadowTexture();
@@ -232,6 +235,26 @@
       tex.magFilter = THREE.LinearFilter;
       this.spriteTextures[key] = tex;
       return tex;
+    }
+
+    loadMirroredSpritePair(rightKey, leftKey, url) {
+      const leftTex = new THREE.Texture();
+      leftTex.minFilter = THREE.LinearFilter;
+      leftTex.magFilter = THREE.LinearFilter;
+      leftTex.wrapS = THREE.RepeatWrapping;
+      leftTex.wrapT = THREE.ClampToEdgeWrapping;
+      leftTex.repeat.set(-1, 1);
+      leftTex.offset.set(1, 0);
+      this.spriteTextures[leftKey] = leftTex;
+
+      const rightTex = this.texLoader.load(url, (loaded) => {
+        leftTex.image = loaded.image;
+        leftTex.needsUpdate = true;
+      });
+      rightTex.minFilter = THREE.LinearFilter;
+      rightTex.magFilter = THREE.LinearFilter;
+      this.spriteTextures[rightKey] = rightTex;
+      return rightTex;
     }
 
     resize(w, h) {
@@ -825,33 +848,46 @@
 
       this.skyDome.position.set(hx, 0, hz);
 
-      // 2) 영웅 3D 워킹 스트라이드 + 전진(뒷모습) / 후진(앞모습) 자동 시선 전환!
-      const wantBack = engine.heroFacingBack !== false;
-      const desiredKey = wantBack ? `hero_back_${engine.hero.id}` : `hero_${engine.hero.id}`;
+      // 2) 영웅 4방향(상=뒷모습 / 하=앞모습 / 좌·우=측면 달리기!) 실시간 스프라이트 전환 + 역동적 스트라이드!
+      const hDir = engine.heroDir || (engine.heroFacingBack === false ? "down" : "up");
+      let desiredKey = `hero_back_${engine.hero.id}`;
+      if (hDir === "down") desiredKey = `hero_${engine.hero.id}`;
+      else if (hDir === "right") desiredKey = `hero_side_r_${engine.hero.id}`;
+      else if (hDir === "left") desiredKey = `hero_side_l_${engine.hero.id}`;
+
       if (this.currentHeroTexKey !== desiredKey) {
         this.currentHeroTexKey = desiredKey;
         this.heroSpriteMat.map = this.spriteTextures[desiredKey] || this.spriteTextures[`hero_${engine.hero.id}`] || this.spriteTextures.hero_kkoryong;
         this.heroSpriteMat.needsUpdate = true;
       }
       const isMoving = Math.hypot(engine.moveVec.x, engine.moveVec.y) > 0.08 || engine.dashTimer > 0 || engine.keys.KeyW || engine.keys.KeyA || engine.keys.KeyS || engine.keys.KeyD || engine.keys.ArrowUp || engine.keys.ArrowDown || engine.keys.ArrowLeft || engine.keys.ArrowRight;
-      const walkBob = isMoving ? Math.abs(Math.sin(engine.walkPhase)) * 0.44 : Math.sin(now * 3.4) * 0.06;
-      const walkTilt = (isMoving ? Math.sin(engine.walkPhase) * 0.13 : 0) - (engine.moveLeanX || 0) * 0.13;
-      const squash = isMoving ? (1 + Math.sin(engine.walkPhase * 2) * 0.05) : 1;
+      const walkBob = isMoving ? Math.abs(Math.sin(engine.walkPhase)) * 0.48 : Math.sin(now * 3.4) * 0.06;
+      const dirLean = isMoving ? (hDir === "right" ? -0.09 : hDir === "left" ? 0.09 : -(engine.moveLeanX || 0) * 0.08) : 0;
+      const walkTilt = (isMoving ? Math.sin(engine.walkPhase) * 0.11 : 0) + dirLean;
+      const squash = isMoving ? (1 + Math.sin(engine.walkPhase * 2) * 0.065) : 1;
 
       const spScale = isVamp ? 1.18 : 1.0;
+      const isSide = hDir === "left" || hDir === "right";
+      const baseW = isSide ? 3.05 : 2.9;
       this.heroGroup.position.set(hx, 0, hz);
       this.heroSprite.position.y = 0.08 + walkBob;
-      this.heroSprite.scale.set((2.9 * spScale) / squash, 3.25 * spScale * squash, 1);
+      this.heroSprite.scale.set((baseW * spScale) / squash, 3.25 * spScale * squash, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
 
-      // 영웅 발밑 조준 화살표 & 다이내믹 포인트 라이트
+      // 영웅 발밑 조준 화살표 & 위험 근접 시 오라 링 붉은 심장박동 펄스!
       const aimX = Math.cos(engine.facingAngle);
       const aimZ = Math.sin(engine.facingAngle);
       this.aimArrow.position.set(hx + aimX * 1.9, 0.08, hz + aimZ * 1.9);
       this.aimArrow.rotation.y = Math.atan2(aimX, aimZ);
       this.aimArrowMat.color.set(engine.weaponEvolved ? 0xc084fc : 0x4ade80);
-      this.heroRingMat.color.set(engine.ultTimer > 0 ? 0xfacc15 : engine.weaponEvolved ? 0xd8b4fe : 0xfef08a);
+      if ((engine.dangerLevel || 0) > 0.42 && Math.sin(now * 16) > 0) {
+        this.heroRingMat.color.set(0xef4444);
+        this.heroRingMat.opacity = 0.95;
+      } else {
+        this.heroRingMat.color.set(engine.ultTimer > 0 ? 0xfacc15 : engine.weaponEvolved ? 0xd8b4fe : 0xfef08a);
+        this.heroRingMat.opacity = 0.82;
+      }
 
       this.heroLight.position.set(hx, 3.0 + walkBob, hz);
       if (engine.flameActive) {

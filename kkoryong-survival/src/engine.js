@@ -72,7 +72,14 @@
       this.cameraYaw = 0; // 0 = 북쪽(-Y)을 향해 3D 눈밭 길을 걸어감!
       this.camZoom = 1.0;
       this.heroFacingBack = true; // 3D 백뷰 기본: 앞길을 향해 뒷모습으로 걸어감!
+      this.heroDir = "up"; // "up" | "down" | "left" | "right" 4방향 실시간 전환!
       this.moveLeanX = 0;
+      this.dangerLevel = 0;
+      this.dangerPingCd = 0;
+      this.closeThreats = [];
+      this.edgeThreats = { top: 0, bottom: 0, left: 0, right: 0 };
+      this.rearDanger = false;
+      this.justDodgeCount = 0;
       if (this.canvas3d) {
         this.canvas3d.style.display = this.is3DMode() ? "block" : "none";
       }
@@ -81,7 +88,11 @@
       this.loadImage("arena", "assets/art/snow_village_arena.jpg");
       this.loadImage("duck", "assets/art/enemy_snow_duck.png");
       this.loadImage("boss", "assets/art/enemy_frost_boss.png");
-      CFG.heroes.forEach((h) => this.loadImage(`hero_${h.id}`, h.imagePath));
+      CFG.heroes.forEach((h) => {
+        this.loadImage(`hero_${h.id}`, h.imagePath);
+        if (h.backImagePath) this.loadImage(`hero_back_${h.id}`, h.backImagePath);
+        if (h.sideImagePath) this.loadImage(`hero_side_${h.id}`, h.sideImagePath);
+      });
 
       this.mode = "lobby"; // lobby | playing | levelup | gameover
       this.hero = CFG.heroes.find((h) => h.id === this.saveState.heroId) || CFG.heroes[0];
@@ -365,7 +376,14 @@
       this.py = TILE_H * 0.5;
       this.cameraYaw = 0; // 북쪽(-Y) 눈밭 마을 길을 향해 출발!
       this.heroFacingBack = true;
+      this.heroDir = "up";
       this.moveLeanX = 0;
+      this.dangerLevel = 0;
+      this.dangerPingCd = 0;
+      this.closeThreats = [];
+      this.edgeThreats = { top: 0, bottom: 0, left: 0, right: 0 };
+      this.rearDanger = false;
+      this.justDodgeCount = 0;
       if (this.renderer3d) this.renderer3d.camInitialized = false;
       this.facingAngle = -Math.PI * 0.5;
       this.facingLeft = false;
@@ -448,8 +466,21 @@
       const mv = this.getMoveDirection();
       if (Math.hypot(mv.x, mv.y) > 0.1) this.dashDir = { x: mv.x, y: mv.y };
       else this.dashDir = { x: Math.cos(this.facingAngle), y: Math.sin(this.facingAngle) };
-      SFX.dash();
-      this.spawnBurst(this.px, this.py, "#38bdf8", 14);
+
+      // ⚡ 아슬아슬 회피 (Near-Miss Just-Dodge!): 적이 지근거리(<125px)로 덮칠 때 대시 회피 시 에너지 +15 환급 & 짜릿한 쾌감!
+      const nearThreat = this.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) < 125 + e.radius * 0.4)
+        || this.enemyBullets.some((eb) => Math.hypot(eb.x - this.px, eb.y - this.py) < 110);
+      if (nearThreat) {
+        this.justDodgeCount += 1;
+        this.energy = Math.min(this.maxEnergy, this.energy + 15);
+        if (SFX.justDodge) SFX.justDodge();
+        else SFX.dash();
+        this.spawnBurst(this.px, this.py, "#38bdf8", 22);
+        this.floatTexts.push({ x: this.px, y: this.py - 46, text: "⚡ 아슬아슬 회피! +15⚡", color: "#38bdf8", life: 1.15, big: true });
+      } else {
+        SFX.dash();
+        this.spawnBurst(this.px, this.py, "#38bdf8", 14);
+      }
       return true;
     }
 
@@ -781,12 +812,16 @@
       const prevPy = this.py;
       const rawIn = this.getRawInputDirection();
       this.moveLeanX += (rawIn.x - this.moveLeanX) * Math.min(1, dtSec * 12);
+      // 4방향 실시간 캐릭터 시선/달리기 전환 (상=뒷모습 / 하=앞모습 / 좌·우=측면 달리기!)
+      if (Math.hypot(rawIn.x, rawIn.y) > 0.12) {
+        if (Math.abs(rawIn.x) >= Math.abs(rawIn.y) * 0.85) {
+          this.heroDir = rawIn.x > 0 ? "right" : "left";
+        } else {
+          this.heroDir = rawIn.y < 0 ? "up" : "down";
+        }
+        this.heroFacingBack = this.heroDir === "up";
+      }
       if (this.is3DMode()) {
-        // 앞으로 걸어가면 뒷모습, 카메라 쪽(뒤)으로 걸어오면 앞모습!
-        if (rawIn.y < -0.14) this.heroFacingBack = true;
-        else if (rawIn.y > 0.28) this.heroFacingBack = false;
-        else if (Math.abs(rawIn.x) > 0.2) this.heroFacingBack = true;
-
         // ⚔️ 뱀서 황금뷰(vamp3d)에서는 카이팅 시 어지럼증 0%를 위해 카메라 방향 고정!
         // 🚶 몰입 백뷰(tps3d)에서만 원핸드 좌우 자동 회전 지원!
         if (this.cameraMode === "tps3d" && Math.abs(rawIn.x) > 0.16 && rawIn.y <= 0.35) {
@@ -818,13 +853,24 @@
         this.spawnBurst(this.px, this.py, "#e2e8f0", 5);
       }
 
-      // 눈밭 발자국 생성 (디테일!)
+      // 눈밭 발자국 + 발밑 눈보라 스텝 파티클 생성 (달리는 손맛 강화!)
       const movedD = Math.hypot(this.px - prevPx, this.py - prevPy);
       this.stepDistAccum += movedD;
       if (this.stepDistAccum >= 22) {
         this.stepDistAccum = 0;
         this.footprints.push({ x: this.px + (Math.random() - 0.5) * 10, y: this.py + 8, life: 1.0 });
         if (this.footprints.length > 36) this.footprints.shift();
+        if (this.particles.length < 160) {
+          this.particles.push({
+            x: this.px - mv.x * 12 + (Math.random() - 0.5) * 10,
+            y: this.py + 6 - mv.y * 12 + (Math.random() - 0.5) * 8,
+            vx: -mv.x * 1.4 + (Math.random() - 0.5) * 0.9,
+            vy: -mv.y * 1.4 + (Math.random() - 0.5) * 0.9,
+            r: 4.5 + Math.random() * 2.5,
+            color: "#e2e8f0",
+            life: 0.42,
+          });
+        }
       }
 
       // 2) 🐉 4형제 합동 궁극기 활성화 중 처리
@@ -1263,6 +1309,9 @@
         }
       }
 
+      // 9.5) 🚨 후방/측면 360° 위험 근접 감지 & 심장박동 긴박감 엔진!
+      this.updateProximityDanger(dtSec);
+
       // 10) 보석 / 구급상자 / 자석 / 황금 보물 상자 흡입
       const ps = this.getPermStats();
       const pickR = CFG.world.pickupRadius + ps.magnetBonus;
@@ -1335,6 +1384,78 @@
       if (this.hudAccum >= 0.07) {
         this.hudAccum = 0;
         this.emitHud();
+      }
+    }
+
+    updateProximityDanger(dtSec) {
+      const yaw = this.is3DMode() ? (this.cameraYaw || 0) : 0;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const threats = [];
+      const edges = { top: 0, bottom: 0, left: 0, right: 0 };
+      let maxUrgency = 0;
+      let rearThreat = false;
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const dx = e.x - this.px;
+        const dy = e.y - this.py;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 410) continue;
+
+        // 카메라 화면 기준 상대 방향 (rx: 좌-/우+, ry: 앞-/뒤+)
+        const rx = dx * cosY - dy * sinY;
+        const ry = dx * sinY + dy * cosY;
+        const screenAng = Math.atan2(ry, rx);
+        const isBehind = ry > 28;
+        const isDashing = e.kind === "dash" && (e.aiState === "windup" || e.aiState === "charge");
+
+        // 가까울수록 급상승 + 뒤/측면 기습·보스·돌진 적 가중치!
+        const baseU = Math.max(0, 1 - Math.max(0, dist - (e.radius + 26)) / 270);
+        const mult = (isBehind ? 1.32 : 1.0) * (e.isBoss || isDashing ? 1.35 : 1.0);
+        const urgency = Math.min(1, baseU * mult);
+
+        if (dist < 265 || isDashing || (isBehind && dist < 320)) {
+          threats.push({
+            e,
+            dist,
+            rx,
+            ry,
+            screenAng,
+            urgency,
+            isBehind,
+            isDashing,
+          });
+        }
+        if (isBehind && dist < 235) rearThreat = true;
+        if (urgency > maxUrgency) maxUrgency = urgency;
+
+        // 화면 가장자리 붉은 위협 글로우 압력 누적 (뒤쪽=하단 가장자리 강조!)
+        const edgeU = Math.max(0, 1 - Math.max(0, dist - 40) / 340) * (isBehind ? 1.35 : 1.0);
+        if (edgeU > 0.04) {
+          const ax = Math.abs(rx);
+          const ay = Math.abs(ry);
+          if (ry > 18 && ay >= ax * 0.55) edges.bottom = Math.min(1, Math.max(edges.bottom, edgeU * 1.15));
+          if (ry < -18 && ay >= ax * 0.55) edges.top = Math.min(1, Math.max(edges.top, edgeU * 0.78));
+          if (rx < -18 && ax >= ay * 0.55) edges.left = Math.min(1, Math.max(edges.left, edgeU));
+          if (rx > 18 && ax >= ay * 0.55) edges.right = Math.min(1, Math.max(edges.right, edgeU));
+        }
+      }
+
+      threats.sort((a, b) => b.urgency - a.urgency);
+      this.closeThreats = threats.slice(0, 8);
+      this.edgeThreats = edges;
+      this.rearDanger = rearThreat;
+
+      const lowHpBoost = this.hp / Math.max(1, this.maxHp) < 0.35 ? 0.55 : 0;
+      const targetDanger = Math.min(1, Math.max(maxUrgency, lowHpBoost));
+      this.dangerLevel += (targetDanger - this.dangerLevel) * Math.min(1, dtSec * 8.5);
+
+      if (this.dangerPingCd > 0) this.dangerPingCd -= dtSec;
+      if (this.dangerLevel > 0.38 && this.dangerPingCd <= 0) {
+        const urgent = this.dangerLevel > 0.68 || rearThreat;
+        if (SFX.dangerPing) SFX.dangerPing(urgent);
+        this.dangerPingCd = Math.max(0.36, 0.78 - this.dangerLevel * 0.42);
       }
     }
 
@@ -1643,8 +1764,156 @@
     }
 
     renderScreenOverlays(ctx, vw, vh) {
-      // 화면 밖 보스(👑) · 황금 보물상자(🎁) 방향 표시 화살표 (사각지대 기습 방지!)
+      const now = performance.now() * 0.001;
+
       if (this.mode === "playing") {
+        // ===== 🚨 LAYER 1: 영웅 중심 360° 근접 위험 레이더 아크 & 방향 화살표! =====
+        let heroPt = { x: vw * 0.5, y: vh * 0.5 };
+        if (this.is3DMode()) {
+          const p = this.renderer3d.projectToScreen(this.px, this.py, 0.9);
+          if (p) heroPt = p;
+        }
+
+        const pulse = 0.65 + 0.35 * Math.sin(now * 14);
+        const arcCount = Math.min(5, this.closeThreats.length);
+        for (let i = 0; i < arcCount; i += 1) {
+          const th = this.closeThreats[i];
+          if (th.dist > 265) continue;
+          const u = Math.max(0.22, th.urgency);
+          const rad = 58 + (1 - u) * 16;
+          const span = 0.28 + u * 0.24;
+          const ang = th.screenAng;
+
+          ctx.save();
+          ctx.translate(heroPt.x, heroPt.y);
+          ctx.strokeStyle = th.dist < 135
+            ? `rgba(254, 226, 226, ${Math.min(0.98, (0.55 + u * 0.45) * pulse)})`
+            : `rgba(239, 68, 68, ${Math.min(0.94, (0.38 + u * 0.58) * pulse)})`;
+          ctx.lineWidth = 3.5 + u * 3.8;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, ang - span, ang + span);
+          ctx.stroke();
+
+          // 날카로운 위험 방향 화살촉 (적이 다가오는 쪽을 정확히 가리킴!)
+          const tipR = rad + 11 + u * 5;
+          ctx.rotate(ang);
+          ctx.fillStyle = th.dist < 135 ? "#fef08a" : "#ef4444";
+          ctx.strokeStyle = "#7f1d1d";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(tipR, 0);
+          ctx.lineTo(tipR - 10, -6.5);
+          ctx.lineTo(tipR - 7.5, 0);
+          ctx.lineTo(tipR - 10, 6.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // ===== 🚨 LAYER 2: 적 머리 위 돌진/기습 느낌표 (❗) 투영! =====
+        for (const th of this.closeThreats) {
+          if (th.dist > 205 && !th.isDashing) continue;
+          let ep = null;
+          if (this.is3DMode()) {
+            ep = this.renderer3d.projectToScreen(th.e.x, th.e.y, th.e.isBoss ? 6.6 : 3.2);
+          } else {
+            ep = { x: th.e.x - this.px + vw * 0.5, y: th.e.y - this.py + vh * 0.5 - (th.e.isBoss ? 112 : 66) };
+          }
+          if (!ep || ep.x < 16 || ep.x > vw - 16 || ep.y < 16 || ep.y > vh - 16) continue;
+          const hop = Math.abs(Math.sin(now * 16 + th.e.wobble)) * 5;
+          ctx.save();
+          ctx.font = th.dist < 140 || th.isDashing ? "900 20px Pretendard, sans-serif" : "900 16px Pretendard, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 4.5;
+          ctx.strokeText("❗", ep.x, ep.y - hop);
+          ctx.fillStyle = th.dist < 140 ? "#fef08a" : "#ef4444";
+          ctx.fillText("❗", ep.x, ep.y - hop);
+          ctx.restore();
+        }
+
+        // ===== 🚨 LAYER 3: 화면 4면 방향별 붉은 기습 경고 글로우 + 심장박동 비네트! =====
+        const ed = this.edgeThreats || { top: 0, bottom: 0, left: 0, right: 0 };
+        const edgePulse = 0.72 + 0.28 * Math.sin(now * 11);
+        const drawEdgeGlow = (side, strength) => {
+          if (strength <= 0.08) return;
+          const a = Math.min(0.62, strength * 0.52 * edgePulse);
+          ctx.save();
+          let grad;
+          if (side === "bottom") {
+            const h = Math.min(130, vh * 0.22);
+            grad = ctx.createLinearGradient(0, vh, 0, vh - h);
+            grad.addColorStop(0, `rgba(220, 38, 38, ${a})`);
+            grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, vh - h, vw, h);
+          } else if (side === "top") {
+            const h = Math.min(95, vh * 0.16);
+            grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, `rgba(220, 38, 38, ${a * 0.85})`);
+            grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, vw, h);
+          } else if (side === "left") {
+            const w = Math.min(110, vw * 0.18);
+            grad = ctx.createLinearGradient(0, 0, w, 0);
+            grad.addColorStop(0, `rgba(220, 38, 38, ${a})`);
+            grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, vh);
+          } else if (side === "right") {
+            const w = Math.min(110, vw * 0.18);
+            grad = ctx.createLinearGradient(vw, 0, vw - w, 0);
+            grad.addColorStop(0, `rgba(220, 38, 38, ${a})`);
+            grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(vw - w, 0, w, vh);
+          }
+          ctx.restore();
+        };
+        drawEdgeGlow("bottom", ed.bottom);
+        drawEdgeGlow("left", ed.left);
+        drawEdgeGlow("right", ed.right);
+        drawEdgeGlow("top", ed.top);
+
+        // 위험 수치가 높거나 HP가 35% 미만일 때 외곽 심장박동 붉은 비네트!
+        if (this.dangerLevel > 0.40) {
+          const vigA = Math.min(0.36, (this.dangerLevel - 0.35) * 0.48 * edgePulse);
+          const vg = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.28, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.72);
+          vg.addColorStop(0, "rgba(220, 38, 38, 0)");
+          vg.addColorStop(1, `rgba(185, 28, 28, ${vigA})`);
+          ctx.fillStyle = vg;
+          ctx.fillRect(0, 0, vw, vh);
+        }
+
+        // 후방 기습 직전(뒤에서 <235px 접근 중!) 긴박 배지!
+        if (this.rearDanger) {
+          const badgeA = 0.78 + 0.22 * Math.sin(now * 16);
+          ctx.save();
+          ctx.globalAlpha = badgeA;
+          const label = "⚠️ 뒤에서 접근 중! (Shift 회피)";
+          ctx.font = "900 13px Pretendard, sans-serif";
+          const bw = Math.min(vw - 36, ctx.measureText(label).width + 26);
+          const bx = vw * 0.5 - bw * 0.5;
+          const by = vh - (vh < 560 ? 92 : 124);
+          ctx.fillStyle = "rgba(127, 29, 29, 0.88)";
+          this.roundRect(ctx, bx, by, bw, 28, 14);
+          ctx.fill();
+          ctx.strokeStyle = "#fca5a5";
+          ctx.lineWidth = 2;
+          this.roundRect(ctx, bx, by, bw, 28, 14);
+          ctx.stroke();
+          ctx.fillStyle = "#fef2f2";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, vw * 0.5, by + 14.5);
+          ctx.restore();
+        }
+
+        // 화면 밖 보스(👑) · 황금 보물상자(🎁) 방향 표시 화살표 (사각지대 기습 방지!)
         const targets = [];
         for (const e of this.enemies) {
           if (e.isBoss && e.hp > 0) targets.push({ x: e.x, y: e.y, icon: "👑", color: "#f97316" });
@@ -1747,22 +2016,29 @@
     }
 
     drawPlayer(ctx) {
-      const heroImg = this.imgs[`hero_${this.hero.id}`];
-      const bob = Math.abs(Math.sin(this.walkPhase)) * 5;
+      const hDir = this.heroDir || "down";
+      const key = hDir === "up"
+        ? `hero_back_${this.hero.id}`
+        : (hDir === "left" || hDir === "right")
+          ? `hero_side_${this.hero.id}`
+          : `hero_${this.hero.id}`;
+      const heroImg = this.imgs[key] || this.imgs[`hero_${this.hero.id}`];
+      const flipX = hDir === "left";
+      const bob = Math.abs(Math.sin(this.walkPhase)) * 5.5;
 
       ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
       ctx.beginPath(); ctx.ellipse(this.px, this.py + 8, 28, 11, 0, 0, Math.PI * 2); ctx.fill();
 
       ctx.save();
-      ctx.strokeStyle = this.ultTimer > 0 ? "#fef08a" : this.weaponEvolved ? "#c084fc" : this.hero.color;
-      ctx.lineWidth = this.ultTimer > 0 ? 4 : 2.5;
+      ctx.strokeStyle = this.dangerLevel > 0.42 ? "#ef4444" : this.ultTimer > 0 ? "#fef08a" : this.weaponEvolved ? "#c084fc" : this.hero.color;
+      ctx.lineWidth = this.ultTimer > 0 || this.dangerLevel > 0.42 ? 4 : 2.5;
       ctx.beginPath(); ctx.ellipse(this.px, this.py + 6, 33, 14, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
 
       ctx.save();
       ctx.translate(this.px, this.py - 26 - bob);
-      if (this.facingLeft) ctx.scale(-1, 1);
-      ctx.rotate(Math.sin(this.walkPhase) * 0.08);
+      if (flipX) ctx.scale(-1, 1);
+      ctx.rotate(Math.sin(this.walkPhase) * 0.09);
       if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
         ctx.drawImage(heroImg, -38, -38, 76, 76);
       } else {
@@ -1978,6 +2254,11 @@
         camZoom: Number((this.camZoom || 1.0).toFixed(2)),
         has3D: !!(this.renderer3d && this.renderer3d.ready),
         heroId: this.hero.id,
+        heroDir: this.heroDir,
+        dangerLevel: Number((this.dangerLevel || 0).toFixed(2)),
+        rearDanger: !!this.rearDanger,
+        closeThreatCount: this.closeThreats ? this.closeThreats.length : 0,
+        justDodgeCount: this.justDodgeCount || 0,
         hp: Math.round(this.hp),
         maxHp: this.maxHp,
         energy: Math.round(this.energy),

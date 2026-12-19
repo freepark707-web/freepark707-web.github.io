@@ -116,6 +116,15 @@
       [220, 180, 220, 180].forEach((f, i) => tone(f, 0.18, "sawtooth", 0.22, i * 0.18, f * 0.8));
     },
     hit() { tone(170, 0.16, "sawtooth", 0.22, 0, 65); noise(0.14, 0.2, 0, 1000); },
+    dangerPing(urgent = false) {
+      // 두근두근 긴박한 심장박동 + 근접 경보음!
+      tone(urgent ? 92 : 76, 0.09, "sine", urgent ? 0.18 : 0.12, 0, 48);
+      tone(urgent ? 110 : 88, 0.08, "sine", urgent ? 0.14 : 0.09, 0.11, 52);
+      if (urgent) tone(840, 0.055, "triangle", 0.08, 0.02, 620);
+    },
+    justDodge() {
+      [784, 1046, 1568].forEach((f, i) => tone(f, 0.11, "triangle", 0.19, i * 0.035));
+    },
     heal() { [587, 880, 1175].forEach((f, i) => tone(f, 0.14, "sine", 0.18, i * 0.05)); },
     gameOver() { [392, 349, 311, 261].forEach((f, i) => tone(f, 0.24, "triangle", 0.2, i * 0.12)); },
   };
