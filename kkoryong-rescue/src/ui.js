@@ -284,13 +284,13 @@
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game-stage",
-    width: CFG.viewport.width,
-    height: CFG.viewport.height,
+    width: window.innerWidth || CFG.viewport.width,
+    height: window.innerHeight || CFG.viewport.height,
     transparent: false,
     backgroundColor: "#0284c7",
     scale: {
-      mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
+      mode: Phaser.Scale.RESIZE,
+      autoCenter: Phaser.Scale.NO_CENTER,
     },
     physics: {
       default: "matter",

@@ -192,10 +192,16 @@
         }
       });
 
-      // 터치/드래그 슬링샷 & 공중 포도 3분열 탭 입력
+      // 터치/드래그 슬링샷 & 공중 포도 3분열 탭 입력 (worldX/worldY 사용으로 어떤 RESIZE 화면에서도 100% 정확!)
       this.input.on("pointerdown", (p) => this.onPointerDown(p));
       this.input.on("pointermove", (p) => this.onPointerMove(p));
       this.input.on("pointerup", () => this.onPointerUp());
+
+      // 100% 풀스크린 자동 카메라 프레이밍 (PC 와이드 / 모바일 가로 / 세로 모두 빈 여백 0px!)
+      this.updateCameraFraming(this.scale.width, this.scale.height);
+      this.scale.on("resize", (gameSize) => {
+        this.updateCameraFraming(gameSize.width, gameSize.height);
+      });
 
       window.RESCUE_SCENE = this;
       if (typeof window.onRescueSceneReady === "function") {
@@ -203,6 +209,17 @@
       } else {
         this.loadStage(this.pendingStageId || 1);
       }
+    }
+
+    updateCameraFraming(viewW, viewH) {
+      if (!this.cameras || !this.cameras.main) return;
+      const worldW = CFG.viewport.width;
+      const worldH = CFG.viewport.height;
+      // 가로·세로 어떤 화면에서도 960x540 핵심 플레이 영역이 잘리지 않고 최대 크기로 꽉 차게!
+      const zoom = Math.min(viewW / worldW, viewH / worldH);
+      const cam = this.cameras.main;
+      cam.setZoom(zoom);
+      cam.centerOn(worldW * 0.5, worldH * 0.5);
     }
 
     drawBackground(theme) {
@@ -219,11 +236,16 @@
       };
       const pal = palettes[theme] || palettes.meadow;
 
-      // 하늘 그라데이션 밴드
-      g.fillGradientStyle(pal.top, pal.top, pal.mid, pal.mid, 1);
-      g.fillRect(0, 0, width, groundY);
+      // 초광폭(Overscan) 풀블리드 배경: 21:9 / 19.5:9 / 16:9 어떤 화면 비율에서도 좌우·상하 빈틈 0px!
+      const padX = 900;
+      const padTop = 500;
+      const padBot = 500;
+      const fullW = width + padX * 2;
 
-      // 따뜻한 햇살 원 & 풍성한 가로 와이드 구름 & 원경 언덕!
+      g.fillGradientStyle(pal.top, pal.top, pal.mid, pal.mid, 1);
+      g.fillRect(-padX, -padTop, fullW, groundY + padTop);
+
+      // 따뜻한 햇살 원 & 풍성한 가로 와이드 구름
       g.fillStyle(0xffffff, 0.24);
       g.fillCircle(125, 102, 64);
       g.fillStyle(0xffffff, 0.56);
@@ -231,28 +253,30 @@
 
       g.fillStyle(0xffffff, 0.44);
       [
-        [275, 118, 36], [312, 112, 30], [244, 124, 24],
+        [-80, 120, 40], [275, 118, 36], [312, 112, 30], [244, 124, 24],
         [545, 92, 34], [580, 88, 28], [516, 98, 22],
-        [815, 128, 38], [852, 122, 28],
+        [815, 128, 38], [852, 122, 28], [1050, 110, 42],
       ].forEach(([cx, cy, cr]) => {
         g.fillCircle(cx, cy, cr);
       });
 
-      // 원경 부드러운 와이드 언덕 3겹
+      // 원경 부드러운 와이드 언덕 (좌우 끝까지 자연스럽게 이어짐!)
       g.fillStyle(pal.hill, 0.45);
+      g.fillEllipse(-120, groundY + 10, 520, 190);
       g.fillEllipse(180, groundY, 440, 175);
       g.fillStyle(pal.hill, 0.58);
       g.fillEllipse(510, groundY + 12, 500, 195);
       g.fillStyle(pal.hill, 0.72);
-      g.fillEllipse(840, groundY + 8, 420, 185);
+      g.fillEllipse(840, groundY + 8, 460, 185);
+      g.fillEllipse(1160, groundY + 12, 520, 190);
 
-      // 바닥 풀 잔디 띠 + 흙 지반
+      // 바닥 풀 잔디 띠 + 흙 지반 (좌우·하단 끝까지 100% 풀블리드!)
       g.fillStyle(pal.dirt, 1);
-      g.fillRect(0, groundY, width, height - groundY);
+      g.fillRect(-padX, groundY, fullW, height - groundY + padBot);
       g.fillStyle(pal.ground, 1);
-      g.fillRect(0, groundY, width, 18);
+      g.fillRect(-padX, groundY, fullW, 20);
       g.fillStyle(0xffffff, 0.22);
-      g.fillRect(0, groundY, width, 4);
+      g.fillRect(-padX, groundY, fullW, 4);
     }
 
     drawSlingshot(fruitX, fruitY, showBand) {
@@ -571,17 +595,19 @@
       if (this.phase !== "idle" || !this.currentFruitId) return;
       const sx = CFG.physics.slingshotX;
       const sy = CFG.physics.slingshotY;
-      const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, sx, sy);
-      if (dist <= 185 || pointer.x < CFG.viewport.width * 0.44) {
+      const wx = pointer.worldX;
+      const wy = pointer.worldY;
+      const dist = Phaser.Math.Distance.Between(wx, wy, sx, sy);
+      if (dist <= 200 || wx < CFG.viewport.width * 0.46) {
         this.isDragging = true;
         this.phase = "aiming";
-        this.updatePull(pointer.x, pointer.y);
+        this.updatePull(wx, wy);
       }
     }
 
     onPointerMove(pointer) {
       if (!this.isDragging || this.phase !== "aiming") return;
-      this.updatePull(pointer.x, pointer.y);
+      this.updatePull(pointer.worldX, pointer.worldY);
     }
 
     updatePull(px, py) {

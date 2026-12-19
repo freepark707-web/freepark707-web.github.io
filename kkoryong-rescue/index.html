@@ -2,23 +2,29 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>꼬룡이 구출대 · 슬링샷 물리 게임</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=2" />
   </head>
   <body>
-    <main class="rescue-shell">
-      <!-- 상단 초컴팩트 가로 HUD 바 (스테이지·자물쇠·버튼 1줄 통합!) -->
-      <header class="rescue-topbar">
-        <div class="brand-wrap">
-          <span class="dragon-egg-ico" aria-hidden="true"></span>
-          <strong>꼬룡이 구출대</strong>
-          <span class="sep-dot">·</span>
-          <strong id="hud-stage-name" class="stage-name-inline">1. 나무 오두막</strong>
+    <main class="rescue-fullscreen">
+      <!-- 100% 전체화면 Phaser 3 + Matter.js 풀블리드 캔버스 (여백 0px!) -->
+      <div id="game-stage" class="game-stage"></div>
+
+      <!-- 플로팅 상단 HUD (화면 모서리에 가볍게 얹힘 — 게임 공간 잠식 0%!) -->
+      <header class="floating-topbar">
+        <div class="hud-cluster">
+          <div class="brand-chip">
+            <span class="dragon-egg-ico" aria-hidden="true"></span>
+            <strong>꼬룡이 구출대</strong>
+            <span class="sep-dot">·</span>
+            <strong id="hud-stage-name">1. 나무 오두막</strong>
+          </div>
           <span id="hud-targets" class="target-pill">🔒 1개 남음</span>
           <span id="save-badge" class="save-badge">💾 저장됨</span>
         </div>
-        <div class="top-btns">
+
+        <div class="hud-cluster">
           <button type="button" id="btn-sfx" class="hud-btn" title="효과음">🔊</button>
           <button type="button" id="btn-retry-top" class="hud-btn" title="다시 시작">🔄</button>
           <button type="button" id="btn-open-map" class="hud-btn is-gold">🗺️ 맵</button>
@@ -26,17 +32,14 @@
         </div>
       </header>
 
-      <!-- 세로 화면 접속 시 가로 회전 권장 미니 리본 (가로 화면에서는 자동 숨김!) -->
-      <div class="portrait-tip">📱 휴대폰을 가로로 돌리면 16:9 와이드로 훨씬 시원하게 플레이할 수 있어요!</div>
+      <!-- 상단 중앙 슬림 힌트 필 -->
+      <div id="hud-hint" class="floating-hint">🍎 사과를 슬링샷으로 당겨 🔒 블록을 부수세요!</div>
 
-      <!-- Phaser 3 + Matter.js 16:9 가로 물리 캔버스 영역 -->
-      <section class="stage-container">
-        <div id="game-stage" class="game-stage"></div>
-        <div id="hud-hint" class="stage-hint">🍎 사과를 슬링샷으로 당겨 🔒 블록을 부수세요!</div>
-      </section>
+      <!-- 세로 모드 접속 시 가로 회전 권장 오버레이 칩 -->
+      <div class="portrait-tip">📱 휴대폰을 가로로 돌리면 전체화면으로 시원하게 플레이할 수 있어요!</div>
 
-      <!-- 하단 현재 장전 과일 + 남은 탄약 큐 -->
-      <section class="ammo-deck">
+      <!-- 하단 플로팅 과일 탄약 덱 (흙 바닥 영역 위에 컴팩트하게 배치!) -->
+      <section class="floating-ammo-bar">
         <div class="ammo-current">
           <span id="hud-fruit-icon" class="ammo-ico">🍎</span>
           <div class="ammo-info">
@@ -88,10 +91,10 @@
 
     <!-- Phaser 3.80.1 (Matter.js 포함 CDN) -->
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
-    <script src="src/config.js"></script>
-    <script src="src/storage.js"></script>
-    <script src="src/sfx.js"></script>
-    <script src="src/scene.js"></script>
-    <script src="src/ui.js"></script>
+    <script src="src/config.js?v=2"></script>
+    <script src="src/storage.js?v=2"></script>
+    <script src="src/sfx.js?v=2"></script>
+    <script src="src/scene.js?v=2"></script>
+    <script src="src/ui.js?v=2"></script>
   </body>
 </html>
