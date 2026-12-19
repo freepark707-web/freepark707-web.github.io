@@ -1410,12 +1410,12 @@
         const isBehind = ry > 28;
         const isDashing = e.kind === "dash" && (e.aiState === "windup" || e.aiState === "charge");
 
-        // 가까울수록 급상승 + 뒤/측면 기습·보스·돌진 적 가중치!
-        const baseU = Math.max(0, 1 - Math.max(0, dist - (e.radius + 26)) / 270);
-        const mult = (isBehind ? 1.32 : 1.0) * (e.isBoss || isDashing ? 1.35 : 1.0);
+        // 가까울수록 급상승 + 뒤/측면 기습·보스·돌진 적 가중치! (58° 뱀서뷰 광역 시야에서도 확실한 긴박감!)
+        const baseU = Math.max(0, 1 - Math.max(0, dist - (e.radius + 24)) / 360);
+        const mult = (isBehind ? 1.38 : 1.0) * (e.isBoss || isDashing ? 1.4 : 1.0);
         const urgency = Math.min(1, baseU * mult);
 
-        if (dist < 265 || isDashing || (isBehind && dist < 320)) {
+        if (dist < 350 || isDashing || (isBehind && dist < 400)) {
           threats.push({
             e,
             dist,
@@ -1427,18 +1427,18 @@
             isDashing,
           });
         }
-        if (isBehind && dist < 235) rearThreat = true;
+        if (isBehind && dist < 320) rearThreat = true;
         if (urgency > maxUrgency) maxUrgency = urgency;
 
         // 화면 가장자리 붉은 위협 글로우 압력 누적 (뒤쪽=하단 가장자리 강조!)
-        const edgeU = Math.max(0, 1 - Math.max(0, dist - 40) / 340) * (isBehind ? 1.35 : 1.0);
+        const edgeU = Math.max(0, 1 - Math.max(0, dist - 30) / 410) * (isBehind ? 1.45 : 1.05);
         if (edgeU > 0.04) {
           const ax = Math.abs(rx);
           const ay = Math.abs(ry);
-          if (ry > 18 && ay >= ax * 0.55) edges.bottom = Math.min(1, Math.max(edges.bottom, edgeU * 1.15));
-          if (ry < -18 && ay >= ax * 0.55) edges.top = Math.min(1, Math.max(edges.top, edgeU * 0.78));
-          if (rx < -18 && ax >= ay * 0.55) edges.left = Math.min(1, Math.max(edges.left, edgeU));
-          if (rx > 18 && ax >= ay * 0.55) edges.right = Math.min(1, Math.max(edges.right, edgeU));
+          if (ry > 14 && ay >= ax * 0.45) edges.bottom = Math.min(1, Math.max(edges.bottom, edgeU * 1.25));
+          if (ry < -14 && ay >= ax * 0.45) edges.top = Math.min(1, Math.max(edges.top, edgeU * 0.85));
+          if (rx < -14 && ax >= ay * 0.45) edges.left = Math.min(1, Math.max(edges.left, edgeU * 1.1));
+          if (rx > 14 && ax >= ay * 0.45) edges.right = Math.min(1, Math.max(edges.right, edgeU * 1.1));
         }
       }
 
@@ -1774,47 +1774,54 @@
           if (p) heroPt = p;
         }
 
-        const pulse = 0.65 + 0.35 * Math.sin(now * 14);
-        const arcCount = Math.min(5, this.closeThreats.length);
+        const pulse = 0.72 + 0.28 * Math.sin(now * 14);
+        const arcCount = Math.min(6, this.closeThreats.length);
         for (let i = 0; i < arcCount; i += 1) {
           const th = this.closeThreats[i];
-          if (th.dist > 265) continue;
-          const u = Math.max(0.22, th.urgency);
-          const rad = 58 + (1 - u) * 16;
-          const span = 0.28 + u * 0.24;
+          if (th.dist > 360) continue;
+          const u = Math.max(0.28, th.urgency);
+          const rad = 60 + (1 - u) * 18;
+          const span = 0.26 + u * 0.24;
           const ang = th.screenAng;
 
           ctx.save();
           ctx.translate(heroPt.x, heroPt.y);
-          ctx.strokeStyle = th.dist < 135
-            ? `rgba(254, 226, 226, ${Math.min(0.98, (0.55 + u * 0.45) * pulse)})`
-            : `rgba(239, 68, 68, ${Math.min(0.94, (0.38 + u * 0.58) * pulse)})`;
-          ctx.lineWidth = 3.5 + u * 3.8;
+          // 밝은 눈밭 위에서도 100% 또렷한 다크 아웃라인 + 선홍빛 위험 레이더 아크!
           ctx.lineCap = "round";
+          ctx.strokeStyle = `rgba(69, 10, 10, ${Math.min(0.88, (0.48 + u * 0.4) * pulse)})`;
+          ctx.lineWidth = 7.5 + u * 4.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, ang - span, ang + span);
+          ctx.stroke();
+
+          ctx.strokeStyle = th.dist < 165
+            ? `rgba(254, 240, 138, ${Math.min(1, (0.72 + u * 0.28) * pulse)})`
+            : `rgba(239, 68, 68, ${Math.min(1, (0.62 + u * 0.38) * pulse)})`;
+          ctx.lineWidth = 4.2 + u * 3.5;
           ctx.beginPath();
           ctx.arc(0, 0, rad, ang - span, ang + span);
           ctx.stroke();
 
           // 날카로운 위험 방향 화살촉 (적이 다가오는 쪽을 정확히 가리킴!)
-          const tipR = rad + 11 + u * 5;
+          const tipR = rad + 15 + u * 6;
           ctx.rotate(ang);
-          ctx.fillStyle = th.dist < 135 ? "#fef08a" : "#ef4444";
-          ctx.strokeStyle = "#7f1d1d";
-          ctx.lineWidth = 1.6;
+          ctx.fillStyle = th.dist < 165 ? "#fef08a" : "#ef4444";
+          ctx.strokeStyle = "#450a0a";
+          ctx.lineWidth = 2.4;
           ctx.beginPath();
           ctx.moveTo(tipR, 0);
-          ctx.lineTo(tipR - 10, -6.5);
-          ctx.lineTo(tipR - 7.5, 0);
-          ctx.lineTo(tipR - 10, 6.5);
+          ctx.lineTo(tipR - 13, -8.5);
+          ctx.lineTo(tipR - 9.5, 0);
+          ctx.lineTo(tipR - 13, 8.5);
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
 
-        // ===== 🚨 LAYER 2: 적 머리 위 돌진/기습 느낌표 (❗) 투영! =====
+        // ===== 🚨 LAYER 2: 적 머리 위 돌진/기습 붉은 경고 배지 (!) 투영! =====
         for (const th of this.closeThreats) {
-          if (th.dist > 205 && !th.isDashing) continue;
+          if (th.dist > 275 && !th.isDashing) continue;
           let ep = null;
           if (this.is3DMode()) {
             ep = this.renderer3d.projectToScreen(th.e.x, th.e.y, th.e.isBoss ? 6.6 : 3.2);
@@ -1822,16 +1829,21 @@
             ep = { x: th.e.x - this.px + vw * 0.5, y: th.e.y - this.py + vh * 0.5 - (th.e.isBoss ? 112 : 66) };
           }
           if (!ep || ep.x < 16 || ep.x > vw - 16 || ep.y < 16 || ep.y > vh - 16) continue;
-          const hop = Math.abs(Math.sin(now * 16 + th.e.wobble)) * 5;
+          const hop = Math.abs(Math.sin(now * 16 + th.e.wobble)) * 5.5;
+          const isCrit = th.dist < 170 || th.isDashing;
           ctx.save();
-          ctx.font = th.dist < 140 || th.isDashing ? "900 20px Pretendard, sans-serif" : "900 16px Pretendard, sans-serif";
+          ctx.fillStyle = isCrit ? "#dc2626" : "rgba(220, 38, 38, 0.9)";
+          ctx.strokeStyle = "#fef08a";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(ep.x, ep.y - hop, isCrit ? 12 : 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = isCrit ? "900 15px Pretendard, sans-serif" : "900 13px Pretendard, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.strokeStyle = "#0f172a";
-          ctx.lineWidth = 4.5;
-          ctx.strokeText("❗", ep.x, ep.y - hop);
-          ctx.fillStyle = th.dist < 140 ? "#fef08a" : "#ef4444";
-          ctx.fillText("❗", ep.x, ep.y - hop);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText("!", ep.x, ep.y - hop + 0.5);
           ctx.restore();
         }
 
