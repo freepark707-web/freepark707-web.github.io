@@ -3,85 +3,56 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>꼬룡이 스트라이크 V3 · 황금 간식 대작전!</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <title>꼬룡이 스트라이크 · 황금 간식 대작전!</title>
+  <link rel="stylesheet" href="styles.css?v=5" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
   <div id="game-stage"></div>
 
-  <!-- ===== 밝고 직관적인 대중용 상단 HUD ===== -->
+  <!-- ===== 진짜 다이어트된 초슬림 상단 HUD (모바일 세로·가로·PC 100% 안 깨짐!) ===== -->
   <header class="hud-top">
     <div class="hud-left">
-      <div class="brand-pill">
-        <svg class="egg-crest" viewBox="0 0 32 32" aria-hidden="true">
-          <defs>
-            <linearGradient id="eggGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#fef08a"/>
-              <stop offset="55%" stop-color="#34d399"/>
-              <stop offset="100%" stop-color="#059669"/>
-            </linearGradient>
-          </defs>
-          <path d="M16 3 C23 3 27 12 27 20 C27 26.5 22.5 30 16 30 C9.5 30 5 26.5 5 20 C5 12 9 3 16 3 Z" fill="url(#eggGrad)" stroke="#facc15" stroke-width="2"/>
-          <circle cx="13" cy="14" r="3" fill="#fef9c3" opacity="0.9"/>
-          <circle cx="20" cy="21" r="2.2" fill="#fde047" opacity="0.85"/>
-        </svg>
-        <div class="brand-text">
-          <span class="brand-title">꼬룡이 스트라이크</span>
-          <span id="hud-stage-name" class="stage-sub">1. 황금 도넛을 되찾아라!</span>
-        </div>
-      </div>
-
-      <div class="hp-hud-card">
-        <div class="hp-hud-row">
-          <span>❤️ 하트</span>
-          <b id="hud-hp-num">1200/1200</b>
-        </div>
-        <div class="hp-track">
-          <div id="hud-hp-fill" class="hp-fill" style="width:100%"></div>
-        </div>
+      <div class="stage-hp-pill">
+        <span id="hud-stage-name" class="stage-tag">1탄</span>
+        <span class="hp-inline">❤️ <b id="hud-hp-num">1200</b></span>
+        <div class="hp-track"><div id="hud-hp-fill" class="hp-fill" style="width:100%"></div></div>
       </div>
     </div>
 
     <div class="hud-right">
-      <div class="res-strip">
-        <button id="btn-open-treasure" class="res-treasure-btn" type="button" title="되찾은 뚱룡이 간식 보물함">🏆 <b id="res-treasures">0/5</b></button>
-        <span class="res-pill">💰 <b id="res-coins">100</b></span>
-        <span class="res-pill">⭐ <b id="res-stars">2</b></span>
-      </div>
-      <div class="top-btn-group">
-        <button id="btn-open-powerup" class="hud-btn btn-powerup" type="button">
-          ⭐ 파워업!
-          <span id="powerup-dot" class="notify-dot" hidden></span>
-        </button>
-        <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️ 모험</button>
-        <button id="btn-retry" class="hud-btn btn-icon" type="button" title="다시하기">🔄</button>
-        <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="소리/BGM">🔊</button>
-      </div>
+      <button id="btn-open-treasure" class="mini-pill treasure-pill" type="button" title="간식 보물함">🏆<b id="res-treasures">0/5</b></button>
+      <span class="mini-pill">💰<b id="res-coins">100</b></span>
+      <span class="mini-pill">⭐<b id="res-stars">2</b></span>
+      <button id="btn-open-powerup" class="hud-btn btn-powerup" type="button">
+        ⭐파워업
+        <span id="powerup-dot" class="notify-dot" hidden></span>
+      </button>
+      <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️지도</button>
+      <button id="btn-retry" class="hud-btn btn-icon" type="button" title="다시하기">🔄</button>
+      <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="소리/BGM">🔊</button>
     </div>
   </header>
 
+  <!-- 콤보 & 반격 알림 (필요할 때만 깔끔하게 1줄 등장!) -->
   <span id="hud-combo-badge" class="combo-badge" hidden>✨ 0 콤보!</span>
-
-  <!-- ===== 상단 친절 안내 리본 ===== -->
   <div id="hud-hint" class="hud-hint" hidden>⚡ 악당 반격 중!</div>
 
-  <!-- ===== 3초 스토리 동기부여 말풍선 배너 (터치/드래그 시 즉시 닫힘!) ===== -->
-  <div id="story-banner" class="story-banner" hidden>
-    <div class="story-speaker" id="story-speaker">🩷 뚱룡이</div>
-    <div class="story-lines">
-      <div class="story-main" id="story-main">내 황금 도넛 돌려줘~!!</div>
-      <div class="story-villain" id="story-villain">🍮 푸딩 대왕: 메롱~ 빨간 원 뜨면 나도 반격할 거야!</div>
-    </div>
-    <button id="btn-story-ok" class="story-ok" type="button">출발! ▶</button>
+  <!-- 스테이지 시작 1줄 스토리 토스트 (보드를 절대 가리지 않음!) -->
+  <div id="story-banner" class="story-toast" hidden>
+    <span id="story-speaker" class="story-badge">🩷 뚱룡이</span>
+    <span id="story-main" class="story-text">💣폭탄을 맞혀 🍩황금 도넛을 되찾아줘!</span>
+    <button id="btn-story-ok" class="story-x" type="button" aria-label="닫기">✕</button>
   </div>
 
-  <!-- ===== 하단 꼬룡이 4형제 도크 & 필살기 버튼 ===== -->
+  <!-- ===== 하단 초미니멀 UI (거대 4장 카드 도크 전면 삭제 -> 보드 90% 탁 트임!) ===== -->
   <footer class="hud-bottom">
-    <div id="party-dock" class="party-dock"></div>
+    <div id="turn-pill" class="turn-pill">
+      <img id="turn-hero-img" src="assets/kkoryong/kkoryong.png" alt="꼬룡이" />
+      <span id="turn-hero-name">꼬룡이 차례</span>
+    </div>
     <button id="btn-strike-shot" class="ss-btn" type="button" disabled>
-      <span class="ss-tag">필살기</span>
-      <span id="ss-btn-label" class="ss-label">✨ 필살기 (55%)</span>
+      <span id="ss-btn-label" class="ss-label">✨ 필살기 55%</span>
     </button>
   </footer>
 
@@ -91,7 +62,7 @@
       <div class="modal-head">
         <div class="modal-title-row">
           <h2>⭐ 꼬룡이 파워업 & 진화!</h2>
-          <span class="modal-res-inline">💰 코인 <b id="pu-coins">0</b> · ⭐ 별 <b id="pu-stars">0</b></span>
+          <span class="modal-res-inline">💰 <b id="pu-coins">0</b> · ⭐ <b id="pu-stars">0</b></span>
         </div>
         <button id="btn-close-powerup" class="modal-close" type="button">✕</button>
       </div>
@@ -104,16 +75,16 @@
   <div id="map-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-wide">
       <div class="modal-head">
-        <h2>🏆 뚱룡이 간식 보물함 & 🗺️ 모험 지도</h2>
+        <h2>🏆 간식 보물함 & 🗺️ 모험 지도</h2>
         <button id="btn-close-map" class="modal-close" type="button">✕</button>
       </div>
       <div class="treasure-strip-wrap">
-        <div class="treasure-strip-title">🎯 목표: 젤리 악당에게 훔쳐간 <b>전설의 간식 5보물</b>을 되찾아 영구 파워업을 받자!</div>
+        <div class="treasure-strip-title">🎯 훔쳐간 <b>전설의 간식 5보물</b>을 되찾으면 4형제 영구 파워업!</div>
         <div id="treasure-shelf" class="treasure-shelf"></div>
       </div>
       <div id="map-stage-list" class="map-stage-list"></div>
       <div class="modal-foot">
-        <span class="foot-tip">💡 보물을 되찾을 때마다 꼬룡이 4형제 영구 버프가 자동 발동돼요!</span>
+        <span class="foot-tip">💡 스테이지마다 새 장난감 기믹이 1개씩 열려요!</span>
         <button id="btn-reset-save" class="btn-danger-sm" type="button">처음부터</button>
       </div>
     </div>
@@ -127,7 +98,6 @@
       <h2 id="result-title" class="result-title">간식을 되찾았어요!</h2>
       <p id="result-sub" class="result-sub"></p>
 
-      <!-- 브롤스타즈 스타드롭 감성! 별 캡슐 톡톡 까기 존 -->
       <div id="capsule-zone" class="capsule-zone" hidden>
         <button id="btn-capsule-tap" class="capsule-orb" type="button">
           <span class="capsule-emoji" id="capsule-emoji">🎁</span>
@@ -141,10 +111,10 @@
     </div>
   </div>
 
-  <script src="src/config.js?v=4"></script>
-  <script src="src/storage.js?v=4"></script>
-  <script src="src/sfx.js?v=4"></script>
-  <script src="src/scene.js?v=4"></script>
-  <script src="src/ui.js?v=4"></script>
+  <script src="src/config.js?v=5"></script>
+  <script src="src/storage.js?v=5"></script>
+  <script src="src/sfx.js?v=5"></script>
+  <script src="src/scene.js?v=5"></script>
+  <script src="src/ui.js?v=5"></script>
 </body>
 </html>

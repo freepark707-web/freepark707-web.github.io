@@ -19,10 +19,10 @@
   const storyBanner = document.getElementById("story-banner");
   const storySpeaker = document.getElementById("story-speaker");
   const storyMain = document.getElementById("story-main");
-  const storyVillain = document.getElementById("story-villain");
   const btnStoryOk = document.getElementById("btn-story-ok");
 
-  const partyDock = document.getElementById("party-dock");
+  const turnHeroImg = document.getElementById("turn-hero-img");
+  const turnHeroName = document.getElementById("turn-hero-name");
   const btnStrikeShot = document.getElementById("btn-strike-shot");
   const ssBtnLabel = document.getElementById("ss-btn-label");
 
@@ -77,11 +77,10 @@
     if (!stage || !stage.story) return;
     storySpeaker.textContent = stage.story.speaker;
     storyMain.textContent = stage.story.line;
-    storyVillain.textContent = stage.story.villainLine;
     storyBanner.hidden = false;
     storyTimer = window.setTimeout(() => {
       dismissStoryBanner();
-    }, 4400);
+    }, 3400);
   }
 
   function closeAllModals() {
@@ -112,42 +111,28 @@
     puStars.textContent = saveState.stars;
   }
 
-  function renderPartyDock(info) {
-    partyDock.innerHTML = "";
-    const spMap = {};
-    (info.heroesSp || []).forEach((x) => { spMap[x.id] = x.sp; });
-
-    CFG.heroes.forEach((h) => {
-      const st = STORAGE.getHeroStats(saveState, h.id);
-      const el = CFG.elements[h.element];
-      const isTurn = info.activeHeroId === h.id && info.phase !== "enemy_turn";
-      const sp = Math.round(spMap[h.id] || 0);
-
-      const div = document.createElement("div");
-      div.className = "hero-slot" + (isTurn ? " is-turn" : "");
-      div.innerHTML = `
-        <span class="hero-lvl-pill">${st.isLegend ? "👑" : ""}Lv.${st.level}</span>
-        <img src="${h.imagePath}" alt="${h.name}" />
-        <div class="hero-slot-meta">
-          <span class="hero-slot-name">${el.icon}${h.name}</span>
-          <div class="sp-mini-track"><div class="sp-mini-fill" style="width:${sp}%"></div></div>
-        </div>
-      `;
-      partyDock.appendChild(div);
-    });
+  function renderTurnPill(info) {
+    const actCfg = CFG.heroes.find((h) => h.id === info.activeHeroId) || CFG.heroes[0];
+    if (!actCfg) return;
+    const st = STORAGE.getHeroStats(saveState, actCfg.id);
+    turnHeroImg.src = actCfg.imagePath;
+    turnHeroImg.alt = actCfg.name;
+    turnHeroName.textContent = info.phase === "enemy_turn"
+      ? "⚡ 악당 반격!"
+      : `${actCfg.name} 차례 (Lv.${st.level})`;
   }
 
   window.onStrikeHudUpdate = (info) => {
     lastHud = info;
-    hudStageName.textContent = info.stage.name;
-    hudHpNum.textContent = `${Math.max(0, info.partyHp)}/${info.partyMaxHp}`;
+    hudStageName.textContent = `${info.stage.id}탄`;
+    hudHpNum.textContent = `${Math.max(0, info.partyHp)}`;
     hudHpFill.style.width = `${Math.max(0, Math.min(100, (info.partyHp / Math.max(1, info.partyMaxHp)) * 100))}%`;
 
     hudComboBadge.classList.toggle("is-fever", !!info.feverActive);
     if (info.comboCount >= 2) {
       hudComboBadge.hidden = false;
       hudComboBadge.textContent = info.feverActive
-        ? `🔥 ${info.comboCount} 콤보 피버!!`
+        ? `🔥 ${info.comboCount} 콤보!`
         : `✨ ${info.comboCount} 콤보!`;
     } else {
       hudComboBadge.hidden = true;
@@ -170,18 +155,18 @@
       btnStrikeShot.disabled = false;
       if (info.ssArmed) {
         btnStrikeShot.classList.add("is-armed");
-        ssBtnLabel.textContent = "⚡ 준비 완료! 지금 쏘세요!!";
+        ssBtnLabel.textContent = "⚡ 발사 준비!";
       } else {
         btnStrikeShot.classList.add("is-ready");
-        ssBtnLabel.textContent = "🔥 필살기 켜기! (100%)";
+        ssBtnLabel.textContent = "🔥 필살기 100%!";
       }
     } else {
       btnStrikeShot.disabled = true;
-      ssBtnLabel.textContent = `✨ 필살기 (${sp}%)`;
+      ssBtnLabel.textContent = `✨ 필살기 ${sp}%`;
     }
 
     updateHeader();
-    renderPartyDock(info);
+    renderTurnPill(info);
   };
 
   // ===== 🎁 브롤스타즈 스타드롭 감성! 별 캡슐 3회 톡!톡! 터뜨리기 =====

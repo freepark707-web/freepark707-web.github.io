@@ -121,9 +121,9 @@
     }
 
     create() {
-      this.bgFill = this.add.rectangle(480, 270, 3200, 1800, 0x38bdf8).setDepth(0);
+      this.bgFill = this.add.rectangle(480, 270, 3200, 3200, 0x38bdf8).setDepth(0);
       this.arenaOverscanImg = this.add.image(480, 270, "arena_meadow").setDepth(0.5).setAlpha(0.55);
-      this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 1.7, CFG.viewport.height * 1.4);
+      this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 2.2, CFG.viewport.height * 2.8);
       this.arenaBgImg = this.add.image(480, 270, "arena_meadow").setDepth(1);
       this.arenaBgImg.setDisplaySize(CFG.viewport.width, CFG.viewport.height);
 
@@ -164,6 +164,9 @@
       const cam = this.cameras.main;
       cam.setZoom(zoom);
       cam.centerOn(worldW * 0.5, worldH * 0.5);
+      if (this.arenaOverscanImg) {
+        this.arenaOverscanImg.setVisible(viewW >= viewH);
+      }
     }
 
     clearArena() {
@@ -225,7 +228,7 @@
         this.arenaBgImg.setTexture(bgKey);
         this.arenaBgImg.setDisplaySize(CFG.viewport.width, CFG.viewport.height);
         this.arenaOverscanImg.setTexture(bgKey);
-        this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 1.7, CFG.viewport.height * 1.4);
+        this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 2.2, CFG.viewport.height * 2.8);
       }
 
       // 앵그리버드 × 브롤스타즈 맵 기믹 (쿠키 벽돌 / 사탕 TNT / 무지개 범퍼)
@@ -572,11 +575,11 @@
 
         const kind = e.cfg.attackKind || "spit";
         if (kind === "slam") {
-          // 푸딩 도넛 대왕: 광역 점프 충격파 예고 원!
-          g.fillStyle(0xef4444, 0.12 + pulse * 0.08);
-          g.fillCircle(e.x, e.y, 175);
+          // 푸딩 도넛 대왕: 깔끔한 점프 충격파 예고 원 (아레나 안쪽 유지!)
+          g.fillStyle(0xef4444, 0.1 + pulse * 0.06);
+          g.fillCircle(e.x, e.y, 118);
           g.lineStyle(2.5, 0xef4444, pulse);
-          g.strokeCircle(e.x, e.y, 175);
+          g.strokeCircle(e.x, e.y, 118);
         } else if (kind === "beam") {
           // 딸기 케이크 로봇: X자 크림 레이저 예고선!
           const len = 340;
@@ -1489,9 +1492,22 @@
         }
       }
 
-      // 영웅 위치 동기화
+      // 영웅 위치 동기화 + 사라짐(NaN/이탈/숨김) 원천 차단 가드!
+      const arSafe = CFG.viewport.arena;
       this.heroes.forEach((h) => {
-        if (h.container) h.container.setPosition(h.x, h.y);
+        if (!Number.isFinite(h.x) || !Number.isFinite(h.y)) {
+          h.x = h.cfg.spawnPos.x;
+          h.y = h.cfg.spawnPos.y;
+          h.vx = 0;
+          h.vy = 0;
+        }
+        h.x = Phaser.Math.Clamp(h.x, arSafe.left + h.radius, arSafe.right - h.radius);
+        h.y = Phaser.Math.Clamp(h.y, arSafe.top + h.radius, arSafe.bottom - h.radius);
+        if (h.container && h.container.active) {
+          h.container.setPosition(h.x, h.y);
+          if (!h.container.visible) h.container.setVisible(true);
+          if (h.container.alpha < 1) h.container.setAlpha(1);
+        }
       });
 
       // 궤적 렌더링
