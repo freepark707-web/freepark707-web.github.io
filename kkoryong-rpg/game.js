@@ -56,7 +56,7 @@
   const enemyVfxLayer = document.getElementById("enemy-vfx-layer");
   const enemyDmgLayer = document.getElementById("enemy-dmg-layer");
 
-  const pokeballFxEl = document.getElementById("pokeball-fx");
+  const crystalFxEl = document.getElementById("crystal-fx");
   const battleMatchupPill = document.getElementById("battle-matchup-pill");
   const battleLogEl = document.getElementById("battle-log");
 
@@ -206,7 +206,7 @@
     viewBattle.hidden = nextView !== "battle";
     viewDex.hidden = nextView !== "dex";
     resultModal.hidden = true;
-    if (pokeballFxEl) pokeballFxEl.hidden = true;
+    if (crystalFxEl) crystalFxEl.hidden = true;
 
     tabMap.classList.toggle("is-active", nextView === "map");
     tabDex.classList.toggle("is-active", nextView === "dex");
@@ -384,7 +384,7 @@
     switchView("battle");
     enemyAvatarEl.classList.remove("is-captured");
     if (battleStageEl) battleStageEl.dataset.theme = stage.bgTheme || "meadow";
-    renderBattleUI(`앗! 야생 ${KKORYONGS.get(stage.enemyId).name}(Lv.${stage.enemyLevel})가 튀어나왔다! 가랏, ${KKORYONGS.get(unit.speciesId).name}!`);
+    renderBattleUI(`숲속에서 야생 ${KKORYONGS.get(stage.enemyId).name}(Lv.${stage.enemyLevel})를 만났다! 출격, ${KKORYONGS.get(unit.speciesId).name}!`);
     return true;
   }
 
@@ -585,7 +585,7 @@
     if (battle.playerHp <= 0) {
       battle.turn = "done";
       battle.outcome = "lose";
-      renderBattleUI(`${msg} ${pSp.name}가 눈앞이 깜깜해졌다...`);
+      renderBattleUI(`${msg} ${pSp.name}가 지쳐 쓰러졌다...`);
       pendingTimer = setTimeout(() => showDefeatModal(), B.combat.resultDelayMs);
       return;
     }
@@ -664,13 +664,13 @@
     battle.catching = true;
     resultModal.hidden = true;
 
-    // 포켓몬식 드래곤볼 투척 & 포획 애니메이션!
+    // 오리지널 꼬룡이 크리스탈 영입 애니메이션!
     SFX.throwBall();
     const enemySp = KKORYONGS.get(battle.enemySpeciesId);
-    battleLogEl.textContent = `가랏! 드래곤볼!! 야생 ${enemySp.name}를 잡는 중...`;
-    if (pokeballFxEl) {
-      pokeballFxEl.hidden = false;
-      const orb = pokeballFxEl.querySelector(".dragonball-orb");
+    battleLogEl.textContent = `반짝이는 꼬룡이 알 크리스탈 발사! ${enemySp.name}와 친구가 되는 중...`;
+    if (crystalFxEl) {
+      crystalFxEl.hidden = false;
+      const orb = crystalFxEl.querySelector(".dragon-crystal-orb");
       if (orb) {
         orb.style.animation = "none";
         void orb.offsetWidth;
@@ -701,12 +701,12 @@
     }
     saveState.totalCaught += 1;
     battle.catchResult = { enemyName: enemySp.name, isNewDex, addedToParty };
-    persist("💾 포획 완료!");
+    persist("💾 영입 완료!");
     tabDexCount.textContent = `${saveState.dex.length}/${KKORYONGS.list.length}`;
 
     pendingTimer = setTimeout(() => {
       battle.catching = false;
-      if (pokeballFxEl) pokeballFxEl.hidden = true;
+      if (crystalFxEl) crystalFxEl.hidden = true;
       showVictoryModal();
     }, B.combat.catchAnimMs || 900);
     return true;
@@ -718,16 +718,16 @@
     const enemySp = KKORYONGS.get(battle.enemySpeciesId);
     const activeSp = KKORYONGS.get(getActiveUnit().speciesId);
 
-    resultBadgeEl.textContent = battle.caught ? `🔴 신난다! ${enemySp.name} 잡았다!!` : "🎉 야생 배틀 승리!";
+    resultBadgeEl.textContent = battle.caught ? `✨ ${enemySp.name} 영입 성공!!` : "🎉 야생 배틀 승리!";
     renderKkoryongAvatar(resultAvatarEl, growth.evolvedTo && battle.caught ? growth.evolvedTo : battle.enemySpeciesId);
 
     if (!battle.caught) {
-      resultSummaryEl.textContent = `야생 ${enemySp.name}(Lv.${battle.enemyLevel})가 약해졌습니다! 지금 드래곤볼을 던져 포획하세요!`;
+      resultSummaryEl.textContent = `야생 ${enemySp.name}(Lv.${battle.enemyLevel})를 이겼습니다! 꼬룡이 알 크리스탈로 친구가 되어 도감에 등록하세요.`;
     } else {
       const cr = battle.catchResult;
       resultSummaryEl.textContent = cr.isNewDex
-        ? `📕 NEW! ${enemySp.name}가 꼬룡이 도감과 내 파티에 등록되었습니다!`
-        : `🎯 ${enemySp.name}를 잡았습니다! 모험맵 하단에서 출전 교체할 수 있어요.`;
+        ? `📖 NEW! ${enemySp.name}가 꼬룡이 도감과 내 파티에 등록되었습니다!`
+        : `✨ ${enemySp.name}를 영입했습니다! 모험맵 하단에서 출전 교체할 수 있어요.`;
     }
 
     resultRewardsEl.innerHTML = "";
@@ -758,7 +758,7 @@
       catchBtn.type = "button";
       catchBtn.id = "btn-catch-wild";
       catchBtn.className = "action-btn is-catch";
-      catchBtn.textContent = `🔴 드래곤볼 던져 ${enemySp.name} 잡기!`;
+      catchBtn.textContent = `🥚 꼬룡이 크리스탈로 ${enemySp.name} 잡기!`;
       catchBtn.addEventListener("click", catchWildKkoryong);
       resultActionsEl.appendChild(catchBtn);
     } else {
@@ -794,7 +794,7 @@
     if (!battle) return;
     SFX.defeat();
     const pSp = KKORYONGS.get(battle.playerSpeciesId);
-    resultBadgeEl.textContent = "💥 눈앞이 깜깜해졌다...";
+    resultBadgeEl.textContent = "💥 아쉽다! 패배...";
     renderKkoryongAvatar(resultAvatarEl, battle.playerSpeciesId);
     resultSummaryEl.textContent = `${pSp.name}가 쓰러졌습니다. 이전 스테이지에서 레벨업하거나 상성 유리한 4형제로 교체해 도전해 보세요!`;
     resultRewardsEl.innerHTML = "";

@@ -52,10 +52,10 @@
       return { mult: multCfg.neutral, relation: "neutral", label: "" };
     }
     if (atk.beats === defendType) {
-      return { mult: multCfg.advantage, relation: "advantage", label: "효과 굉장해! (1.5배)" };
+      return { mult: multCfg.advantage, relation: "advantage", label: "약점 명중! (1.5배)" };
     }
     if (atk.weakTo === defendType) {
-      return { mult: multCfg.disadvantage, relation: "disadvantage", label: "효과 별로... (0.5배)" };
+      return { mult: multCfg.disadvantage, relation: "disadvantage", label: "저항됨... (0.5배)" };
     }
     return { mult: multCfg.neutral, relation: "neutral", label: "" };
   }

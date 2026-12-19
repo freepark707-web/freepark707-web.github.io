@@ -3,44 +3,42 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>꼬룡이 몬스터 RPG · 포켓몬 배틀</title>
-    <link rel="stylesheet" href="styles.css?v=2" />
+    <title>꼬룡이 어드벤처 RPG</title>
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
     <main class="game-console">
-      <!-- 상단 게임기 HUD 바 -->
+      <!-- 상단 오리지널 꼬룡이 에메랄드-골드 HUD 바 -->
       <header class="game-topbar">
         <div class="brand-pill">
-          <span class="pokeball-mini" aria-hidden="true"></span>
+          <span class="dragon-egg-emblem" aria-hidden="true"></span>
           <strong>꼬룡이 RPG</strong>
           <span id="save-indicator" class="save-dot">💾 저장됨</span>
         </div>
         <div class="topbar-actions">
           <button type="button" id="btn-sfx" class="icon-btn" title="효과음 켜기/끄기">🔊</button>
           <button type="button" id="tab-map" class="tab-btn is-active">🗺️ 모험맵</button>
-          <button type="button" id="tab-dex" class="tab-btn">📕 도감 <span id="tab-dex-count">1/5</span></button>
+          <button type="button" id="tab-dex" class="tab-btn">📖 도감 <span id="tab-dex-count">1/5</span></button>
         </div>
       </header>
 
-      <!-- ===== 화면 1: 포켓몬 어드벤처 월드맵 ===== -->
+      <!-- ===== 화면 1: 꼬룡이 모험 섬 월드맵 ===== -->
       <section id="view-map" class="screen-view">
-        <!-- 비주얼 2D 모험 섬 월드맵 -->
         <div class="world-map-board" id="world-map-board">
           <div class="map-sky-banner">
             <span id="world-title">🌍 월드 1 · 꼬룡이 모험 섬</span>
             <span id="world-progress" class="map-badge">해금 1 / 5</span>
           </div>
 
-          <!-- 지형 + 구불구불 모험 경로 SVG -->
           <svg class="map-terrain-svg" viewBox="0 0 400 500" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="0%" stop-color="#0ea5e9" />
                 <stop offset="35%" stop-color="#7dd3fc" />
                 <stop offset="100%" stop-color="#bbf7d0" />
               </linearGradient>
               <linearGradient id="volcanoG" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#991b1b" />
+                <stop offset="0%" stop-color="#9a3412" />
                 <stop offset="100%" stop-color="#451a03" />
               </linearGradient>
               <linearGradient id="riverG" x1="0" y1="0" x2="1" y2="0">
@@ -49,34 +47,25 @@
                 <stop offset="100%" stop-color="#7dd3fc" />
               </linearGradient>
             </defs>
-            <!-- 하늘 & 초원 베이스 -->
             <rect width="400" height="500" fill="url(#skyG)" />
-            <!-- 원경 화산(보스 지역) -->
-            <polygon points="105,135 192,28 282,135" fill="url(#volcanoG)" opacity="0.88" />
-            <polygon points="172,54 192,28 214,54 202,64 184,64" fill="#fb923c" opacity="0.9" />
-            <!-- 신비 숲 언덕 -->
+            <polygon points="105,135 192,28 282,135" fill="url(#volcanoG)" opacity="0.9" />
+            <polygon points="172,54 192,28 214,54 202,64 184,64" fill="#fbbf24" opacity="0.92" />
             <ellipse cx="320" cy="185" rx="140" ry="72" fill="#15803d" opacity="0.88" />
             <ellipse cx="95" cy="245" rx="145" ry="76" fill="#f59e0b" opacity="0.45" />
-            <!-- 초록 들판 하단 -->
             <ellipse cx="200" cy="425" rx="260" ry="135" fill="#22c55e" />
             <ellipse cx="110" cy="395" rx="160" ry="85" fill="#4ade80" />
-            <!-- 굽이치는 거울 시냇물 -->
             <path d="M 410,305 C 310,295 250,355 150,340 C 70,328 20,360 -10,355 L -10,390 C 40,395 100,365 180,375 C 275,388 330,335 410,342 Z" fill="url(#riverG)" opacity="0.88" />
-            <!-- 구불구불한 모험 길 (스테이지 1 -> 2 -> 3 -> 4 -> 5 연결!) -->
             <path d="M 96,400 C 170,390 250,360 288,330 C 315,295 170,275 112,245 C 85,215 240,195 292,165 C 310,130 230,105 192,75"
                   fill="none" stroke="#fef3c7" stroke-width="14" stroke-linecap="round" opacity="0.85" />
             <path d="M 96,400 C 170,390 250,360 288,330 C 315,295 170,275 112,245 C 85,215 240,195 292,165 C 310,130 230,105 192,75"
                   fill="none" stroke="#d97706" stroke-width="4" stroke-dasharray="9 9" stroke-linecap="round" />
           </svg>
 
-          <!-- 5개 스테이지 노드 버튼이 지형 위에 동적 배치됨 -->
           <div id="stage-list" class="map-nodes-layer"></div>
-
-          <!-- 하단 현재 추천 스테이지 힌트 리본 -->
           <div id="map-hint-ribbon" class="map-hint-ribbon">⚔️ 빛나는 스테이지를 터치해 야생 꼬룡이와 배틀!</div>
         </div>
 
-        <!-- 하단 트레이너 파티 독 (출전 파트너 + 4형제 동료 교체) -->
+        <!-- 하단 꼬룡이 파티 독 -->
         <div class="trainer-dock">
           <div class="partner-row">
             <div id="active-avatar" class="sprite-box sprite-md"></div>
@@ -110,27 +99,26 @@
         </div>
       </section>
 
-      <!-- ===== 화면 2: 정통 포켓몬 턴제 배틀 ===== -->
+      <!-- ===== 화면 2: 턴제 배틀 아레나 ===== -->
       <section id="view-battle" class="screen-view" hidden>
-        <!-- 상단 Full-Bleed 배틀 필드 -->
         <div class="battle-stage" id="battle-stage" data-theme="meadow">
           <div class="battle-stage-top">
-            <button type="button" id="btn-battle-back" class="flee-btn">🏃 도망</button>
+            <button type="button" id="btn-battle-back" class="flee-btn">← 후퇴</button>
             <span id="battle-stage-name" class="stage-banner-pill">1. 낮잠 초원</span>
             <span id="battle-turn-badge" class="turn-pill">내 턴</span>
           </div>
 
-          <!-- 원경: 좌측 야생 스탯 플레이트 + 우측 야생 꼬룡이 발판 -->
+          <!-- 원경: 야생 꼬룡이 -->
           <div class="enemy-zone">
-            <div class="poke-plate is-enemy" id="enemy-card">
+            <div class="stat-plate is-enemy" id="enemy-card">
               <div class="plate-head">
                 <span class="plate-name" id="enemy-name">나룡이</span>
                 <span id="enemy-type-badge" class="type-pill">🌿 풀</span>
                 <span class="plate-lv" id="enemy-level">Lv.1</span>
               </div>
-              <div class="poke-hp-row">
+              <div class="hp-row">
                 <span class="hp-lbl">HP</span>
-                <div class="poke-hp-track"><div id="enemy-hp-fill" class="poke-hp-fill"></div></div>
+                <div class="hp-track"><div id="enemy-hp-fill" class="hp-fill"></div></div>
               </div>
               <div class="plate-foot">
                 <span id="enemy-hp-text">58 / 58</span>
@@ -146,12 +134,12 @@
             </div>
           </div>
 
-          <!-- 포획 몬스터볼 투척 애니메이션 레이어 -->
-          <div id="pokeball-fx" class="pokeball-fx" hidden>
-            <div class="dragonball-orb"></div>
+          <!-- 오리지널 꼬룡이 크리스탈 영입 애니메이션 레이어 -->
+          <div id="crystal-fx" class="crystal-fx" hidden>
+            <div class="dragon-crystal-orb"></div>
           </div>
 
-          <!-- 근경: 좌측 내 꼬룡이 발판 + 우측 내 스탯 플레이트 -->
+          <!-- 근경: 내 파트너 꼬룡이 -->
           <div class="player-zone">
             <div class="platform-wrap is-player">
               <div class="battle-pad is-player"></div>
@@ -160,15 +148,15 @@
               <div id="player-dmg-layer" class="dmg-layer"></div>
             </div>
 
-            <div class="poke-plate is-player" id="player-card">
+            <div class="stat-plate is-player" id="player-card">
               <div class="plate-head">
                 <span class="plate-name" id="player-name">꼬룡이</span>
                 <span id="player-type-badge" class="type-pill">🔥 불</span>
                 <span class="plate-lv" id="player-level">Lv.1</span>
               </div>
-              <div class="poke-hp-row">
+              <div class="hp-row">
                 <span class="hp-lbl">HP</span>
-                <div class="poke-hp-track"><div id="player-hp-fill" class="poke-hp-fill"></div></div>
+                <div class="hp-track"><div id="player-hp-fill" class="hp-fill"></div></div>
               </div>
               <div class="plate-foot">
                 <span id="player-hp-text">66 / 66</span>
@@ -179,12 +167,12 @@
           </div>
         </div>
 
-        <!-- 하단 포켓몬 배틀 커맨드 콘솔 -->
+        <!-- 하단 에메랄드-골드 배틀 커맨드 콘솔 -->
         <div class="battle-console">
           <div class="dialog-header">
             <span id="battle-matchup-pill" class="matchup-tag">🔥 불 &gt; 🌿 풀 · 1.5배 유리!</span>
           </div>
-          <div id="battle-log" class="poke-dialog">야생 나룡이가 나타났다! 어떤 기술을 쓸까?</div>
+          <div id="battle-log" class="battle-dialog">야생 나룡이를 만났다! 어떤 스킬을 쓸까?</div>
           <div class="move-grid">
             <button type="button" id="btn-skill-0" class="move-btn is-normal">
               <span class="move-name" id="skill-0-name">장난 박치기</span>
@@ -199,7 +187,7 @@
           </div>
         </div>
 
-        <!-- 승패 / 몬스터볼 잡기 / 레벨업 / 진화 오버레이 -->
+        <!-- 승패 / 크리스탈 영입 / 레벨업 / 진화 오버레이 -->
         <div id="battle-result-modal" class="result-modal" hidden>
           <div class="result-card">
             <div id="result-badge" class="result-badge">🎉 배틀 승리!</div>
@@ -211,21 +199,19 @@
         </div>
       </section>
 
-      <!-- ===== 화면 3: 빨간 포켓몬 도감 (Pokédex) ===== -->
+      <!-- ===== 화면 3: 오리지널 꼬룡이 드래곤 도감 (에메랄드 & 골드) ===== -->
       <section id="view-dex" class="screen-view" hidden>
-        <div class="pokedex-shell">
-          <div class="pokedex-top">
-            <div class="pokedex-lens-group">
-              <span class="pokedex-lens"></span>
-              <span class="pokedex-led is-red"></span>
-              <span class="pokedex-led is-yellow"></span>
-              <span class="pokedex-led is-green"></span>
+        <div class="dragon-dex-shell">
+          <div class="dragon-dex-top">
+            <div class="dex-crest-row">
+              <span class="dex-gem-emblem" aria-hidden="true">💎</span>
+              <div class="dex-title-wrap">
+                <strong>📖 꼬룡이 드래곤 도감</strong>
+                <span class="dex-sub-lbl">4원소 드래곤 수집 기록서</span>
+              </div>
+              <span id="dex-progress-text" class="dex-count">수집 1 / 5</span>
             </div>
-            <div class="pokedex-title-wrap">
-              <strong>📕 꼬룡이 몬스터 도감</strong>
-              <span id="dex-progress-text" class="pokedex-count">수집 1 / 5</span>
-            </div>
-            <div class="pokedex-bar"><div id="dex-bar-fill" class="pokedex-bar-fill"></div></div>
+            <div class="dex-bar"><div id="dex-bar-fill" class="dex-bar-fill"></div></div>
           </div>
           <div id="dex-grid" class="dex-grid"></div>
         </div>
@@ -233,12 +219,12 @@
     </main>
 
     <!-- Config -> 저장 -> 사운드 -> 게임 엔진 -->
-    <script src="balance.js?v=2"></script>
-    <script src="types.js?v=2"></script>
-    <script src="kkoryong.js?v=2"></script>
-    <script src="stages.js?v=2"></script>
-    <script src="storage.js?v=2"></script>
-    <script src="sfx.js?v=2"></script>
-    <script src="game.js?v=2"></script>
+    <script src="balance.js?v=3"></script>
+    <script src="types.js?v=3"></script>
+    <script src="kkoryong.js?v=3"></script>
+    <script src="stages.js?v=3"></script>
+    <script src="storage.js?v=3"></script>
+    <script src="sfx.js?v=3"></script>
+    <script src="game.js?v=3"></script>
   </body>
 </html>
