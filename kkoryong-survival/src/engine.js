@@ -49,9 +49,10 @@
   }
 
   class KkoryongSurvivalEngine {
-    constructor(canvas, radarCanvas, callbacks) {
+    constructor(canvas, radarCanvas, callbacks, canvas3d = null) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
+      this.canvas3d = canvas3d;
       this.radarCanvas = radarCanvas;
       this.rctx = radarCanvas ? radarCanvas.getContext("2d") : null;
       this.cb = callbacks || {};
@@ -60,6 +61,16 @@
       this.crates = [];
       this.wallBumpCd = 0;
 
+      this.renderer3d = (window.Kkoryong3DRenderer && canvas3d)
+        ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders)
+        : null;
+      this.saveState = window.SURV_STORAGE.load();
+      this.cameraMode = (this.saveState.cameraMode !== "top" && this.renderer3d && this.renderer3d.ready) ? "3d" : "top";
+      this.cameraYaw = 0; // 0 = 북쪽(-Y)을 향해 3D 눈밭 길을 걸어감!
+      if (this.canvas3d) {
+        this.canvas3d.style.display = this.cameraMode === "3d" ? "block" : "none";
+      }
+
       this.imgs = {};
       this.loadImage("arena", "assets/art/snow_village_arena.jpg");
       this.loadImage("duck", "assets/art/enemy_snow_duck.png");
@@ -67,7 +78,6 @@
       CFG.heroes.forEach((h) => this.loadImage(`hero_${h.id}`, h.imagePath));
 
       this.mode = "lobby"; // lobby | playing | levelup | gameover
-      this.saveState = window.SURV_STORAGE.load();
       this.hero = CFG.heroes.find((h) => h.id === this.saveState.heroId) || CFG.heroes[0];
 
       this.px = TILE_W * 1.5;
@@ -170,6 +180,36 @@
       this.dpr = dpr;
       this.canvas.width = Math.round(this.vw * dpr);
       this.canvas.height = Math.round(this.vh * dpr);
+      if (this.renderer3d && this.renderer3d.ready) {
+        this.renderer3d.resize(this.vw, this.vh);
+      }
+    }
+
+    setCameraMode(mode) {
+      const want3d = mode === "3d" && this.renderer3d && this.renderer3d.ready;
+      this.cameraMode = want3d ? "3d" : "top";
+      if (this.canvas3d) {
+        this.canvas3d.style.display = this.cameraMode === "3d" ? "block" : "none";
+      }
+      if (this.cameraMode === "3d" && this.renderer3d) {
+        this.renderer3d.camInitialized = false;
+        this.renderer3d.resize(this.vw, this.vh);
+      }
+      this.saveState.cameraMode = this.cameraMode;
+      window.SURV_STORAGE.save(this.saveState);
+      if (this.mode === "playing") {
+        this.showBanner(
+          this.cameraMode === "3d" ? "🚶 3D 백뷰 걸어가기 시점 전환!" : "🗺️ 클래식 탑뷰 시점 전환!",
+          1.8,
+        );
+      }
+      this.emitHud();
+      return this.cameraMode;
+    }
+
+    rotateCamera(deltaYaw) {
+      if (this.cameraMode !== "3d") return;
+      this.cameraYaw += deltaYaw;
     }
 
     getPermStats() {
@@ -296,7 +336,9 @@
       this.mode = "playing";
       this.px = TILE_W * 1.5;
       this.py = TILE_H * 0.5;
-      this.facingAngle = 0.25;
+      this.cameraYaw = 0; // 북쪽(-Y) 눈밭 마을 길을 향해 출발!
+      if (this.renderer3d) this.renderer3d.camInitialized = false;
+      this.facingAngle = -Math.PI * 0.5;
       this.facingLeft = false;
       this.maxHp = this.hero.maxHp + ps.hpBonus;
       this.hp = this.maxHp;
@@ -399,7 +441,7 @@
       return true;
     }
 
-    getMoveDirection() {
+    getRawInputDirection() {
       let dx = this.moveVec.x;
       let dy = this.moveVec.y;
       if (this.keys.ArrowLeft || this.keys.KeyA) dx -= 1;
@@ -409,6 +451,21 @@
       const len = Math.hypot(dx, dy);
       if (len > 1) { dx /= len; dy /= len; }
       return { x: dx, y: dy };
+    }
+
+    getMoveDirection() {
+      const raw = this.getRawInputDirection();
+      if (this.cameraMode !== "3d") return raw;
+      // 3D 백뷰 모드: 조이스틱 위(W)=카메라 정면 전진, 좌우(A/D)=카메라 기준 좌우 이동!
+      const yaw = this.cameraYaw || 0;
+      const sin = Math.sin(yaw);
+      const cos = Math.cos(yaw);
+      const fwd = -raw.y;
+      const right = raw.x;
+      return {
+        x: fwd * (-sin) + right * cos,
+        y: fwd * (-cos) + right * (-sin),
+      };
     }
 
     spawnEnemyAt(x, y, kind = "normal", bossTitle = "👑 프로스트 예티 킹") {
@@ -690,9 +747,14 @@
         this.spawnWaveEnemy("gold");
       }
 
-      // 1) 플레이어 360° 이동 / 대시 + 눈 발자국 + 건물 실물 충돌!
+      // 1) 플레이어 360° 이동 / 대시 + 3D 부드러운 시점 회전 + 눈 발자국 + 건물 실물 충돌!
       const prevPx = this.px;
       const prevPy = this.py;
+      const rawIn = this.getRawInputDirection();
+      if (this.cameraMode === "3d" && Math.abs(rawIn.x) > 0.16 && rawIn.y <= 0.35) {
+        // 원핸드 쾌적 주행: 좌우로 걸을 때 3D 카메라가 자연스럽게 회전!
+        this.cameraYaw -= rawIn.x * 1.15 * dtSec;
+      }
       const mv = this.getMoveDirection();
       const playerEnt = { x: this.px, y: this.py };
       const ultSpeedBoost = this.ultTimer > 0 ? 1.32 : 1.0;
@@ -1246,6 +1308,31 @@
       const vh = this.vh;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
+      if (this.cameraMode === "3d" && this.renderer3d && this.renderer3d.ready) {
+        this.renderer3d.render(this);
+        ctx.clearRect(0, 0, vw, vh);
+
+        // 3D 공간 좌표 -> 선명한 2D 데미지/크리티컬/골드 팝업 투영!
+        for (const ft of this.floatTexts) {
+          const pt = this.renderer3d.projectToScreen(ft.x, ft.y, 2.9 + (1 - ft.life) * 1.6);
+          if (!pt) continue;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+          ctx.font = ft.big ? "900 17px Pretendard, sans-serif" : "900 13.5px Pretendard, sans-serif";
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 4.5;
+          ctx.strokeText(ft.text, pt.x, pt.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, pt.x, pt.y);
+          ctx.restore();
+        }
+
+        this.renderScreenOverlays(ctx, vw, vh);
+        this.renderRadar();
+        return;
+      }
+
       const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * 10 : 0;
       const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * 10 : 0;
       const camX = this.px - vw * 0.5 + shakeX;
@@ -1495,6 +1582,11 @@
         ctx.beginPath(); ctx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2); ctx.fill();
       }
 
+      this.renderScreenOverlays(ctx, vw, vh);
+      this.renderRadar();
+    }
+
+    renderScreenOverlays(ctx, vw, vh) {
       if (this.bannerTimer > 0 && this.bannerText) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.bannerTimer * 1.8);
@@ -1530,8 +1622,6 @@
         ctx.fillStyle = `rgba(239, 68, 68, ${this.hitFlash})`;
         ctx.fillRect(0, 0, vw, vh);
       }
-
-      this.renderRadar();
     }
 
     drawCrate(ctx, cr) {
@@ -1648,6 +1738,23 @@
       rctx.fillStyle = "rgba(15, 23, 42, 0.78)";
       rctx.fillRect(0, 0, s, s);
 
+      // 3D 모드일 때는 위쪽 = 내가 바라보는 3D 정면이 되도록 레이더 회전 + 전방 시야 콘!
+      if (this.cameraMode === "3d") {
+        rctx.save();
+        rctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+        rctx.beginPath();
+        rctx.moveTo(c, c);
+        rctx.arc(c, c, r, -Math.PI * 0.72, -Math.PI * 0.28);
+        rctx.closePath();
+        rctx.fill();
+        rctx.restore();
+
+        rctx.save();
+        rctx.translate(c, c);
+        rctx.rotate(this.cameraYaw || 0);
+        rctx.translate(-c, -c);
+      }
+
       // 주변 건물/장애물 윤곽 표시!
       rctx.fillStyle = "rgba(148, 163, 184, 0.32)";
       for (const w of this.worldColliders) {
@@ -1701,6 +1808,7 @@
       rctx.fillStyle = "#facc15";
       rctx.beginPath(); rctx.moveTo(0, -7); rctx.lineTo(5, 5); rctx.lineTo(0, 2); rctx.lineTo(-5, 5); rctx.closePath(); rctx.fill();
       rctx.restore();
+      if (this.cameraMode === "3d") rctx.restore();
       rctx.restore();
 
       rctx.strokeStyle = "rgba(226, 232, 240, 0.78)";
@@ -1724,6 +1832,7 @@
       const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0) || null;
       this.cb.onHudUpdate({
         mode: this.mode,
+        cameraMode: this.cameraMode,
         hero: this.hero,
         hp: Math.round(this.hp),
         maxHp: this.maxHp,
@@ -1758,6 +1867,9 @@
       const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0);
       return {
         mode: this.mode,
+        cameraMode: this.cameraMode,
+        cameraYaw: Number((this.cameraYaw || 0).toFixed(2)),
+        has3D: !!(this.renderer3d && this.renderer3d.ready),
         heroId: this.hero.id,
         hp: Math.round(this.hp),
         maxHp: this.maxHp,

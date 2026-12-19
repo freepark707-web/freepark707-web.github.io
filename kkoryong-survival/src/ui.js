@@ -5,6 +5,7 @@
   const STORAGE = window.SURV_STORAGE;
   const SFX = window.SURV_SFX;
 
+  const surv3dCanvas = document.getElementById("surv-3d-canvas");
   const survCanvas = document.getElementById("surv-canvas");
   const radarCanvas = document.getElementById("radar-canvas");
   const hudLayer = document.getElementById("hud-layer");
@@ -26,8 +27,11 @@
   const bossBarFill = document.getElementById("boss-bar-fill");
   const bossBarTxt = document.getElementById("boss-bar-txt");
 
+  const btnCamMode = document.getElementById("btn-cam-mode");
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
+  const camOpt3d = document.getElementById("cam-opt-3d");
+  const camOptTop = document.getElementById("cam-opt-top");
   const joyZone = document.getElementById("joystick-zone");
   const joyKnob = document.getElementById("joy-knob");
   const btnUlt = document.getElementById("btn-ult");
@@ -116,6 +120,9 @@
     hudTime.textContent = fmtTime(info.elapsed);
     hudKills.textContent = info.kills;
     hudGold.textContent = `${info.runGold}G`;
+    if (btnCamMode && info.cameraMode) {
+      btnCamMode.textContent = info.cameraMode === "3d" ? "🎥" : "🗺️";
+    }
 
     if (info.boss) {
       bossBarWrap.hidden = false;
@@ -185,7 +192,14 @@
     onHudUpdate,
     onLevelUp,
     onGameOver,
-  });
+  }, surv3dCanvas);
+
+  function syncCameraButtons() {
+    const is3d = engine.cameraMode === "3d";
+    if (camOpt3d) camOpt3d.classList.toggle("is-active", is3d);
+    if (camOptTop) camOptTop.classList.toggle("is-active", !is3d);
+    if (btnCamMode) btnCamMode.textContent = is3d ? "🎥" : "🗺️";
+  }
 
   function refreshLobby() {
     recKills.textContent = saveState.bestKills;
@@ -215,6 +229,7 @@
 
     const cur = CFG.heroes.find((h) => h.id === saveState.heroId) || CFG.heroes[0];
     heroDesc.textContent = `${cur.icon} ${cur.name} [${cur.weaponName}] — ${cur.desc}`;
+    syncCameraButtons();
     renderArmory(lobbyArmory);
   }
 
@@ -242,6 +257,45 @@
   btnSfx.addEventListener("click", () => {
     btnSfx.textContent = SFX.toggleMute() ? "🔇" : "🔊";
   });
+  if (btnCamMode) {
+    btnCamMode.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setCameraMode(engine.cameraMode === "3d" ? "top" : "3d");
+      syncCameraButtons();
+    });
+  }
+  if (camOpt3d) {
+    camOpt3d.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setCameraMode("3d");
+      syncCameraButtons();
+    });
+  }
+  if (camOptTop) {
+    camOptTop.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setCameraMode("top");
+      syncCameraButtons();
+    });
+  }
+
+  // 3D 백뷰 모드: 화면 드래그(스와이프)로 자유롭게 360° 시점 회전!
+  let lookPointerId = null;
+  let lookLastX = 0;
+  survCanvas.addEventListener("pointerdown", (e) => {
+    if (engine.mode !== "playing" || engine.cameraMode !== "3d") return;
+    lookPointerId = e.pointerId;
+    lookLastX = e.clientX;
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== lookPointerId) return;
+    const dx = e.clientX - lookLastX;
+    lookLastX = e.clientX;
+    engine.rotateCamera(-dx * 0.0065);
+  });
+  const endLook = (e) => { if (e.pointerId === lookPointerId) lookPointerId = null; };
+  window.addEventListener("pointerup", endLook);
+  window.addEventListener("pointercancel", endLook);
 
   // 360° 가상 조이스틱
   let joyPointerId = null;
@@ -311,6 +365,7 @@
     if (e.code === "Space") { e.preventDefault(); engine.fireHeld = true; }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); engine.triggerDash(); }
     if (e.code === "KeyE" || e.code === "KeyQ") { e.preventDefault(); engine.triggerUltimate(); }
+    if (e.code === "KeyV") { e.preventDefault(); engine.setCameraMode(engine.cameraMode === "3d" ? "top" : "3d"); syncCameraButtons(); }
   });
   window.addEventListener("keyup", (e) => {
     engine.keys[e.code] = false;
@@ -331,6 +386,7 @@
     evolveMain: () => { engine.skillLevels.main_up = 4; engine.applySkillChoice("main_up"); },
     setMove: (x, y) => { engine.moveVec = { x, y }; },
     setFire: (on) => { engine.fireHeld = !!on; },
+    setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
     getState: () => engine.getState(),
   };
 })();

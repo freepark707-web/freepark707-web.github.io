@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
+  <canvas id="surv-3d-canvas"></canvas>
   <canvas id="surv-canvas"></canvas>
 
   <!-- ===== 🔫 Duck Survival 스타일 프로 HUD (V3 디테일판) ===== -->
@@ -53,6 +54,7 @@
         <canvas id="radar-canvas" width="96" height="96"></canvas>
       </div>
       <div class="radar-btns">
+        <button id="btn-cam-mode" class="mini-round-btn is-cam" type="button" title="시점 전환: 3D 걸어가기 ↔ 탑뷰 (V)">🎥</button>
         <button id="btn-sfx" class="mini-round-btn" type="button" title="소리/BGM">🔊</button>
         <button id="btn-lobby-back" class="mini-round-btn" type="button" title="영웅 선택">🏠</button>
       </div>
@@ -101,7 +103,7 @@
   <!-- ===== ❄️ 로비 / 영웅 선택 + 영구 골드 강화 아모리 ===== -->
   <div id="lobby-modal" class="modal-backdrop">
     <div class="modal-card lobby-card">
-      <div class="lobby-tag">❄️ 3D 눈밭 쿼터뷰 로그라이크 서바이벌</div>
+      <div class="lobby-tag">❄️ 3D 백뷰 걸어가기 &amp; 탑뷰 듀얼 시점 서바이벌</div>
       <h1 class="lobby-title">꼬룡이 서바이벌!</h1>
       <div class="lobby-records">
         <span>💀 최다 <b id="rec-kills">0</b></span>
@@ -113,11 +115,16 @@
       <div id="hero-grid" class="hero-grid"></div>
       <div id="hero-desc" class="hero-desc"></div>
 
+      <div class="cam-toggle-bar" role="group" aria-label="카메라 시점 선택">
+        <button id="cam-opt-3d" class="cam-opt-btn is-active" type="button">🚶 3D 걸어가기 (백뷰)</button>
+        <button id="cam-opt-top" class="cam-opt-btn" type="button">🗺️ 탑뷰 (위에서 보기)</button>
+      </div>
+
       <div class="armory-title">🛠️ 영구 강화 아모리 (골드로 영웅을 영구 강화!)</div>
       <div id="lobby-armory" class="armory-grid"></div>
 
       <button id="btn-start" class="btn-start-big" type="button">🔥 서바이벌 출격!!</button>
-      <div class="ctrl-tip">🕹️ 이동: 조이스틱(WASD) · 🎯 화염 오버드라이브(Space) · 🏃 대시(Shift) · 🐉 4형제 궁극기(E)</div>
+      <div class="ctrl-tip">🕹️ 이동: 조이스틱(WASD) · 🎥 시점전환(V) · 화면 드래그: 3D 시야 회전 · 🐉 궁극기(E)</div>
     </div>
   </div>
 
@@ -150,10 +157,12 @@
     </div>
   </div>
 
-  <script src="src/config.js?v=3"></script>
-  <script src="src/storage.js?v=3"></script>
-  <script src="src/sfx.js?v=3"></script>
-  <script src="src/engine.js?v=3"></script>
-  <script src="src/ui.js?v=3"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="src/config.js?v=4"></script>
+  <script src="src/storage.js?v=4"></script>
+  <script src="src/sfx.js?v=4"></script>
+  <script src="src/renderer3d.js?v=4"></script>
+  <script src="src/engine.js?v=4"></script>
+  <script src="src/ui.js?v=4"></script>
 </body>
 </html>
