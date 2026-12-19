@@ -22,6 +22,10 @@
   const hudExpFill = document.getElementById("hud-exp-fill");
   const hudExpTxt = document.getElementById("hud-exp-txt");
 
+  const missionHud = document.getElementById("mission-hud");
+  const missionBadge = document.getElementById("mission-badge");
+  const missionText = document.getElementById("mission-text");
+
   const bossBarWrap = document.getElementById("boss-bar-wrap");
   const bossBarName = document.getElementById("boss-bar-name");
   const bossBarFill = document.getElementById("boss-bar-fill");
@@ -30,8 +34,8 @@
   const btnCamMode = document.getElementById("btn-cam-mode");
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
-  const stageOptGoldmark = document.getElementById("stage-opt-goldmark");
-  const stageOptSnow = document.getElementById("stage-opt-snow");
+  const stageGrid = document.getElementById("stage-grid");
+  const stageDesc = document.getElementById("stage-desc");
   const camOptVamp = document.getElementById("cam-opt-vamp");
   const camOptTps = document.getElementById("cam-opt-tps");
   const camOptTop = document.getElementById("cam-opt-top");
@@ -46,10 +50,23 @@
   const recTime = document.getElementById("rec-time");
   const recLv = document.getElementById("rec-lv");
   const recGold = document.getElementById("rec-gold");
+  const recStamps = document.getElementById("rec-stamps");
   const heroGrid = document.getElementById("hero-grid");
   const heroDesc = document.getElementById("hero-desc");
   const lobbyArmory = document.getElementById("lobby-armory");
   const btnStart = document.getElementById("btn-start");
+
+  const stageclearModal = document.getElementById("stageclear-modal");
+  const scTitle = document.getElementById("sc-title");
+  const scStamp = document.getElementById("sc-stamp");
+  const scPostcard = document.getElementById("sc-postcard");
+  const scBonus = document.getElementById("sc-bonus");
+  const scKills = document.getElementById("sc-kills");
+  const scTime = document.getElementById("sc-time");
+  const scTotalGold = document.getElementById("sc-total-gold");
+  const btnNextStage = document.getElementById("btn-next-stage");
+  const btnEndless = document.getElementById("btn-endless");
+  const btnScLobby = document.getElementById("btn-sc-lobby");
 
   const levelupModal = document.getElementById("levelup-modal");
   const lvupTitle = document.getElementById("lvup-title");
@@ -127,6 +144,13 @@
       btnCamMode.textContent = info.cameraMode === "vamp3d" ? "⚔️" : info.cameraMode === "tps3d" ? "🚶" : "🗺️";
     }
 
+    if (info.mission && missionHud) {
+      missionHud.classList.toggle("is-boss", info.mission.phase === "boss");
+      missionHud.classList.toggle("is-portal", info.mission.phase === "portal");
+      if (missionBadge) missionBadge.textContent = info.mission.badge;
+      if (missionText) missionText.textContent = info.mission.title;
+    }
+
     if (info.boss) {
       bossBarWrap.hidden = false;
       bossBarName.textContent = info.boss.name;
@@ -177,10 +201,34 @@
     levelupModal.hidden = false;
   }
 
+  let nextStageToLaunch = "hotungmau";
+
+  function onStageClear(res) {
+    saveState = res.saveState;
+    levelupModal.hidden = true;
+    const st = res.stage || {};
+    nextStageToLaunch = st.nextStageId || "goldmark";
+    const nextCfg = (CFG.stages || []).find((x) => x.id === nextStageToLaunch);
+    if (scTitle) scTitle.textContent = `${st.icon || "🏙️"} ${st.name || "지역"} 해방 완료!`;
+    if (scStamp) scStamp.textContent = `🛂 ${st.stampLabel || "STAMPED"} · CLEAR!`;
+    if (scPostcard) scPostcard.textContent = st.postcard || st.desc || "";
+    if (scBonus) scBonus.textContent = `+${res.bonusGold}G`;
+    if (scKills) scKills.textContent = `${res.kills}마리`;
+    if (scTime) scTime.textContent = fmtTime(res.timeSec);
+    if (scTotalGold) scTotalGold.textContent = `${saveState.gold}G`;
+    if (btnNextStage) {
+      btnNextStage.textContent = nextCfg
+        ? `🚀 다음 지역 출격! (${nextCfg.shortName})`
+        : "🚀 다음 지역 출격!";
+    }
+    if (stageclearModal) stageclearModal.hidden = false;
+  }
+
   function onGameOver(res) {
     saveState = res.saveState;
     hudLayer.hidden = true;
     levelupModal.hidden = true;
+    if (stageclearModal) stageclearModal.hidden = true;
     goBestBadge.hidden = !res.isNewBest;
     goKills.textContent = `${res.kills}마리`;
     goTime.textContent = fmtTime(res.timeSec);
@@ -194,6 +242,7 @@
   const engine = new window.KkoryongSurvivalEngine(survCanvas, radarCanvas, {
     onHudUpdate,
     onLevelUp,
+    onStageClear,
     onGameOver,
   }, surv3dCanvas);
 
@@ -203,10 +252,37 @@
     if (camOptTps) camOptTps.classList.toggle("is-active", m === "tps3d");
     if (camOptTop) camOptTop.classList.toggle("is-active", m === "top");
     if (btnCamMode) btnCamMode.textContent = m === "vamp3d" ? "⚔️" : m === "tps3d" ? "🚶" : "🗺️";
+  }
 
-    const st = engine.stageId || "goldmark";
-    if (stageOptGoldmark) stageOptGoldmark.classList.toggle("is-active", st === "goldmark");
-    if (stageOptSnow) stageOptSnow.classList.toggle("is-active", st === "snow");
+  function renderStageSelector() {
+    if (!stageGrid) return;
+    const stages = CFG.stages || [];
+    const cleared = (saveState && saveState.clearedStages) || {};
+    const curId = engine.stageId || "goldmark";
+    stageGrid.innerHTML = "";
+    stages.forEach((st) => {
+      const isCle = !!cleared[st.id];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = `stage-opt-${st.id}`;
+      btn.className = "stage-opt-btn" + (st.id === curId ? " is-active" : "") + (isCle ? " is-cleared" : "");
+      btn.innerHTML = `<span>${st.shortName}</span><small>${isCle ? "🛂 스탬프 획득!" : `🪙보상 ${st.rewardMult}x`}</small>`;
+      btn.addEventListener("click", () => {
+        SFX.unlock();
+        engine.setStage(st.id);
+        saveState.stageId = st.id;
+        renderStageSelector();
+      });
+      stageGrid.appendChild(btn);
+    });
+    const curSt = stages.find((s) => s.id === curId) || stages[0];
+    if (stageDesc && curSt) {
+      stageDesc.textContent = `${curSt.country} · ${curSt.desc}`;
+    }
+    if (recStamps) {
+      const cnt = stages.filter((s) => cleared[s.id]).length;
+      recStamps.textContent = `${cnt}/${stages.length}`;
+    }
   }
 
   function refreshLobby() {
@@ -237,6 +313,7 @@
 
     const cur = CFG.heroes.find((h) => h.id === saveState.heroId) || CFG.heroes[0];
     heroDesc.textContent = `${cur.icon} ${cur.name} [${cur.weaponName}] — ${cur.desc}`;
+    renderStageSelector();
     syncCameraButtons();
     renderArmory(lobbyArmory);
   }
@@ -245,6 +322,7 @@
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
+    if (stageclearModal) stageclearModal.hidden = true;
     hudLayer.hidden = false;
     engine.startGame(saveState);
   }
@@ -254,6 +332,7 @@
     hudLayer.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
+    if (stageclearModal) stageclearModal.hidden = true;
     lobbyModal.hidden = false;
     refreshLobby();
   }
@@ -262,6 +341,24 @@
   btnRetry.addEventListener("click", startBattle);
   btnChangeHero.addEventListener("click", openLobby);
   btnLobbyBack.addEventListener("click", openLobby);
+  if (btnNextStage) {
+    btnNextStage.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setStage(nextStageToLaunch);
+      saveState.stageId = nextStageToLaunch;
+      startBattle();
+    });
+  }
+  if (btnEndless) {
+    btnEndless.addEventListener("click", () => {
+      SFX.unlock();
+      if (stageclearModal) stageclearModal.hidden = true;
+      engine.continueEndless();
+    });
+  }
+  if (btnScLobby) {
+    btnScLobby.addEventListener("click", openLobby);
+  }
   btnSfx.addEventListener("click", () => {
     btnSfx.textContent = SFX.toggleMute() ? "🔇" : "🔊";
   });
@@ -269,22 +366,6 @@
     btnCamMode.addEventListener("click", () => {
       SFX.unlock();
       engine.cycleCameraMode();
-      syncCameraButtons();
-    });
-  }
-  if (stageOptGoldmark) {
-    stageOptGoldmark.addEventListener("click", () => {
-      SFX.unlock();
-      engine.setStage("goldmark");
-      saveState.stageId = "goldmark";
-      syncCameraButtons();
-    });
-  }
-  if (stageOptSnow) {
-    stageOptSnow.addEventListener("click", () => {
-      SFX.unlock();
-      engine.setStage("snow");
-      saveState.stageId = "snow";
       syncCameraButtons();
     });
   }
@@ -422,7 +503,7 @@
     setMove: (x, y) => { engine.moveVec = { x, y }; },
     setFire: (on) => { engine.fireHeld = !!on; },
     setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
-    setStage: (id) => { const s = engine.setStage(id); saveState.stageId = s; syncCameraButtons(); return s; },
+    setStage: (id) => { const s = engine.setStage(id); saveState.stageId = s; renderStageSelector(); syncCameraButtons(); return s; },
     getState: () => engine.getState(),
   };
 })();

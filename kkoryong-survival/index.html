@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <canvas id="surv-3d-canvas"></canvas>
@@ -36,6 +36,12 @@
           <span id="hud-wave">WAVE 1</span> · ⏱️ <b id="hud-time">00:00</b> · 💀 <b id="hud-kills">0</b> · 🪙 <b id="hud-gold">0</b>
         </div>
       </div>
+    </div>
+
+    <!-- 상단 중앙 탐험 미션 트래커 (3곳 거점 해결 -> 보스 -> 탈출 게이트!) -->
+    <div id="mission-hud" class="mission-hud">
+      <span id="mission-badge" class="mission-badge">🧭 탐험 0/3</span>
+      <span id="mission-text" class="mission-text">💎 사파이어 분수 전력 복구</span>
     </div>
 
     <!-- 상단 중앙 보스 전용 HP 바 (보스 출격 시 표시!) -->
@@ -103,22 +109,21 @@
   <!-- ===== ❄️ 로비 / 영웅 선택 + 영구 골드 강화 아모리 ===== -->
   <div id="lobby-modal" class="modal-backdrop">
     <div class="modal-card lobby-card">
-      <div class="lobby-tag">🏙️ 하노이 골드마크시티 &amp; ❄️ 눈밭 마을 3D 서바이벌</div>
+      <div class="lobby-tag">✈️ 꼬룡이 월드투어 · 탐험 &amp; 거점 해결 3D 서바이벌</div>
       <h1 class="lobby-title">꼬룡이 서바이벌!</h1>
       <div class="lobby-records">
         <span>💀 최다 <b id="rec-kills">0</b></span>
         <span>⏱️ 최장 <b id="rec-time">00:00</b></span>
         <span>⭐ Lv.<b id="rec-lv">1</b></span>
-        <span>🪙 골드 <b id="rec-gold">0</b></span>
+        <span>🪙 <b id="rec-gold">0G</b></span>
+        <span>🛂 <b id="rec-stamps">0/3</b></span>
       </div>
 
       <div id="hero-grid" class="hero-grid"></div>
       <div id="hero-desc" class="hero-desc"></div>
 
-      <div class="stage-toggle-bar" role="group" aria-label="전투 지역 선택">
-        <button id="stage-opt-goldmark" class="stage-opt-btn is-active" type="button">🏙️ 하노이 골드마크시티</button>
-        <button id="stage-opt-snow" class="stage-opt-btn" type="button">❄️ 겨울 눈밭 마을</button>
-      </div>
+      <div id="stage-grid" class="stage-toggle-bar is-3col" role="group" aria-label="전투 지역 선택"></div>
+      <div id="stage-desc" class="stage-desc"></div>
 
       <div class="cam-toggle-bar" role="group" aria-label="카메라 각도 선택">
         <button id="cam-opt-vamp" class="cam-opt-btn is-active" type="button">⚔️ 3D 뱀서뷰 (58°)</button>
@@ -143,6 +148,27 @@
     </div>
   </div>
 
+  <!-- ===== 🎉 스테이지 클리어 + 🛂 여권 스탬프 & 다음 지역 이동 모달 ===== -->
+  <div id="stageclear-modal" class="modal-backdrop" hidden>
+    <div class="modal-card stageclear-card">
+      <div class="lvup-badge">🎉 STAGE CLEAR! · 🛂 여권 스탬프 획득!</div>
+      <h2 id="sc-title" class="go-title">🏙️ 하노이 골드마크시티 해방 완료!</h2>
+      <div id="sc-stamp" class="passport-stamp">HANOI · GOLDMARK</div>
+      <div id="sc-postcard" class="hero-desc"></div>
+      <div class="go-stats">
+        <div class="go-stat"><span>🏆 클리어 보너스</span><b id="sc-bonus">+180G</b></div>
+        <div class="go-stat"><span>💀 처치 수</span><b id="sc-kills">0</b></div>
+        <div class="go-stat"><span>⏱️ 클리어 시간</span><b id="sc-time">00:00</b></div>
+        <div class="go-stat"><span>🪙 보유 골드</span><b id="sc-total-gold">0G</b></div>
+      </div>
+      <div class="go-actions">
+        <button id="btn-next-stage" class="btn-start-big" type="button">🚀 다음 지역 출격!</button>
+        <button id="btn-endless" class="btn-sec" type="button">🔥 계속 남아서 무한 파밍하기</button>
+        <button id="btn-sc-lobby" class="btn-sec" type="button">🏠 로비 / 영구 강화</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== 💀 전투 종료 결과 + 즉시 골드 강화 모달 ===== -->
   <div id="gameover-modal" class="modal-backdrop" hidden>
     <div class="modal-card gameover-card">
@@ -164,11 +190,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=9"></script>
-  <script src="src/storage.js?v=9"></script>
-  <script src="src/sfx.js?v=9"></script>
-  <script src="src/renderer3d.js?v=9.1"></script>
-  <script src="src/engine.js?v=9"></script>
-  <script src="src/ui.js?v=9"></script>
+  <script src="src/config.js?v=10"></script>
+  <script src="src/storage.js?v=10"></script>
+  <script src="src/sfx.js?v=10"></script>
+  <script src="src/renderer3d.js?v=10"></script>
+  <script src="src/engine.js?v=10"></script>
+  <script src="src/ui.js?v=10"></script>
 </body>
 </html>

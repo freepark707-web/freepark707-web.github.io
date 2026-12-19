@@ -125,6 +125,19 @@
     justDodge() {
       [784, 1046, 1568].forEach((f, i) => tone(f, 0.11, "triangle", 0.19, i * 0.035));
     },
+    captureTick(progress = 0.5) {
+      const f = 440 + Math.round(progress * 480);
+      tone(f, 0.055, "sine", 0.11, 0, f * 1.08);
+    },
+    missionComplete() {
+      [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.16, "triangle", 0.22, i * 0.06));
+    },
+    portalOpen() {
+      [392, 523, 659, 784, 1046, 1568].forEach((f, i) => tone(f, 0.22, "sine", 0.2, i * 0.07));
+    },
+    stageClear() {
+      [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.24, "triangle", 0.24, i * 0.065));
+    },
     heal() { [587, 880, 1175].forEach((f, i) => tone(f, 0.14, "sine", 0.18, i * 0.05)); },
     gameOver() { [392, 349, 311, 261].forEach((f, i) => tone(f, 0.24, "triangle", 0.2, i * 0.12)); },
   };

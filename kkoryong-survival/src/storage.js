@@ -5,7 +5,7 @@
 
   function createDefault() {
     return {
-      version: 9,
+      version: 10,
       bestKills: 0,
       bestTimeSec: 0,
       bestLevel: 1,
@@ -13,6 +13,7 @@
       heroId: "kkoryong",
       stageId: "goldmark",
       cameraMode: "vamp3d",
+      clearedStages: {},
       permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0 },
     };
   }
@@ -28,8 +29,9 @@
         ? raw.cameraMode
         : "vamp3d";
       const pu = raw.permUpgrades || {};
+      const cs = (raw.clearedStages && typeof raw.clearedStages === "object") ? { ...raw.clearedStages } : {};
       return {
-        version: 9,
+        version: 10,
         bestKills: Math.max(0, Number(raw.bestKills) || 0),
         bestTimeSec: Math.max(0, Number(raw.bestTimeSec) || 0),
         bestLevel: Math.max(1, Number(raw.bestLevel) || 1),
@@ -37,6 +39,7 @@
         heroId: validHero,
         stageId: validStage,
         cameraMode: validCam,
+        clearedStages: cs,
         permUpgrades: {
           atk: Math.max(0, Math.min(10, Number(pu.atk) || 0)),
           hp: Math.max(0, Math.min(10, Number(pu.hp) || 0)),
@@ -86,5 +89,14 @@
     return { state: st, isNewBest };
   }
 
-  window.SURV_STORAGE = { load, save, reset, getUpgradeCost, buyPermUpgrade, recordResult };
+  function recordStageClear(st, stageId, bonusGold = 0) {
+    if (!st.clearedStages || typeof st.clearedStages !== "object") st.clearedStages = {};
+    const firstClear = !st.clearedStages[stageId];
+    st.clearedStages[stageId] = (st.clearedStages[stageId] || 0) + 1;
+    st.gold += Math.max(0, Math.floor(bonusGold || 0));
+    save(st);
+    return { state: st, firstClear };
+  }
+
+  window.SURV_STORAGE = { load, save, reset, getUpgradeCost, buyPermUpgrade, recordResult, recordStageClear };
 })();

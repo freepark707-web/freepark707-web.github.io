@@ -62,7 +62,8 @@
       this.wallBumpCd = 0;
 
       this.saveState = window.SURV_STORAGE.load();
-      this.stageId = (this.saveState && this.saveState.stageId === "snow") ? "snow" : "goldmark";
+      const savedStage = this.saveState && this.saveState.stageId;
+      this.stageId = (savedStage === "snow" || savedStage === "hotungmau") ? savedStage : "goldmark";
       this.renderer3d = (window.Kkoryong3DRenderer && canvas3d)
         ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders, this.stageId)
         : null;
@@ -81,6 +82,13 @@
       this.edgeThreats = { top: 0, bottom: 0, left: 0, right: 0 };
       this.rearDanger = false;
       this.justDodgeCount = 0;
+
+      // 🧭 탐험·수색·현장 해결 미션 & 3D 이동 포탈 상태
+      this.missions = [];
+      this.stagePhase = "explore"; // explore | boss | portal | endless
+      this.stageBossSpawned = false;
+      this.stageClearedThisRun = false;
+      this.exitPortal = { open: false, x: 0, y: 0, radius: 92, holdSec: 0 };
       if (this.canvas3d) {
         this.canvas3d.style.display = this.is3DMode() ? "block" : "none";
       }
@@ -88,6 +96,7 @@
       this.imgs = {};
       this.loadImage("arena_snow", "assets/art/snow_village_arena.jpg");
       this.loadImage("arena_goldmark", "assets/art/goldmark_hanoi_arena.jpg");
+      this.loadImage("arena_hotungmau", "assets/art/hotungmau_road_arena.jpg");
       this.loadImage("duck", "assets/art/enemy_snow_duck.png");
       this.loadImage("boss", "assets/art/enemy_frost_boss.png");
       CFG.heroes.forEach((h) => {
@@ -273,7 +282,7 @@
     }
 
     setStage(stageId) {
-      this.stageId = stageId === "snow" ? "snow" : "goldmark";
+      this.stageId = (stageId === "snow" || stageId === "hotungmau") ? stageId : "goldmark";
       this.saveState.stageId = this.stageId;
       window.SURV_STORAGE.save(this.saveState);
       if (this.renderer3d && this.renderer3d.ready) {
@@ -284,6 +293,237 @@
         this.showBanner(`${st.icon || "🗺️"} ${st.name} 지역으로 전환!`, 2.2);
       }
       return this.stageId;
+    }
+
+    findOpenPoint(targetX, targetY, pad = 52) {
+      const clampX = (x) => Math.max(130, Math.min(WORLD_W - 130, x));
+      const clampY = (y) => Math.max(130, Math.min(WORLD_H - 130, y));
+      const tx = clampX(targetX);
+      const ty = clampY(targetY);
+      if (!this.isPointBlocked(tx, ty, pad)) return { x: tx, y: ty };
+      for (let rad = 55; rad <= 420; rad += 45) {
+        for (let a = 0; a < 12; a += 1) {
+          const ang = (Math.PI * 2 * a) / 12;
+          const cx = clampX(tx + Math.cos(ang) * rad);
+          const cy = clampY(ty + Math.sin(ang) * rad);
+          if (!this.isPointBlocked(cx, cy, pad)) return { x: cx, y: cy };
+        }
+      }
+      return { x: this.px + 180, y: this.py };
+    }
+
+    initStageMissions() {
+      const stCfg = this.getStageConfig();
+      const defs = stCfg.missions || [];
+      const mult = stCfg.rewardMult || 1.0;
+      this.missions = [];
+      this.stagePhase = "explore";
+      this.stageBossSpawned = false;
+      this.stageClearedThisRun = false;
+      this.exitPortal = { open: false, x: this.px, y: this.py - 220, radius: 94, holdSec: 0 };
+
+      defs.forEach((def, idx) => {
+        let pt = this.findOpenPoint(def.rx * WORLD_W, def.ry * WORLD_H, 54);
+        // 시작 지점과 너무 가까우면 조금 떨어뜨려 탐험하는 재미 확보!
+        if (Math.hypot(pt.x - this.px, pt.y - this.py) < 230) {
+          const ang = (idx * 2.1) + 0.6;
+          pt = this.findOpenPoint(this.px + Math.cos(ang) * 320, this.py + Math.sin(ang) * 320, 54);
+        }
+        const m = {
+          id: def.id,
+          type: def.type,
+          icon: def.icon,
+          title: def.title,
+          hint: def.hint,
+          fact: def.fact,
+          x: pt.x,
+          y: pt.y,
+          radius: 92,
+          progress: 0,
+          needSec: 3.0,
+          done: false,
+          playerInside: false,
+          tickCd: 0,
+          surgeCd: 0.9,
+          eliteRef: null,
+        };
+        if (def.type === "elite") {
+          const hp = Math.round(780 * mult);
+          const elite = {
+            x: pt.x,
+            y: pt.y,
+            kind: "dash",
+            isBoss: false,
+            isMissionElite: true,
+            missionId: def.id,
+            bossTitle: `🛡️ ${def.title}`,
+            radius: 34,
+            hp,
+            maxHp: hp,
+            speed: 2.05,
+            damage: 250,
+            hitCd: 0,
+            slowTimer: 0,
+            hurtFlash: 0,
+            wobble: Math.random() * Math.PI * 2,
+            aiState: "chase",
+            aiTimer: 2.0,
+            chargeDir: { x: 1, y: 0 },
+            bossPattern: 0,
+          };
+          this.enemies.push(elite);
+          m.eliteRef = elite;
+        }
+        this.missions.push(m);
+      });
+    }
+
+    completeMission(m) {
+      if (!m || m.done) return;
+      m.done = true;
+      m.playerInside = false;
+      const stCfg = this.getStageConfig();
+      const mult = stCfg.rewardMult || 1.0;
+      const bonusGold = Math.round(55 * mult);
+      this.runGold += bonusGold;
+
+      if (SFX.missionComplete) SFX.missionComplete();
+      else SFX.levelUp();
+      this.spawnBurst(m.x, m.y, "#facc15", 30);
+      this.floatTexts.push({
+        x: m.x,
+        y: m.y - 44,
+        text: `${m.icon} 해결! +${bonusGold}G`,
+        color: "#fde047",
+        life: 1.4,
+        big: true,
+      });
+
+      // 지역 특산물 회복 음식 드롭! (🍜 쌀국수 / 🥖 반미 / ☕ 쓰어다 커피!)
+      this.gems.push({ kind: "medkit", x: m.x + 28, y: m.y + 18, val: Math.round(this.maxHp * 0.28) });
+      this.showBanner(m.fact || `${m.icon} ${m.title} 해결 완료!`, 3.6);
+
+      // 대량 보너스 경험치 지급
+      this.grantExp(Math.round(this.expNeed * 0.62));
+
+      // 3개 미션 모두 해결 시 -> 지역 수호 보스 소환!!
+      const allDone = this.missions.length > 0 && this.missions.every((x) => x.done);
+      if (allDone && !this.stageBossSpawned) {
+        this.stageBossSpawned = true;
+        this.stagePhase = "boss";
+        const bossTitle = stCfg.bossName || "👑 지역 수호 보스";
+        const bPt = this.findOpenPoint(this.px, this.py - 300, 56);
+        this.spawnEnemyAt(bPt.x, bPt.y, "boss", bossTitle);
+        SFX.bossWarn();
+        this.shakeTimer = 0.5;
+        this.showBanner(`⚠️ 모든 거점 해결! ${bossTitle} 출현!! 격파하여 이동 게이트를 열어라!`, 4.0);
+      }
+      this.emitHud();
+    }
+
+    openExitPortal(nearX, nearY) {
+      if (this.exitPortal && this.exitPortal.open) return;
+      const stCfg = this.getStageConfig();
+      const pt = this.findOpenPoint(nearX + 180, nearY - 120, 62);
+      this.exitPortal = { open: true, x: pt.x, y: pt.y, radius: 94, holdSec: 0 };
+      this.stagePhase = "portal";
+      if (SFX.portalOpen) SFX.portalOpen();
+      else SFX.chestOpen();
+      this.spawnBurst(pt.x, pt.y, "#4ade80", 34);
+      this.showBanner(`${stCfg.portalLabel || "🚪 이동 게이트"} 오픈! 게이트로 들어가거나 무한 파밍하세요!`, 4.2);
+      this.emitHud();
+    }
+
+    updateMissionsAndPortal(dtSec) {
+      // 1) 미션 3곳 체크 (점령 존 / 엘리트 수호 몹 위치 추적)
+      for (const m of this.missions) {
+        if (m.done) continue;
+        if (m.type === "elite") {
+          if (m.eliteRef && m.eliteRef.hp > 0) {
+            m.x = m.eliteRef.x;
+            m.y = m.eliteRef.y;
+          } else {
+            this.completeMission(m);
+          }
+          continue;
+        }
+        // 점령 미션 ("capture"): 원 안에 들어가 3초간 버티면 해결!
+        const dist = Math.hypot(this.px - m.x, this.py - m.y);
+        if (dist <= m.radius) {
+          m.playerInside = true;
+          m.progress = Math.min(m.needSec, m.progress + dtSec);
+          m.tickCd -= dtSec;
+          if (m.tickCd <= 0) {
+            m.tickCd = 0.34;
+            if (SFX.captureTick) SFX.captureTick(m.progress / m.needSec);
+            this.spawnBurst(m.x + (Math.random() - 0.5) * 36, m.y + (Math.random() - 0.5) * 36, "#4ade80", 4);
+          }
+          // 점령 중엔 긴박하게 적 1마리씩 몰려옴!
+          m.surgeCd -= dtSec;
+          if (m.surgeCd <= 0 && this.enemies.length < 38) {
+            m.surgeCd = 1.05;
+            this.spawnWaveEnemy(Math.random() < 0.3 ? "dash" : "normal");
+          }
+          if (m.progress >= m.needSec) {
+            this.completeMission(m);
+          }
+        } else {
+          m.playerInside = false;
+          if (m.progress > 0) {
+            m.progress = Math.max(0, m.progress - dtSec * 0.25);
+          }
+        }
+      }
+
+      // 2) 🚪 3D 탈출/이동 포탈 게이트 진입 체크 (1.4초 머물면 클리어 모달 오픈!)
+      if (this.exitPortal && this.exitPortal.open && !this.stageClearedThisRun) {
+        const d = Math.hypot(this.px - this.exitPortal.x, this.py - this.exitPortal.y);
+        if (d <= this.exitPortal.radius) {
+          this.exitPortal.holdSec += dtSec;
+          if (Math.random() < 0.45) {
+            this.spawnBurst(this.exitPortal.x, this.exitPortal.y, "#fde047", 2);
+          }
+          if (this.exitPortal.holdSec >= 1.4) {
+            this.stageClearedThisRun = true;
+            this.triggerStageClear();
+          }
+        } else if (this.exitPortal.holdSec > 0) {
+          this.exitPortal.holdSec = Math.max(0, this.exitPortal.holdSec - dtSec * 0.8);
+        }
+      }
+    }
+
+    triggerStageClear() {
+      const stCfg = this.getStageConfig();
+      const bonusGold = stCfg.clearBonusGold || 180;
+      this.mode = "stageclear";
+      if (SFX.stageClear) SFX.stageClear();
+      else SFX.chestOpen();
+      const { firstClear } = window.SURV_STORAGE.recordStageClear(this.saveState, this.stageId, bonusGold);
+      const timeInt = Math.floor(this.elapsed);
+      window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold);
+      this.emitHud();
+      if (typeof this.cb.onStageClear === "function") {
+        this.cb.onStageClear({
+          stage: stCfg,
+          firstClear,
+          bonusGold,
+          runGold: this.runGold,
+          kills: this.kills,
+          timeSec: timeInt,
+          level: this.level,
+          saveState: this.saveState,
+        });
+      }
+    }
+
+    continueEndless() {
+      this.mode = "playing";
+      this.stagePhase = "endless";
+      if (this.exitPortal) this.exitPortal.open = false;
+      this.invulnTimer = 2.0;
+      this.showBanner("🔥 무한 파밍 모드 돌입!! 끝없이 골드와 최고 기록에 도전하라!", 3.2);
+      this.emitHud();
     }
 
     selectHero(heroId) {
@@ -476,7 +716,8 @@
       if (this.renderer3d && this.renderer3d.ready) {
         this.renderer3d.setStage(this.stageId);
       }
-      this.showBanner(`${this.hero.icon} ${this.hero.name} · ${stCfg.startBanner}`, 2.8);
+      this.initStageMissions();
+      this.showBanner(`${this.hero.icon} ${this.hero.name} · ${stCfg.startBanner}`, 3.2);
       this.emitHud();
     }
 
@@ -658,22 +899,32 @@
       }
 
       if (e.hp <= 0) {
+        const stMult = (this.getStageConfig().rewardMult || 1.0);
         this.kills += 1;
-        this.runGold += e.isBoss ? 150 : e.kind === "gold" ? 80 : 4;
+        this.runGold += Math.round((e.isBoss ? 150 : e.isMissionElite ? 70 : e.kind === "gold" ? 80 : 4) * stMult);
         this.streakCount += 1;
         this.streakTimer = 3.2;
         this.checkKillStreak();
 
         SFX.kill();
-        this.spawnBurst(e.x, e.y, e.isBoss ? "#facc15" : e.kind === "gold" ? "#fde047" : "#86efac", e.isBoss ? 38 : 11);
+        this.spawnBurst(e.x, e.y, e.isBoss ? "#facc15" : e.isMissionElite ? "#e879f9" : e.kind === "gold" ? "#fde047" : "#86efac", e.isBoss ? 38 : e.isMissionElite ? 28 : 11);
+
+        if (e.isMissionElite && e.missionId) {
+          const mm = this.missions.find((m) => m.id === e.missionId);
+          if (mm && !mm.done) this.completeMission(mm);
+        }
 
         if (e.isBoss || e.kind === "gold") {
           // 🎁 황금 보물 상자 드롭!
-          this.gems.push({ kind: "chest", x: e.x, y: e.y, val: e.isBoss ? 150 : 75, isBossChest: e.isBoss });
+          this.gems.push({ kind: "chest", x: e.x, y: e.y, val: Math.round((e.isBoss ? 150 : 75) * stMult), isBossChest: e.isBoss });
           if (e.isBoss) {
             this.hitStopUntil = performance.now() + 90;
             this.shakeTimer = 0.45;
-            this.showBanner("🎉 BOSS DEFEATED!! 황금 보물 상자를 주우세요!!", 3.2);
+            if (!this.stageClearedThisRun && !(this.exitPortal && this.exitPortal.open)) {
+              this.openExitPortal(e.x, e.y);
+            } else {
+              this.showBanner("🎉 BOSS DEFEATED!! 황금 보물 상자를 주우세요!!", 3.2);
+            }
           }
         } else {
           this.gems.push({ kind: "exp", x: e.x, y: e.y, val: e.kind === "normal" ? 26 : 38 });
@@ -821,7 +1072,7 @@
             this.waveIdx = i;
             const w = CFG.waves[i];
             this.showBanner(w.title, 2.8);
-            if (w.spawnBoss && !this.bossSpawnedWave[w.wave]) {
+            if (w.spawnBoss && !this.bossSpawnedWave[w.wave] && this.stagePhase === "endless") {
               this.bossSpawnedWave[w.wave] = true;
               this.spawnWaveEnemy("boss", w.bossName || "👑 프로스트 예티 킹");
             }
@@ -1339,8 +1590,10 @@
         }
       }
 
-      // 9.5) 🚨 후방/측면 360° 위험 근접 감지 & 심장박동 긴박감 엔진!
+      // 9.5) 🚨 후방/측면 360° 위험 근접 감지 & 심장박동 긴박감 엔진 + 🧭 탐험 미션/탈출 포탈 업데이트!
       this.updateProximityDanger(dtSec);
+      this.updateMissionsAndPortal(dtSec);
+      if (this.mode !== "playing") return;
 
       // 10) 보석 / 구급상자 / 자석 / 황금 보물 상자 흡입
       const ps = this.getPermStats();
@@ -1362,7 +1615,9 @@
           } else if (g.kind === "medkit") {
             this.hp = Math.min(this.maxHp, this.hp + g.val);
             SFX.heal();
-            this.floatTexts.push({ x: this.px, y: this.py - 50, text: `➕ +${g.val}`, color: "#86efac", life: 1.0 });
+            const foods = this.getStageConfig().foodDrops || [{ icon: "🍜", name: "쌀국수" }];
+            const food = foods[Math.floor(Math.random() * foods.length)];
+            this.floatTexts.push({ x: this.px, y: this.py - 50, text: `${food.icon} ${food.name}! +${g.val}`, color: "#86efac", life: 1.15, big: true });
           } else if (g.kind === "magnet") {
             SFX.levelUp();
             this.gems.forEach((x) => { if (x.kind === "exp") x.magnetPull = true; });
@@ -1956,8 +2211,116 @@
           ctx.restore();
         }
 
-        // 화면 밖 보스(👑) · 황금 보물상자(🎁) 방향 표시 화살표 (사각지대 기습 방지!)
+        // 🧭 2D 탑뷰 전용 탐험 점령 존 & 3D 포탈 표시
+        if (!this.is3DMode()) {
+          // (2D 캔버스 화면 좌표 기준으로 그리기 위해 월드->스크린 변환)
+          for (const m of this.missions) {
+            if (m.done || m.type !== "capture") continue;
+            const mx = m.x - this.px + vw * 0.5;
+            const my = m.y - this.py + vh * 0.5;
+            if (mx < -120 || mx > vw + 120 || my < -120 || my > vh + 120) continue;
+            const prog = Math.max(0, Math.min(1, m.progress / Math.max(0.1, m.needSec)));
+            ctx.save();
+            ctx.fillStyle = m.playerInside ? "rgba(74, 222, 128, 0.24)" : "rgba(56, 189, 248, 0.16)";
+            ctx.beginPath(); ctx.arc(mx, my, m.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = m.playerInside ? "#4ade80" : "#38bdf8";
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(mx, my, m.radius, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.max(0.05, prog)); ctx.stroke();
+            ctx.restore();
+          }
+          if (this.exitPortal && this.exitPortal.open) {
+            const px2 = this.exitPortal.x - this.px + vw * 0.5;
+            const py2 = this.exitPortal.y - this.py + vh * 0.5;
+            ctx.save();
+            ctx.fillStyle = "rgba(16, 185, 129, 0.28)";
+            ctx.beginPath(); ctx.arc(px2, py2, this.exitPortal.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#facc15"; ctx.lineWidth = 4.5;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // 🧭 월드 내 미션 비콘 / 엘리트 / 탈출 포탈 머리 위 라벨 & 진행률 투영!
+        const drawWorldTag = (wx, wy, h3d, text, borderCol, progPct = -1) => {
+          let pt = null;
+          if (this.is3DMode()) {
+            pt = this.renderer3d.projectToScreen(wx, wy, h3d);
+          } else {
+            pt = { x: wx - this.px + vw * 0.5, y: wy - this.py + vh * 0.5 - 56 };
+          }
+          if (!pt || pt.x < 24 || pt.x > vw - 24 || pt.y < 24 || pt.y > vh - 24) return;
+          ctx.save();
+          ctx.font = "900 12px Pretendard, sans-serif";
+          const tw = Math.max(96, ctx.measureText(text).width + 20);
+          const bx = pt.x - tw * 0.5;
+          const by = pt.y - 16;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+          this.roundRect(ctx, bx, by, tw, progPct >= 0 ? 30 : 22, 10);
+          ctx.fill();
+          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = 2;
+          this.roundRect(ctx, bx, by, tw, progPct >= 0 ? 30 : 22, 10);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(text, pt.x, by + 11.5);
+          if (progPct >= 0) {
+            ctx.fillStyle = "rgba(255,255,255,0.18)";
+            ctx.fillRect(bx + 8, by + 21, tw - 16, 5);
+            ctx.fillStyle = "#4ade80";
+            ctx.fillRect(bx + 8, by + 21, (tw - 16) * Math.max(0, Math.min(1, progPct)), 5);
+          }
+          ctx.restore();
+        };
+
+        for (const m of this.missions) {
+          if (m.done) continue;
+          if (m.type === "capture") {
+            const pct = m.progress / Math.max(0.1, m.needSec);
+            const tag = m.playerInside
+              ? `${m.icon} 점령 중 ${Math.round(pct * 100)}%`
+              : `${m.icon} ${m.title}`;
+            drawWorldTag(m.x, m.y, 4.4, tag, m.playerInside ? "#4ade80" : "#38bdf8", pct);
+          } else if (m.type === "elite" && m.eliteRef && m.eliteRef.hp > 0) {
+            drawWorldTag(m.eliteRef.x, m.eliteRef.y, 4.4, `🛡️ ${m.title}`, "#e879f9", -1);
+          }
+        }
+        if (this.exitPortal && this.exitPortal.open) {
+          const pct = (this.exitPortal.holdSec || 0) / 1.4;
+          const stCfg = this.getStageConfig();
+          drawWorldTag(
+            this.exitPortal.x,
+            this.exitPortal.y,
+            5.4,
+            pct > 0.02 ? `✨ 이동 중 ${Math.round(pct * 100)}%` : (stCfg.portalLabel || "🚪 다음 지역 게이트"),
+            "#facc15",
+            pct,
+          );
+        }
+
+        // 화면 밖 보스(👑) · 미션(💎/🛡️) · 탈출 포탈(🚪) · 황금 보물상자(🎁) 방향 나침반 화살표!
         const targets = [];
+        for (const m of this.missions) {
+          if (!m.done) {
+            targets.push({
+              x: m.x,
+              y: m.y,
+              icon: m.icon,
+              color: m.type === "elite" ? "#e879f9" : "#38bdf8",
+              distM: Math.round(Math.hypot(m.x - this.px, m.y - this.py) / 14),
+            });
+          }
+        }
+        if (this.exitPortal && this.exitPortal.open) {
+          targets.push({
+            x: this.exitPortal.x,
+            y: this.exitPortal.y,
+            icon: "🚪",
+            color: "#4ade80",
+            distM: Math.round(Math.hypot(this.exitPortal.x - this.px, this.exitPortal.y - this.py) / 14),
+          });
+        }
         for (const e of this.enemies) {
           if (e.isBoss && e.hp > 0) targets.push({ x: e.x, y: e.y, icon: "👑", color: "#f97316" });
         }
@@ -1992,14 +2355,22 @@
           }
           if (off) {
             ctx.save();
-            ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+            ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
             ctx.strokeStyle = t.color;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.arc(sx, sy, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.font = "16px sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(t.icon, sx, sy + 1);
+            ctx.fillText(t.icon, sx, sy);
+            if (typeof t.distM === "number") {
+              ctx.font = "900 10px Pretendard, sans-serif";
+              ctx.strokeStyle = "#0f172a";
+              ctx.lineWidth = 3;
+              ctx.strokeText(`${t.distM}m`, sx, sy + 26);
+              ctx.fillStyle = "#fef08a";
+              ctx.fillText(`${t.distM}m`, sx, sy + 26);
+            }
             ctx.restore();
           }
         }
@@ -2216,14 +2587,43 @@
         rctx.beginPath(); rctx.arc(rx, ry, 4, 0, Math.PI * 2); rctx.fill();
       }
 
-      // 적들 (보스 노랑 / 황금오리 금빛 / 일반·돌진·저격 빨강·시안)
+      // 🧭 레이더 위 탐험 미션(시안 다이아 / 보라 엘리트) & 🚪 탈출 포탈(황금-초록) 표시!
+      for (const m of this.missions) {
+        if (m.done) continue;
+        const rx = (m.x - this.px) * scale;
+        const ry = (m.y - this.py) * scale;
+        const d = Math.hypot(rx, ry);
+        const clamp = d > r - 6 ? (r - 6) / d : 1;
+        const mx = c + rx * clamp;
+        const my = c + ry * clamp;
+        rctx.fillStyle = m.type === "elite" ? "#e879f9" : "#38bdf8";
+        rctx.strokeStyle = "#ffffff";
+        rctx.lineWidth = 1.4;
+        rctx.beginPath();
+        rctx.moveTo(mx, my - 4.5); rctx.lineTo(mx + 4.5, my);
+        rctx.lineTo(mx, my + 4.5); rctx.lineTo(mx - 4.5, my);
+        rctx.closePath();
+        rctx.fill(); rctx.stroke();
+      }
+      if (this.exitPortal && this.exitPortal.open) {
+        const rx = (this.exitPortal.x - this.px) * scale;
+        const ry = (this.exitPortal.y - this.py) * scale;
+        const d = Math.hypot(rx, ry);
+        const clamp = d > r - 6 ? (r - 6) / d : 1;
+        rctx.fillStyle = "#4ade80";
+        rctx.strokeStyle = "#fef08a";
+        rctx.lineWidth = 2;
+        rctx.beginPath(); rctx.arc(c + rx * clamp, c + ry * clamp, 5.2, 0, Math.PI * 2); rctx.fill(); rctx.stroke();
+      }
+
+      // 적들 (보스 노랑 / 엘리트 보라 / 황금오리 금빛 / 일반·돌진·저격 빨강·시안)
       for (const e of this.enemies) {
         const rx = (e.x - this.px) * scale;
         const ry = (e.y - this.py) * scale;
         const d = Math.hypot(rx, ry);
         const clamp = d > r - 6 ? (r - 6) / d : 1;
-        rctx.fillStyle = e.isBoss || e.kind === "gold" ? "#facc15" : e.kind === "sniper" ? "#38bdf8" : "#ef4444";
-        rctx.beginPath(); rctx.arc(c + rx * clamp, c + ry * clamp, e.isBoss ? 4.8 : 2.6, 0, Math.PI * 2); rctx.fill();
+        rctx.fillStyle = e.isBoss || e.kind === "gold" ? "#facc15" : e.isMissionElite ? "#e879f9" : e.kind === "sniper" ? "#38bdf8" : "#ef4444";
+        rctx.beginPath(); rctx.arc(c + rx * clamp, c + ry * clamp, e.isBoss ? 4.8 : e.isMissionElite ? 4.0 : 2.6, 0, Math.PI * 2); rctx.fill();
       }
 
       // 내 위치 노란 방향 화살표
@@ -2252,12 +2652,37 @@
       ctx.closePath();
     }
 
+    getMissionSummary() {
+      const total = this.missions ? this.missions.length : 0;
+      const done = this.missions ? this.missions.filter((m) => m.done).length : 0;
+      const stCfg = this.getStageConfig();
+      const next = this.missions ? this.missions.find((m) => !m.done) : null;
+      if (this.stagePhase === "endless") {
+        return { done, total, phase: "endless", badge: "🔥 무한 파밍 모드", title: "끝없이 골드 & 최고 기록에 도전하세요!" };
+      }
+      if (this.exitPortal && this.exitPortal.open) {
+        return { done, total, phase: "portal", badge: "🚪 탈출 게이트 오픈!", title: `${stCfg.portalLabel || "이동 게이트"}로 이동 (또는 무한 파밍)` };
+      }
+      if (this.stagePhase === "boss") {
+        return { done, total, phase: "boss", badge: "👑 보스 출현!", title: `${stCfg.bossName || "지역 보스"}를 격파하여 게이트를 열어라!` };
+      }
+      return {
+        done,
+        total,
+        phase: "explore",
+        badge: `🧭 탐험 ${done}/${total}`,
+        title: next ? `${next.icon} ${next.title} — ${next.hint}` : "거점 탐색 중...",
+      };
+    }
+
     emitHud() {
       if (typeof this.cb.onHudUpdate !== "function") return;
       const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0) || null;
       this.cb.onHudUpdate({
         mode: this.mode,
         cameraMode: this.cameraMode,
+        stageId: this.stageId,
+        mission: this.getMissionSummary(),
         hero: this.hero,
         hp: Math.round(this.hp),
         maxHp: this.maxHp,
@@ -2294,6 +2719,10 @@
         mode: this.mode,
         cameraMode: this.cameraMode,
         stageId: this.stageId,
+        stagePhase: this.stagePhase,
+        missionsDone: this.missions ? this.missions.filter((m) => m.done).length : 0,
+        missionsTotal: this.missions ? this.missions.length : 0,
+        portalOpen: !!(this.exitPortal && this.exitPortal.open),
         cameraYaw: Number((this.cameraYaw || 0).toFixed(2)),
         camZoom: Number((this.camZoom || 1.0).toFixed(2)),
         has3D: !!(this.renderer3d && this.renderer3d.ready),

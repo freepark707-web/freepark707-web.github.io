@@ -373,7 +373,7 @@
     constructor(canvas, worldColliders, initialStageId = "goldmark") {
       this.canvas = canvas;
       this.ready = false;
-      this.stageId = initialStageId === "snow" ? "snow" : "goldmark";
+      this.stageId = (initialStageId === "snow" || initialStageId === "hotungmau") ? initialStageId : "goldmark";
       this.worldColliders = worldColliders || [];
       if (!THREE || !canvas) return;
 
@@ -433,10 +433,13 @@
       this.buildGroundTiles();
       this.snowPropsGroup = this.buildStaticVillageProps(this.worldColliders);
       this.goldmarkPropsGroup = this.buildGoldmarkProps(this.worldColliders);
+      this.hotungmauPropsGroup = this.buildHoTungMauProps(this.worldColliders);
       this.scene.add(this.snowPropsGroup);
       this.scene.add(this.goldmarkPropsGroup);
+      this.scene.add(this.hotungmauPropsGroup);
       this.buildHeroRig();
       this.buildDynamicPools();
+      this.buildMissionVisuals();
       this.buildSnowfall();
 
       this.setStage(this.stageId);
@@ -525,6 +528,7 @@
       this.groundTileSets = {
         snow: this.loadGroundTileSet("assets/art/snow_village_arena.jpg"),
         goldmark: this.loadGroundTileSet("assets/art/goldmark_hanoi_arena.jpg"),
+        hotungmau: this.loadGroundTileSet("assets/art/hotungmau_road_arena.jpg"),
       };
 
       const tileGeo = new THREE.PlaneGeometry(TILE_W * S, TILE_H * S);
@@ -553,11 +557,13 @@
     }
 
     setStage(stageId) {
-      this.stageId = stageId === "snow" ? "snow" : "goldmark";
-      const isHanoi = this.stageId === "goldmark";
+      this.stageId = (stageId === "snow" || stageId === "hotungmau") ? stageId : "goldmark";
+      const isSnow = this.stageId === "snow";
+      const isHanoi = !isSnow;
 
-      if (this.snowPropsGroup) this.snowPropsGroup.visible = !isHanoi;
-      if (this.goldmarkPropsGroup) this.goldmarkPropsGroup.visible = isHanoi;
+      if (this.snowPropsGroup) this.snowPropsGroup.visible = this.stageId === "snow";
+      if (this.goldmarkPropsGroup) this.goldmarkPropsGroup.visible = this.stageId === "goldmark";
+      if (this.hotungmauPropsGroup) this.hotungmauPropsGroup.visible = this.stageId === "hotungmau";
 
       if (this.skyMat) {
         this.skyMat.map = isHanoi ? this.hanoiSkyTex : this.snowSkyTex;
@@ -568,24 +574,23 @@
       if (this.groundTileMats) {
         this.groundTileMats.forEach((mat, i) => {
           mat.map = set[i];
-          mat.color.set(isHanoi ? 0xebe6dd : 0xcbdcf5);
+          mat.color.set(this.stageId === "hotungmau" ? 0xdbe2ea : isHanoi ? 0xebe6dd : 0xcbdcf5);
           mat.needsUpdate = true;
         });
       }
       if (this.rimMat) {
-        this.rimMat.color.set(isHanoi ? 0x334155 : 0x8ea9cc);
+        this.rimMat.color.set(this.stageId === "hotungmau" ? 0x1e293b : isHanoi ? 0x334155 : 0x8ea9cc);
       }
 
       if (isHanoi) {
-        // 🏙️ 눈 없는 서늘한 하노이 겨울 저녁 야경 (따뜻한 가로등 + 은은한 겨울 안개!)
         this.renderer.setClearColor(0x162238, 1);
-        this.scene.fog.color.set(0x22334f);
+        this.scene.fog.color.set(this.stageId === "hotungmau" ? 0x1c2c44 : 0x22334f);
         this.scene.fog.density = 0.0044;
         this.hemiLight.color.set(0xdbeafe);
         this.hemiLight.groundColor.set(0x3f4c5e);
-        this.hemiLight.intensity = 0.78;
+        this.hemiLight.intensity = 0.8;
         this.dirLight.color.set(0xffedd5);
-        this.dirLight.intensity = 0.68;
+        this.dirLight.intensity = 0.7;
       } else {
         this.renderer.setClearColor(0x16294b, 1);
         this.scene.fog.color.set(0x1f365e);
@@ -598,7 +603,6 @@
       }
 
       if (this.snowPoints && this.snowPoints.material) {
-        // 하노이는 눈이 오지 않으므로 잔잔한 겨울 저녁 황금 불빛/낙엽 파티클로 전환!
         this.snowPoints.material.color.set(isHanoi ? 0xfde68a : 0xffffff);
         this.snowPoints.material.size = isHanoi ? 0.30 : 0.44;
         this.snowPoints.material.opacity = isHanoi ? 0.48 : 0.90;
@@ -1103,6 +1107,320 @@
       return group;
     }
 
+    // ===== 🚇 Stage 1-2: 하노이 호뚱머우 대로 (Hồ Tùng Mậu) & 메트로 3호선 고가철도 3D 빌더! =====
+    buildHoTungMauProps(colliders) {
+      const group = new THREE.Group();
+      this.metroTrains = [];
+
+      const makeHanoiShopTex = (signTxt, bgHex, accentHex) => {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 192;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = bgHex;
+        ctx.fillRect(0, 0, 256, 192);
+        // 2~3층 발코니 창문
+        for (let row = 0; row < 2; row += 1) {
+          for (let col = 0; col < 3; col += 1) {
+            ctx.fillStyle = (row + col) % 2 === 0 ? "#fef08a" : "#bae6fd";
+            ctx.fillRect(16 + col * 80, 14 + row * 42, 56, 30);
+            ctx.strokeStyle = "#334155";
+            ctx.lineWidth = 3;
+            ctx.strokeRect(16 + col * 80, 14 + row * 42, 56, 30);
+          }
+        }
+        // 베트남 로컬 간판 띠!
+        ctx.fillStyle = accentHex;
+        ctx.fillRect(0, 102, 256, 30);
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "900 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(signTxt, 128, 118);
+        // 1층 밝은 상점 오픈 셔터
+        const g = ctx.createLinearGradient(0, 136, 0, 192);
+        g.addColorStop(0, "#fffbeb");
+        g.addColorStop(1, "#f59e0b");
+        ctx.fillStyle = g;
+        ctx.fillRect(14, 138, 228, 50);
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(14, 138, 228, 50);
+        return new THREE.CanvasTexture(c);
+      };
+
+      const shopMats = [
+        new THREE.MeshLambertMaterial({ map: makeHanoiShopTex("PHỞ HÀ NỘI · 136", "#e7dfd3", "#b91c1c") }),
+        new THREE.MeshLambertMaterial({ map: makeHanoiShopTex("BÁNH MÌ & CÀ PHÊ", "#dce5ed", "#0369a1") }),
+        new THREE.MeshLambertMaterial({ map: makeHanoiShopTex("HỒ TÙNG MẬU MART", "#eae4d7", "#15803d") }),
+      ];
+      const concreteMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+      const pierMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      const darkSteelMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const metroGreenMat = new THREE.MeshLambertMaterial({ color: 0x10b981 });
+      const metroWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+      const metroWinMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const redGlowMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const greenGlowMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+      const umbrellaRedMat = new THREE.MeshLambertMaterial({ color: 0xe11d48 });
+      const umbrellaBlueMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b4f35 });
+      const treeDarkMat = new THREE.MeshLambertMaterial({ color: 0x166534 });
+      const treeLightMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+      const barrierMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+      const roofMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+
+      const ww = TILE_W * 3 * S;
+      const wh = TILE_H * 2 * S;
+
+      // 1) 🚇 하노이 메트로 3호선 (Nhổn - Ga Hà Nội) 고가 철도 & 실시간 주행 전동차!!
+      const addMetroViaduct = (vz, dirSign) => {
+        const vg = new THREE.Group();
+        const deckY = 7.4;
+
+        // 콘크리트 고가 교량 상판 + 양옆 가드레일
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(ww + 16, 0.85, 3.1), concreteMat);
+        deck.position.set(ww * 0.5, deckY, vz);
+        vg.add(deck);
+
+        const railGeo = new THREE.BoxGeometry(ww + 16, 0.55, 0.18);
+        const railF = new THREE.Mesh(railGeo, metroGreenMat);
+        railF.position.set(ww * 0.5, deckY + 0.65, vz + 1.48);
+        const railB = new THREE.Mesh(railGeo, metroGreenMat);
+        railB.position.set(ww * 0.5, deckY + 0.65, vz - 1.48);
+        vg.add(railF, railB);
+
+        // T자형 고가 교각 기둥들
+        const pierGeo = new THREE.BoxGeometry(1.15, deckY, 1.35);
+        const capGeo = new THREE.BoxGeometry(1.8, 0.65, 3.3);
+        for (let px = 4; px <= ww - 2; px += 12.5) {
+          const pier = new THREE.Mesh(pierGeo, pierMat);
+          pier.position.set(px, deckY * 0.5, vz);
+          const cap = new THREE.Mesh(capGeo, concreteMat);
+          cap.position.set(px, deckY - 0.5, vz);
+          vg.add(pier, cap);
+        }
+
+        // 메트로 3호선 에메랄드그린-화이트 3량 편성 전동차 (실시간으로 고가 위로 지나감!)
+        const train = new THREE.Group();
+        for (let car = -1; car <= 1; car += 1) {
+          const cx = car * 5.6;
+          const body = new THREE.Mesh(new THREE.BoxGeometry(5.1, 1.85, 2.05), metroWhiteMat);
+          body.position.set(cx, deckY + 1.45, vz);
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.14, 0.42, 2.09), metroGreenMat);
+          stripe.position.set(cx, deckY + 0.85, vz);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.58, 2.11), metroWinMat);
+          win.position.set(cx, deckY + 1.62, vz);
+          train.add(body, stripe, win);
+        }
+        vg.add(train);
+        this.metroTrains.push({ mesh: train, dir: dirSign, span: ww + 24, x: dirSign > 0 ? -8 : ww + 8 });
+
+        group.add(vg);
+      };
+      addMetroViaduct(10.5, 1);
+      addMetroViaduct(wh - 10.5, -1);
+
+      // 2) 하노이 튜브하우스 / 상가 건물 (cabin 콜라이더)
+      let shopIdx = 0;
+      const addHanoiShophouse = (cx, cz, w, d) => {
+        const sg = new THREE.Group();
+        sg.position.set(cx, 0, cz);
+        const bw = Math.max(4.4, w * 0.80);
+        const bd = Math.max(4.0, d * 0.78);
+        const bh = 4.6 + (shopIdx % 3) * 0.9;
+        const m = shopMats[shopIdx % shopMats.length];
+        shopIdx += 1;
+
+        const box = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m);
+        box.position.y = bh * 0.5;
+        sg.add(box);
+        const rf = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.25, 0.28, bd + 0.25), roofMat);
+        rf.position.y = bh + 0.14;
+        sg.add(rf);
+        group.add(sg);
+      };
+
+      // 3) 신호등 + 길거리 카페 파라솔 (crate 콜라이더)
+      const addStreetCornerProp = (cx, cz, idx) => {
+        const cg = new THREE.Group();
+        cg.position.set(cx, 0, cz);
+
+        // 신호등 & 가로등 기둥
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 4.2, 6), darkSteelMat);
+        pole.position.set(-0.9, 2.1, 0);
+        cg.add(pole);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.05, 0.35), darkSteelMat);
+        head.position.set(-0.9, 3.7, 0);
+        cg.add(head);
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), idx % 2 === 0 ? greenGlowMat : redGlowMat);
+        light.position.set(-0.9, idx % 2 === 0 ? 3.45 : 3.95, 0.2);
+        cg.add(light);
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), lampGlowMat);
+        lamp.position.set(-0.9, 4.35, 0);
+        cg.add(lamp);
+
+        // 하노이 길거리 카페 파라솔!
+        const umPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.1, 6), concreteMat);
+        umPole.position.set(0.95, 1.05, 0.3);
+        const umTop = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.65, 7), idx % 2 === 0 ? umbrellaRedMat : umbrellaBlueMat);
+        umTop.position.set(0.95, 2.2, 0.3);
+        cg.add(umPole, umTop);
+        group.add(cg);
+      };
+
+      // 4) 하노이 가로수
+      const tTrunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.8, 6);
+      const tTop1Geo = new THREE.DodecahedronGeometry(1.45, 1);
+      const tTop2Geo = new THREE.DodecahedronGeometry(1.0, 1);
+      const addRoadTree = (x, z, sc) => {
+        const tg = new THREE.Group();
+        tg.position.set(x, 0, z);
+        tg.scale.setScalar(sc);
+        const tr = new THREE.Mesh(tTrunkGeo, trunkMat);
+        tr.position.y = 0.9;
+        const c1 = new THREE.Mesh(tTop1Geo, treeDarkMat);
+        c1.position.y = 2.55;
+        const c2 = new THREE.Mesh(tTop2Geo, treeLightMat);
+        c2.position.set(0.35, 3.1, 0.2);
+        tg.add(tr, c1, c2);
+        group.add(tg);
+      };
+
+      colliders.forEach((c, idx) => {
+        const cx = (c.x + c.w * 0.5) * S;
+        const cz = (c.y + c.h * 0.5) * S;
+        const w = c.w * S;
+        const d = c.h * S;
+
+        if (c.name === "cabin") {
+          addHanoiShophouse(cx, cz, w, d);
+        } else if (c.name.includes("fence")) {
+          const horiz = w >= d;
+          const bar = new THREE.Mesh(
+            horiz ? new THREE.BoxGeometry(w * 0.92, 0.65, 0.55) : new THREE.BoxGeometry(0.55, 0.65, d * 0.92),
+            darkSteelMat,
+          );
+          bar.position.set(cx, 0.32, cz);
+          const strip = new THREE.Mesh(
+            horiz ? new THREE.BoxGeometry(w * 0.88, 0.18, 0.62) : new THREE.BoxGeometry(0.62, 0.18, d * 0.88),
+            barrierMat,
+          );
+          strip.position.set(cx, 0.52, cz);
+          group.add(bar, strip);
+        } else if (c.name.includes("crate")) {
+          addStreetCornerProp(cx, cz, idx);
+        } else if (c.name.includes("pine")) {
+          const rnd = seededRand(8100 + idx * 31);
+          const cnt = Math.max(2, Math.min(4, Math.round((w * d) / 26)));
+          for (let i = 0; i < cnt; i += 1) {
+            addRoadTree(
+              cx + (rnd() - 0.5) * Math.max(1.2, w * 0.68),
+              cz + (rnd() - 0.5) * Math.max(1.2, d * 0.68),
+              0.9 + rnd() * 0.4,
+            );
+          }
+        }
+      });
+
+      // 외곽 호뚱머우 상가 & 아파트 스카이라인
+      for (let x = 5; x <= ww - 5; x += 12) {
+        addHanoiShophouse(x, -4.2, 6.8, 5.2);
+        addHanoiShophouse(x, wh + 4.2, 6.8, 5.2);
+      }
+      for (let z = 6; z <= wh - 6; z += 12) {
+        addHanoiShophouse(-4.2, z, 5.2, 6.8);
+        addHanoiShophouse(ww + 4.2, z, 5.2, 6.8);
+      }
+
+      return group;
+    }
+
+    // ===== 🧭 3D 탐험 미션 점령 비콘(3개) + 3D 다음 지역 이동 포탈 게이트! =====
+    buildMissionVisuals() {
+      this.missionBeaconPool = [];
+      const outerRingGeo = new THREE.RingGeometry(3.25, 3.68, 36);
+      outerRingGeo.rotateX(-Math.PI / 2);
+      const fillDiscGeo = new THREE.CircleGeometry(3.45, 36);
+      fillDiscGeo.rotateX(-Math.PI / 2);
+      const beamGeo = new THREE.CylinderGeometry(0.45, 1.35, 15, 14, 1, true);
+      const crystalGeo = new THREE.OctahedronGeometry(0.85, 0);
+
+      for (let i = 0; i < 4; i += 1) {
+        const g = new THREE.Group();
+        g.visible = false;
+
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
+        const ring = new THREE.Mesh(outerRingGeo, ringMat);
+        ring.position.y = 0.09;
+        g.add(ring);
+
+        const fillMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
+        const fill = new THREE.Mesh(fillDiscGeo, fillMat);
+        fill.position.y = 0.08;
+        fill.scale.set(0.05, 0.05, 1);
+        g.add(fill);
+
+        const beamMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        beam.position.y = 7.5;
+        g.add(beam);
+
+        const cryMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const crystal = new THREE.Mesh(crystalGeo, cryMat);
+        crystal.position.y = 2.6;
+        g.add(crystal);
+
+        this.scene.add(g);
+        this.missionBeaconPool.push({ group: g, ring, ringMat, fill, fillMat, beam, beamMat, crystal });
+      }
+
+      // 🚪 보스 격파 후 열리는 3D 다음 지역 탈출/이동 포탈 게이트!
+      this.portalGroup = new THREE.Group();
+      this.portalGroup.visible = false;
+
+      const torus = new THREE.Mesh(
+        new THREE.TorusGeometry(2.35, 0.24, 10, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      );
+      torus.position.y = 2.75;
+      this.portalGroup.add(torus);
+      this.portalTorus = torus;
+
+      const innerCore = new THREE.Mesh(
+        new THREE.CircleGeometry(2.15, 28),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.52, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      innerCore.position.y = 2.75;
+      this.portalGroup.add(innerCore);
+      this.portalCore = innerCore;
+
+      const pRing = new THREE.Mesh(
+        new THREE.RingGeometry(3.1, 3.65, 36).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      pRing.position.y = 0.1;
+      this.portalGroup.add(pRing);
+
+      const pFill = new THREE.Mesh(
+        new THREE.CircleGeometry(3.25, 36).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      pFill.position.y = 0.09;
+      this.portalGroup.add(pFill);
+      this.portalFill = pFill;
+
+      const pBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.8, 2.2, 18, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.24, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      pBeam.position.y = 9.0;
+      this.portalGroup.add(pBeam);
+
+      this.scene.add(this.portalGroup);
+    }
+
     buildHeroRig() {
       this.heroGroup = new THREE.Group();
       this.scene.add(this.heroGroup);
@@ -1526,7 +1844,7 @@
           slot.spMat.map = tex;
           slot.spMat.needsUpdate = true;
         }
-        const sz = (e.isBoss ? 5.8 : e.kind === "gold" ? 2.8 : e.kind === "dash" ? 2.55 : 2.3) * (isVamp ? 1.15 : 1.0);
+        const sz = (e.isBoss ? 5.8 : e.isMissionElite ? 3.45 : e.kind === "gold" ? 2.8 : e.kind === "dash" ? 2.55 : 2.3) * (isVamp ? 1.15 : 1.0);
         slot.sp.scale.set(sz * 0.9, sz, 1);
         slot.sp.position.y = 0.08 + hop;
         slot.spMat.rotation = Math.sin(e.wobble) * 0.1;
@@ -1535,6 +1853,8 @@
           slot.spMat.color.set(0xffffff);
         } else if (e.chillTimer > 0) {
           slot.spMat.color.set(0x7dd3fc);
+        } else if (e.isMissionElite) {
+          slot.spMat.color.set(0xf5d0fe);
         } else if (e.kind === "gold") {
           slot.spMat.color.set(0xfef08a);
         } else if (e.kind === "dash") {
@@ -1545,13 +1865,13 @@
           slot.spMat.color.set(0xffffff);
         }
 
-        const rScale = e.isBoss ? 2.15 : 0.95;
+        const rScale = e.isBoss ? 2.15 : e.isMissionElite ? 1.55 : 0.95;
         slot.sh.scale.setScalar(rScale);
-        if (e.isBoss || e.kind !== "normal") {
+        if (e.isBoss || e.isMissionElite || e.kind !== "normal") {
           slot.ring.visible = true;
           slot.ring.scale.setScalar(rScale);
           slot.ringMat.color.set(
-            e.isBoss ? 0xf97316 : e.kind === "gold" ? 0xfacc15 : e.kind === "sniper" ? 0x38bdf8 : 0xef4444,
+            e.isBoss ? 0xf97316 : e.isMissionElite ? 0xe879f9 : e.kind === "gold" ? 0xfacc15 : e.kind === "sniper" ? 0x38bdf8 : 0xef4444,
           );
         } else {
           slot.ring.visible = false;
@@ -1757,8 +2077,55 @@
         slot.mat.opacity = Math.min(1, a.life * 4.5);
       }
 
-      // 13) 3D 날씨 파티클 (눈밭=함박눈 / 하노이 골드마크시티=눈 없는 서늘한 겨울밤 황금 불빛·산들바람!)
-      const isHanoiStage = this.stageId === "goldmark";
+      // 12.5) 🚇 하노이 메트로 3호선 고가 전동차 실시간 주행 + 🧭 3D 미션 점령 비콘 & 🚪 3D 탈출 포탈!
+      if (this.stageId === "hotungmau" && this.metroTrains) {
+        for (const tr of this.metroTrains) {
+          tr.x += tr.dir * 0.24;
+          if (tr.dir > 0 && tr.x > tr.span) tr.x = -12;
+          if (tr.dir < 0 && tr.x < -12) tr.x = tr.span;
+          tr.mesh.position.x = tr.x;
+        }
+      }
+
+      if (this.missionBeaconPool) {
+        const capMissions = (engine.missions || []).filter((m) => m.type === "capture" && !m.done);
+        for (let i = 0; i < this.missionBeaconPool.length; i += 1) {
+          const slot = this.missionBeaconPool[i];
+          const m = capMissions[i];
+          if (!m) {
+            slot.group.visible = false;
+            continue;
+          }
+          slot.group.visible = true;
+          slot.group.position.set(m.x * S, 0, m.y * S);
+          const prog = Math.max(0, Math.min(1, (m.progress || 0) / Math.max(0.1, m.needSec || 3.0)));
+          const active = !!m.playerInside;
+          slot.ringMat.color.set(active ? 0x4ade80 : 0x38bdf8);
+          slot.beamMat.color.set(active ? 0x4ade80 : 0x38bdf8);
+          slot.beamMat.opacity = active ? 0.36 : (0.16 + 0.08 * Math.sin(now * 4 + i));
+          slot.fill.scale.setScalar(Math.max(0.06, prog));
+          slot.fillMat.opacity = active ? 0.48 : 0.24;
+          slot.crystal.position.y = 2.6 + Math.sin(now * 4.5 + i) * 0.35;
+          slot.crystal.rotation.y = now * 2.2 + i;
+        }
+      }
+
+      if (this.portalGroup) {
+        if (engine.exitPortal && engine.exitPortal.open) {
+          this.portalGroup.visible = true;
+          this.portalGroup.position.set(engine.exitPortal.x * S, 0, engine.exitPortal.y * S);
+          this.portalTorus.rotation.z = now * 2.4;
+          this.portalTorus.rotation.y = Math.sin(now * 1.4) * 0.35;
+          this.portalCore.rotation.y = this.portalTorus.rotation.y;
+          const pProg = Math.max(0.08, Math.min(1, (engine.exitPortal.holdSec || 0) / 1.4));
+          this.portalFill.scale.setScalar(pProg);
+        } else {
+          this.portalGroup.visible = false;
+        }
+      }
+
+      // 13) 3D 날씨 파티클 (눈밭=함박눈 / 하노이=눈 없는 서늘한 겨울밤 황금 불빛·산들바람!)
+      const isHanoiStage = this.stageId !== "snow";
       const snowArr = this.snowPoints.geometry.attributes.position.array;
       for (let i = 0; i < snowArr.length; i += 3) {
         if (isHanoiStage) {
