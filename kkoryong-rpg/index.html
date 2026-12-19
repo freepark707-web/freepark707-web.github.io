@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>꼬룡이 수집 RPG · MVP</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="rpg-shell">
+      <!-- 상단 고정 네비게이션 바 -->
+      <header class="top-bar">
+        <div class="brand-wrap">
+          <h1 class="brand-title">🐉 꼬룡이 수집 RPG</h1>
+          <span id="save-indicator" class="save-badge">💾 자동저장</span>
+        </div>
+        <nav class="nav-tabs" aria-label="화면 전환">
+          <button type="button" id="tab-map" class="nav-btn is-active">🗺️ 맵</button>
+          <button type="button" id="tab-dex" class="nav-btn">📖 도감 <span id="tab-dex-count">1/5</span></button>
+        </nav>
+      </header>
+
+      <!-- ===== 화면 1: 스테이지 맵 ===== -->
+      <section id="view-map" class="view-panel">
+        <!-- 현재 출전 꼬룡이 + 파티 교체 -->
+        <div class="party-card">
+          <div class="party-active-row">
+            <div id="active-avatar" class="avatar-slot avatar-md"></div>
+            <div class="party-active-info">
+              <div class="party-name-row">
+                <strong id="active-name">꼬마불룡</strong>
+                <span id="active-type-badge" class="type-badge">🔥 불</span>
+                <span id="active-level" class="lv-pill">Lv.1</span>
+              </div>
+              <div class="party-stats-row">
+                <span>❤️ HP <b id="active-hp">64</b></span>
+                <span>⚔️ 공격 <b id="active-atk">16</b></span>
+                <span id="active-evolve-hint" class="evo-hint">✨ Lv.3 진화</span>
+              </div>
+              <div class="exp-bar-wrap">
+                <div class="exp-bar-track"><div id="active-exp-fill" class="exp-bar-fill"></div></div>
+                <span id="active-exp-text" class="exp-bar-text">EXP 0 / 30</span>
+              </div>
+            </div>
+          </div>
+          <div class="party-roster-header">
+            <span>보유 꼬룡이 (터치해서 출전 교체)</span>
+            <span id="roster-count-lbl">1마리</span>
+          </div>
+          <div id="party-roster-list" class="party-roster-list"></div>
+        </div>
+
+        <!-- 1월드 5스테이지 순차 해금 리스트 -->
+        <div class="world-section">
+          <div class="world-header">
+            <strong id="world-title">월드 1 · 시작의 초원</strong>
+            <span id="world-progress" class="world-progress">해금 1 / 5</span>
+          </div>
+          <div id="stage-list" class="stage-list"></div>
+        </div>
+
+        <!-- 상성 안내 + 초기화 -->
+        <div class="map-footer">
+          <div class="type-guide">🔥 불 &gt; 🌿 풀 &gt; 💧 물 &gt; 🔥 불 · 유리 <b>1.5배</b> / 불리 <b>0.5배</b></div>
+          <button type="button" id="btn-reset-save" class="reset-btn">🔄 처음부터</button>
+        </div>
+      </section>
+
+      <!-- ===== 화면 2: 턴제 배틀 ===== -->
+      <section id="view-battle" class="view-panel" hidden>
+        <div class="battle-top">
+          <button type="button" id="btn-battle-back" class="battle-back-btn">← 맵</button>
+          <strong id="battle-stage-name">1. 새싹 들판</strong>
+          <span id="battle-turn-badge" class="turn-badge">내 턴</span>
+        </div>
+
+        <div class="battle-arena">
+          <!-- 상대 야생 꼬룡이 -->
+          <div class="combatant-card is-enemy" id="enemy-card">
+            <div class="combatant-meta">
+              <div class="combatant-head">
+                <span class="wild-tag">야생</span>
+                <strong id="enemy-name">새싹꼬룡</strong>
+                <span id="enemy-type-badge" class="type-badge">🌿 풀</span>
+                <span id="enemy-level" class="lv-pill">Lv.1</span>
+              </div>
+              <div class="hp-bar-track">
+                <div id="enemy-hp-fill" class="hp-bar-fill"></div>
+              </div>
+              <div class="hp-text-row">
+                <span id="enemy-hp-text">HP 56 / 56</span>
+                <span id="enemy-atk-text">ATK 13</span>
+              </div>
+            </div>
+            <div class="combatant-stage">
+              <div id="enemy-avatar" class="avatar-slot avatar-lg"></div>
+              <div id="enemy-dmg-layer" class="dmg-layer"></div>
+            </div>
+          </div>
+
+          <!-- 중앙 상성 배너 + 전투 로그 -->
+          <div class="battle-mid">
+            <div id="battle-matchup-pill" class="matchup-pill">🔥 불 &gt; 🌿 풀 · 속성스킬 1.5배 유리!</div>
+            <div id="battle-log" class="battle-log">야생 꼬룡이가 나타났다! 스킬을 선택해 공격하자.</div>
+          </div>
+
+          <!-- 내 꼬룡이 -->
+          <div class="combatant-card is-player" id="player-card">
+            <div class="combatant-stage">
+              <div id="player-avatar" class="avatar-slot avatar-lg"></div>
+              <div id="player-dmg-layer" class="dmg-layer"></div>
+            </div>
+            <div class="combatant-meta">
+              <div class="combatant-head">
+                <span class="my-tag">내 파트너</span>
+                <strong id="player-name">꼬마불룡</strong>
+                <span id="player-type-badge" class="type-badge">🔥 불</span>
+                <span id="player-level" class="lv-pill">Lv.1</span>
+              </div>
+              <div class="hp-bar-track">
+                <div id="player-hp-fill" class="hp-bar-fill is-player"></div>
+              </div>
+              <div class="hp-text-row">
+                <span id="player-hp-text">HP 64 / 64</span>
+                <span id="player-atk-text">ATK 16</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 스킬 버튼 2개: [일반공격] + [속성스킬] -->
+        <div class="skill-deck">
+          <button type="button" id="btn-skill-0" class="skill-btn is-normal">
+            <div class="skill-top">
+              <span class="skill-name" id="skill-0-name">몸통박치기</span>
+              <span class="skill-tag" id="skill-0-tag">⭐ 일반 · 1.0배</span>
+            </div>
+            <div class="skill-desc" id="skill-0-desc">안정적인 일반 공격</div>
+          </button>
+          <button type="button" id="btn-skill-1" class="skill-btn is-elem">
+            <div class="skill-top">
+              <span class="skill-name" id="skill-1-name">불꽃 숨결</span>
+              <span class="skill-tag" id="skill-1-tag">🔥 불 · 1.5배 유리!</span>
+            </div>
+            <div class="skill-desc" id="skill-1-desc">풀 속성에 1.5배 강한 불꽃!</div>
+          </button>
+        </div>
+
+        <!-- 승패 / 잡기 / 레벨업 / 진화 결과 모달 -->
+        <div id="battle-result-modal" class="result-modal" hidden>
+          <div class="result-card">
+            <div id="result-badge" class="result-badge">🎉 배틀 승리!</div>
+            <div id="result-avatar" class="avatar-slot avatar-lg result-avatar-center"></div>
+            <div id="result-summary" class="result-summary"></div>
+            <div id="result-rewards" class="result-rewards"></div>
+            <div id="result-actions" class="result-actions"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 화면 3: 도감 ===== -->
+      <section id="view-dex" class="view-panel" hidden>
+        <div class="dex-header-card">
+          <div class="dex-title-row">
+            <strong>📖 꼬룡이 도감</strong>
+            <span id="dex-progress-text" class="dex-count-pill">수집 1 / 5</span>
+          </div>
+          <div class="dex-bar-track">
+            <div id="dex-bar-fill" class="dex-bar-fill"></div>
+          </div>
+          <p class="dex-sub">야생 꼬룡이를 잡아 수집하거나 레벨업 진화로 모든 꼬룡이를 채워보세요!</p>
+        </div>
+        <div id="dex-grid" class="dex-grid"></div>
+      </section>
+    </main>
+
+    <!-- Config 데이터 (밸런스/상성/꼬룡이/스테이지) -> 저장 -> 게임 엔진 -->
+    <script src="balance.js"></script>
+    <script src="types.js"></script>
+    <script src="kkoryong.js"></script>
+    <script src="stages.js"></script>
+    <script src="storage.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
