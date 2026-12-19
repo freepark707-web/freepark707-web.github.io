@@ -160,10 +160,221 @@
     return new THREE.CanvasTexture(c);
   }
 
+  // ===== 🏙️ 하노이 골드마크시티 전용 프로시저럴 텍스처 세트 (눈 없는 서늘한 하노이 겨울밤!) =====
+  function makeHanoiSkyTexture() {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, "#0c172b");
+    g.addColorStop(0.38, "#1c3152");
+    g.addColorStop(0.68, "#334d70");
+    g.addColorStop(0.88, "#58667d");
+    g.addColorStop(1.0, "#756a6a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 256);
+
+    const rnd = seededRand(136136);
+    for (let i = 0; i < 90; i += 1) {
+      const x = rnd() * 512;
+      const y = rnd() * 115;
+      const r = 0.5 + rnd() * 1.1;
+      ctx.fillStyle = `rgba(241, 245, 249, ${0.25 + rnd() * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 하노이 겨울 안개 낀 은은한 달빛
+    const mx = 260;
+    const my = 76;
+    const mg = ctx.createRadialGradient(mx, my, 4, mx, my, 48);
+    mg.addColorStop(0, "rgba(255, 248, 220, 0.96)");
+    mg.addColorStop(0.32, "rgba(226, 232, 240, 0.65)");
+    mg.addColorStop(1, "rgba(148, 163, 184, 0)");
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(mx, my, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 멀리 보이는 하노이 도심 스카이라인 실루엣 + 따뜻한 불빛
+    ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
+    for (let bx = 0; bx < 512; bx += 18) {
+      const bh = 16 + rnd() * 36;
+      ctx.fillRect(bx, 224 - bh, 14, bh + 32);
+      ctx.fillStyle = "rgba(253, 224, 71, 0.45)";
+      for (let wy = 224 - bh + 4; wy < 220; wy += 6) {
+        if (rnd() > 0.45) ctx.fillRect(bx + 3, wy, 3, 2.5);
+        if (rnd() > 0.45) ctx.fillRect(bx + 8, wy, 3, 2.5);
+      }
+      ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeApartmentFacadeTexture(zone) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext("2d");
+    const isSapphire = zone === "sapphire";
+    const rnd = seededRand(isSapphire ? 40401 : 40409);
+
+    // 골드마크시티 특유의 밝은 크림-아이보리 모던 외벽!
+    ctx.fillStyle = isSapphire ? "#e2e8f0" : "#efe6dc";
+    ctx.fillRect(0, 0, 256, 512);
+
+    // 수직 건축 기둥 음영
+    ctx.fillStyle = isSapphire ? "#cbd5e1" : "#d8ccc0";
+    for (let x = 0; x < 256; x += 64) {
+      ctx.fillRect(x, 0, 8, 512);
+      ctx.fillRect(x + 56, 0, 8, 512);
+    }
+
+    // 14개 층 아파트 베란다 + 유리 창문 (따뜻한 주황 거실불 / 은은한 백색등 / 소등 믹스!)
+    const floors = 14;
+    const fh = 512 / floors;
+    for (let f = 0; f < floors; f += 1) {
+      const y = f * fh;
+      // 층간 슬래브
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(0, y, 256, 4);
+
+      for (let col = 0; col < 4; col += 1) {
+        const wx = col * 64 + 11;
+        const ww = 42;
+        const wh = fh - 10;
+        const wy = y + 6;
+        const roll = rnd();
+        if (roll < 0.42) {
+          // 따뜻한 노란빛 거실 불빛!
+          const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+          g.addColorStop(0, "#fef3c7");
+          g.addColorStop(1, "#f59e0b");
+          ctx.fillStyle = g;
+        } else if (roll < 0.64) {
+          // 하노이 아파트 밝은 주광색 거실!
+          ctx.fillStyle = "#dbeafe";
+        } else {
+          // 저녁 어두운 유리창 반사
+          ctx.fillStyle = "#26364d";
+        }
+        ctx.fillRect(wx, wy, ww, wh);
+
+        // 창틀 + 발코니 유리 난간
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx, wy, ww, wh);
+        ctx.fillStyle = isSapphire ? "rgba(56, 189, 248, 0.24)" : "rgba(251, 146, 60, 0.20)";
+        ctx.fillRect(wx, wy + wh * 0.62, ww, wh * 0.38);
+      }
+    }
+
+    // 루비 / 사파이어 시그니처 세로 포인트 라인
+    ctx.fillStyle = isSapphire ? "#0284c7" : "#ea580c";
+    ctx.fillRect(124, 0, 8, 512);
+    ctx.fillStyle = isSapphire ? "#7dd3fc" : "#fdba74";
+    ctx.fillRect(126, 0, 4, 512);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
+  function makeShophouseTexture(zone) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    const isSapphire = zone === "sapphire";
+
+    // 1~2층 대리석 상가 포디움 외벽
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, 0, 256, 128);
+
+    // 상단 브랜드 띠 간판
+    ctx.fillStyle = isSapphire ? "#0369a1" : "#c2410c";
+    ctx.fillRect(0, 8, 256, 26);
+    ctx.fillStyle = "#fef08a";
+    ctx.font = "900 15px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(isSapphire ? "GOLDMARK · SAPPHIRE" : "GOLDMARK · RUBY CAFE", 128, 21);
+
+    // 1층 따뜻한 카페·마트 쇼윈도 3칸
+    for (let i = 0; i < 3; i += 1) {
+      const sx = 12 + i * 80;
+      const g = ctx.createLinearGradient(sx, 44, sx, 118);
+      g.addColorStop(0, "#fffbeb");
+      g.addColorStop(0.5, "#fcd34d");
+      g.addColorStop(1, "#d97706");
+      ctx.fillStyle = g;
+      ctx.fillRect(sx, 44, 68, 74);
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(sx, 44, 68, 74);
+      // 유리문 분할선
+      ctx.beginPath();
+      ctx.moveTo(sx + 34, 44);
+      ctx.lineTo(sx + 34, 118);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    return tex;
+  }
+
+  function makeMosaicTileTexture(zone) {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    const pal = zone === "sapphire"
+      ? ["#0284c7", "#0ea5e9", "#38bdf8", "#0369a1", "#fde047", "#bae6fd"]
+      : ["#ea580c", "#f97316", "#fb923c", "#facc15", "#dc2626", "#fef08a"];
+    const rnd = seededRand(zone === "sapphire" ? 9001 : 9002);
+    const sz = 16;
+    for (let y = 0; y < 128; y += sz) {
+      for (let x = 0; x < 128; x += sz) {
+        ctx.fillStyle = pal[Math.floor(rnd() * pal.length)];
+        ctx.fillRect(x, y, sz - 1, sz - 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function makeTowerCrownTexture(label, bgHex) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(3, 3, 250, 58);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "900 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 128, 34);
+    return new THREE.CanvasTexture(c);
+  }
+
   class Kkoryong3DRenderer {
-    constructor(canvas, worldColliders) {
+    constructor(canvas, worldColliders, initialStageId = "goldmark") {
       this.canvas = canvas;
       this.ready = false;
+      this.stageId = initialStageId === "snow" ? "snow" : "goldmark";
+      this.worldColliders = worldColliders || [];
       if (!THREE || !canvas) return;
 
       try {
@@ -188,13 +399,13 @@
       this.camLook = new THREE.Vector3();
       this.camInitialized = false;
 
-      // 균형 잡힌 월광 + 눈밭 반사광 조명 (눈바닥 백화 방지!)
-      const hemi = new THREE.HemisphereLight(0xcbe2ff, 0x2d4368, 0.62);
-      this.scene.add(hemi);
+      // 균형 잡힌 월광 / 하노이 야경 조명 (지역 전환 시 실시간 톤 조정!)
+      this.hemiLight = new THREE.HemisphereLight(0xcbe2ff, 0x2d4368, 0.62);
+      this.scene.add(this.hemiLight);
 
-      const dir = new THREE.DirectionalLight(0xe2efff, 0.62);
-      dir.position.set(24, 42, 18);
-      this.scene.add(dir);
+      this.dirLight = new THREE.DirectionalLight(0xe2efff, 0.62);
+      this.dirLight.position.set(24, 42, 18);
+      this.scene.add(this.dirLight);
 
       // 영웅 주위 따뜻한 모험 불빛 (화염/각성 시 은은하게 색상 변화!)
       this.heroLight = new THREE.PointLight(0xffcf70, 0.72, 16, 1.8);
@@ -220,10 +431,15 @@
 
       this.buildSkyDome();
       this.buildGroundTiles();
-      this.buildStaticVillageProps(worldColliders || []);
+      this.snowPropsGroup = this.buildStaticVillageProps(this.worldColliders);
+      this.goldmarkPropsGroup = this.buildGoldmarkProps(this.worldColliders);
+      this.scene.add(this.snowPropsGroup);
+      this.scene.add(this.goldmarkPropsGroup);
       this.buildHeroRig();
       this.buildDynamicPools();
       this.buildSnowfall();
+
+      this.setStage(this.stageId);
 
       this.ready = true;
       this.resize(window.innerWidth || 420, window.innerHeight || 840);
@@ -269,51 +485,124 @@
     }
 
     buildSkyDome() {
+      this.snowSkyTex = makeSkyTexture();
+      this.hanoiSkyTex = makeHanoiSkyTexture();
       const geo = new THREE.SphereGeometry(135, 24, 16);
-      const mat = new THREE.MeshBasicMaterial({
-        map: makeSkyTexture(),
+      this.skyMat = new THREE.MeshBasicMaterial({
+        map: this.hanoiSkyTex,
         side: THREE.BackSide,
         fog: false,
         depthWrite: false,
       });
-      this.skyDome = new THREE.Mesh(geo, mat);
+      this.skyDome = new THREE.Mesh(geo, this.skyMat);
       this.scene.add(this.skyDome);
     }
 
-    buildGroundTiles() {
-      const baseTex = this.texLoader.load("assets/art/snow_village_arena.jpg");
-      baseTex.wrapS = THREE.RepeatWrapping;
-      baseTex.wrapT = THREE.RepeatWrapping;
-
-      const tileGeo = new THREE.PlaneGeometry(TILE_W * S, TILE_H * S);
-      tileGeo.rotateX(-Math.PI / 2);
-
-      // engine.js와 100% 동일한 Ping-Pong 미러링 타일 배치!
+    loadGroundTileSet(url) {
+      const tiles = [];
       for (let row = 0; row < 2; row += 1) {
         for (let col = 0; col < 3; col += 1) {
           const flipX = ((col + 1) & 1) !== 0;
           const flipY = (row & 1) !== 0;
-          const t = baseTex.clone();
-          t.needsUpdate = true;
+          const t = new THREE.Texture();
           t.wrapS = THREE.RepeatWrapping;
           t.wrapT = THREE.RepeatWrapping;
           t.repeat.set(flipX ? -1 : 1, flipY ? -1 : 1);
           t.offset.set(flipX ? 1 : 0, flipY ? 1 : 0);
+          tiles.push(t);
+        }
+      }
+      this.texLoader.load(url, (loaded) => {
+        tiles.forEach((t) => {
+          t.image = loaded.image;
+          t.needsUpdate = true;
+        });
+      });
+      return tiles;
+    }
 
-          const mat = new THREE.MeshLambertMaterial({ map: t, color: 0xcbdcf5 });
+    buildGroundTiles() {
+      this.groundTileSets = {
+        snow: this.loadGroundTileSet("assets/art/snow_village_arena.jpg"),
+        goldmark: this.loadGroundTileSet("assets/art/goldmark_hanoi_arena.jpg"),
+      };
+
+      const tileGeo = new THREE.PlaneGeometry(TILE_W * S, TILE_H * S);
+      tileGeo.rotateX(-Math.PI / 2);
+
+      this.groundTileMats = [];
+      let idx = 0;
+      for (let row = 0; row < 2; row += 1) {
+        for (let col = 0; col < 3; col += 1) {
+          const mat = new THREE.MeshLambertMaterial({ map: this.groundTileSets.goldmark[idx], color: 0xded9d0 });
           const mesh = new THREE.Mesh(tileGeo, mat);
           mesh.position.set((col + 0.5) * TILE_W * S, 0, (row + 0.5) * TILE_H * S);
           this.scene.add(mesh);
+          this.groundTileMats.push(mat);
+          idx += 1;
         }
       }
 
-      // 외곽 무한 눈벌판 바닥 (맵 끝너머 시야 채움)
+      // 외곽 무한 바닥 (맵 끝너머 시야 채움)
       const rimGeo = new THREE.PlaneGeometry(360, 360);
       rimGeo.rotateX(-Math.PI / 2);
-      const rimMat = new THREE.MeshLambertMaterial({ color: 0x8ea9cc });
-      const rim = new THREE.Mesh(rimGeo, rimMat);
+      this.rimMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const rim = new THREE.Mesh(rimGeo, this.rimMat);
       rim.position.set(TILE_W * 1.5 * S, -0.08, TILE_H * 1.0 * S);
       this.scene.add(rim);
+    }
+
+    setStage(stageId) {
+      this.stageId = stageId === "snow" ? "snow" : "goldmark";
+      const isHanoi = this.stageId === "goldmark";
+
+      if (this.snowPropsGroup) this.snowPropsGroup.visible = !isHanoi;
+      if (this.goldmarkPropsGroup) this.goldmarkPropsGroup.visible = isHanoi;
+
+      if (this.skyMat) {
+        this.skyMat.map = isHanoi ? this.hanoiSkyTex : this.snowSkyTex;
+        this.skyMat.needsUpdate = true;
+      }
+
+      const set = this.groundTileSets[this.stageId] || this.groundTileSets.goldmark;
+      if (this.groundTileMats) {
+        this.groundTileMats.forEach((mat, i) => {
+          mat.map = set[i];
+          mat.color.set(isHanoi ? 0xebe6dd : 0xcbdcf5);
+          mat.needsUpdate = true;
+        });
+      }
+      if (this.rimMat) {
+        this.rimMat.color.set(isHanoi ? 0x334155 : 0x8ea9cc);
+      }
+
+      if (isHanoi) {
+        // 🏙️ 눈 없는 서늘한 하노이 겨울 저녁 야경 (따뜻한 가로등 + 은은한 겨울 안개!)
+        this.renderer.setClearColor(0x162238, 1);
+        this.scene.fog.color.set(0x22334f);
+        this.scene.fog.density = 0.0044;
+        this.hemiLight.color.set(0xdbeafe);
+        this.hemiLight.groundColor.set(0x3f4c5e);
+        this.hemiLight.intensity = 0.78;
+        this.dirLight.color.set(0xffedd5);
+        this.dirLight.intensity = 0.68;
+      } else {
+        this.renderer.setClearColor(0x16294b, 1);
+        this.scene.fog.color.set(0x1f365e);
+        this.scene.fog.density = 0.0052;
+        this.hemiLight.color.set(0xcbe2ff);
+        this.hemiLight.groundColor.set(0x2d4368);
+        this.hemiLight.intensity = 0.62;
+        this.dirLight.color.set(0xe2efff);
+        this.dirLight.intensity = 0.62;
+      }
+
+      if (this.snowPoints && this.snowPoints.material) {
+        // 하노이는 눈이 오지 않으므로 잔잔한 겨울 저녁 황금 불빛/낙엽 파티클로 전환!
+        this.snowPoints.material.color.set(isHanoi ? 0xfde68a : 0xffffff);
+        this.snowPoints.material.size = isHanoi ? 0.30 : 0.44;
+        this.snowPoints.material.opacity = isHanoi ? 0.48 : 0.90;
+      }
     }
 
     buildStaticVillageProps(colliders) {
@@ -511,7 +800,307 @@
         addPineTree(ww + 1.5, z, 1.15 + rimRnd() * 0.5);
       }
 
-      this.scene.add(group);
+      return group;
+    }
+
+    // ===== 🏙️ 하노이 골드마크시티 (136 Ho Tung Mau) 3D 아파트 단지 & 사파이어·루비 광장 빌더! =====
+    buildGoldmarkProps(colliders) {
+      const group = new THREE.Group();
+
+      const sapFacadeTex = makeApartmentFacadeTexture("sapphire");
+      const rubyFacadeTex = makeApartmentFacadeTexture("ruby");
+      const sapShopTex = makeShophouseTexture("sapphire");
+      const rubyShopTex = makeShophouseTexture("ruby");
+      const sapMosaicTex = makeMosaicTileTexture("sapphire");
+      const rubyMosaicTex = makeMosaicTileTexture("ruby");
+
+      const sapFacadeMat = new THREE.MeshLambertMaterial({ map: sapFacadeTex });
+      const rubyFacadeMat = new THREE.MeshLambertMaterial({ map: rubyFacadeTex });
+      const sapShopMat = new THREE.MeshLambertMaterial({ map: sapShopTex });
+      const rubyShopMat = new THREE.MeshLambertMaterial({ map: rubyShopTex });
+      const sapMosaicMat = new THREE.MeshLambertMaterial({ map: sapMosaicTex });
+      const rubyMosaicMat = new THREE.MeshLambertMaterial({ map: rubyMosaicTex });
+
+      const concreteMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+      const darkSlateMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const roofDeckMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+      const sapGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const rubyGlowMat = new THREE.MeshBasicMaterial({ color: 0xfb923c });
+      const warmLampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const glassBlueMat = new THREE.MeshLambertMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.78 });
+      const poolWaterMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.72 });
+
+      const palmTrunkMat = new THREE.MeshLambertMaterial({ color: 0x8b7355 });
+      const palmLeafMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+      const ficusDarkMat = new THREE.MeshLambertMaterial({ color: 0x166534 });
+      const ficusBrightMat = new THREE.MeshLambertMaterial({ color: 0x22c55e });
+      const hedgeMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+      const flowerGoldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const flowerPinkMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+      const benchWoodMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+
+      const towerNames = ["GOLDMARK S1", "GOLDMARK S2", "GOLDMARK R1", "GOLDMARK R2", "GOLDMARK S3", "GOLDMARK R3"];
+      let towerCounter = 0;
+
+      // 1) 골드마크시티 아파트 동 (하단 1~2층 상가 포디움 + 고층 루비/사파이어 아파트 타워 + 옥상 간판!)
+      const addGoldmarkTower = (cx, cz, w, d, towerH, zone, labelText) => {
+        const tg = new THREE.Group();
+        tg.position.set(cx, 0, cz);
+        const isSap = zone === "sapphire";
+        const pw = Math.max(4.6, w * 0.88);
+        const pd = Math.max(4.2, d * 0.82);
+        const podH = 2.4;
+
+        // 1~2층 상가(Shophouse) 포디움
+        const podium = new THREE.Mesh(new THREE.BoxGeometry(pw, podH, pd), isSap ? sapShopMat : rubyShopMat);
+        podium.position.y = podH * 0.5;
+        tg.add(podium);
+
+        // 포디움 옥상 테라스 테두리
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.35, 0.25, pd + 0.35), concreteMat);
+        ledge.position.y = podH + 0.12;
+        tg.add(ledge);
+
+        // 메인 아파트 타워 본체 (화려한 야경 창문 + 발코니!)
+        const tw = pw * 0.86;
+        const td = pd * 0.82;
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(tw, towerH, td), isSap ? sapFacadeMat : rubyFacadeMat);
+        shaft.position.y = podH + towerH * 0.5;
+        tg.add(shaft);
+
+        // 양옆 모던 발코니 날개 (골드마크시티 특유의 계단식 입면!)
+        const wingW = tw * 0.26;
+        const wingH = towerH * 0.82;
+        const wL = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, td * 0.92), isSap ? sapFacadeMat : rubyFacadeMat);
+        wL.position.set(-tw * 0.5 - wingW * 0.32, podH + wingH * 0.5, 0);
+        const wR = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, td * 0.92), isSap ? sapFacadeMat : rubyFacadeMat);
+        wR.position.set(tw * 0.5 + wingW * 0.32, podH + wingH * 0.5, 0);
+        tg.add(wL, wR);
+
+        // 옥상 난간 + 루비/사파이어 시그니처 LED 크라운 띠!
+        const topY = podH + towerH;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.2, 0.35, td + 0.2), roofDeckMat);
+        roof.position.y = topY + 0.17;
+        tg.add(roof);
+
+        const crownStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(tw + 0.28, 0.32, td + 0.28),
+          isSap ? sapGlowMat : rubyGlowMat,
+        );
+        crownStrip.position.y = topY - 0.12;
+        tg.add(crownStrip);
+
+        // 옥상 기계실 + 빛나는 "GOLDMARK S1 / R1" 동 간판!
+        const mech = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.52, 1.05, td * 0.48), concreteMat);
+        mech.position.y = topY + 0.82;
+        tg.add(mech);
+
+        const signMat = new THREE.MeshBasicMaterial({
+          map: makeTowerCrownTexture(labelText, isSap ? "#0369a1" : "#c2410c"),
+        });
+        const signGeo = new THREE.PlaneGeometry(Math.min(tw * 0.92, 4.4), 1.05);
+        const signFront = new THREE.Mesh(signGeo, signMat);
+        signFront.position.set(0, topY + 0.95, td * 0.26 + 0.05);
+        const signBack = new THREE.Mesh(signGeo, signMat);
+        signBack.position.set(0, topY + 0.95, -td * 0.26 - 0.05);
+        signBack.rotation.y = Math.PI;
+        tg.add(signFront, signBack);
+
+        group.add(tg);
+      };
+
+      // 2) 하노이 열대 야자수 (Royal Palm — 눈 없는 하노이 겨울의 푸른 조경!)
+      const palmTrunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 3.6, 7);
+      const frondGeo = new THREE.ConeGeometry(0.45, 2.2, 4);
+      const addPalmTree = (x, z, scale) => {
+        const pg = new THREE.Group();
+        pg.position.set(x, 0, z);
+        pg.scale.setScalar(scale);
+
+        // 화강암 원형 화단 베이스
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.45, 8), concreteMat);
+        pot.position.y = 0.22;
+        pg.add(pot);
+
+        const trunk = new THREE.Mesh(palmTrunkGeo, palmTrunkMat);
+        trunk.position.y = 2.0;
+        pg.add(trunk);
+
+        for (let i = 0; i < 6; i += 1) {
+          const a = (Math.PI * 2 * i) / 6;
+          const leaf = new THREE.Mesh(frondGeo, palmLeafMat);
+          leaf.position.set(Math.cos(a) * 0.85, 3.75, Math.sin(a) * 0.85);
+          leaf.rotation.z = -Math.cos(a) * 1.15;
+          leaf.rotation.x = Math.sin(a) * 1.15;
+          pg.add(leaf);
+        }
+        group.add(pg);
+      };
+
+      // 3) 하노이 단지 조경수 (둥글게 다듬어진 반얀/피쿠스 나무)
+      const ficusTrunkGeo = new THREE.CylinderGeometry(0.2, 0.28, 1.5, 6);
+      const ficusBall1Geo = new THREE.DodecahedronGeometry(1.35, 1);
+      const ficusBall2Geo = new THREE.DodecahedronGeometry(0.95, 1);
+      const addFicusTree = (x, z, scale) => {
+        const fg = new THREE.Group();
+        fg.position.set(x, 0, z);
+        fg.scale.setScalar(scale);
+
+        const tr = new THREE.Mesh(ficusTrunkGeo, palmTrunkMat);
+        tr.position.y = 0.75;
+        fg.add(tr);
+
+        const b1 = new THREE.Mesh(ficusBall1Geo, ficusDarkMat);
+        b1.position.y = 2.25;
+        fg.add(b1);
+
+        const b2 = new THREE.Mesh(ficusBall2Geo, ficusBrightMat);
+        b2.position.set(0.42, 2.75, 0.22);
+        fg.add(b2);
+
+        group.add(fg);
+      };
+
+      // 4) 골드마크시티 시그니처 사파이어 스퀘어 모자이크 파빌리온 & 따뜻한 하노이 가로등!
+      const addSapphirePavilionAndLamp = (cx, cz, seed) => {
+        const pg = new THREE.Group();
+        pg.position.set(cx, 0, cz);
+        const isSap = (seed % 2) === 0;
+
+        // 원형 수경 분수대/광장 받침
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.35, 0.32, 12), concreteMat);
+        base.position.y = 0.16;
+        pg.add(base);
+
+        const pool = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.12, 12), poolWaterMat);
+        pool.position.y = 0.31;
+        pg.add(pool);
+
+        // 보석처럼 각진 사파이어/루비 세라믹 모자이크 조형물!
+        for (let i = 0; i < 3; i += 1) {
+          const ang = (Math.PI * 2 * i) / 3 + 0.4;
+          const crystal = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.92 - i * 0.12, 0),
+            i === 0 ? (isSap ? sapMosaicMat : rubyMosaicMat) : glassBlueMat,
+          );
+          crystal.scale.set(0.75, 1.95 - i * 0.25, 0.75);
+          crystal.position.set(Math.cos(ang) * 0.55, 1.45 - i * 0.12, Math.sin(ang) * 0.55);
+          crystal.rotation.y = ang;
+          crystal.rotation.z = (i - 1) * 0.18;
+          pg.add(crystal);
+        }
+
+        // 하노이 단지 더블 암 공원 가로등
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 3.8, 6), darkSlateMat);
+        pole.position.set(1.9, 1.9, 0);
+        pg.add(pole);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.1), darkSlateMat);
+        arm.position.set(1.9, 3.72, 0);
+        pg.add(arm);
+        const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), warmLampMat);
+        l1.position.set(1.42, 3.68, 0);
+        const l2 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), warmLampMat);
+        l2.position.set(2.38, 3.68, 0);
+        pg.add(l1, l2);
+
+        group.add(pg);
+      };
+
+      // 5) 모자이크 화단 벽 & 공원 벤치 (fence 콜라이더 매핑!)
+      const addMosaicPlanterWall = (x, z, w, d, idx) => {
+        const horiz = w >= d;
+        const isSap = (idx % 2) === 0;
+        const wallGeo = horiz
+          ? new THREE.BoxGeometry(w * 0.94, 0.68, Math.max(0.95, d * 0.58))
+          : new THREE.BoxGeometry(Math.max(0.95, w * 0.58), 0.68, d * 0.94);
+        const wall = new THREE.Mesh(wallGeo, isSap ? sapMosaicMat : rubyMosaicMat);
+        wall.position.set(x, 0.34, z);
+        group.add(wall);
+
+        // 화단 위 초록 생울타리 + 하노이 겨울 꽃 포인트
+        const hedgeGeo = horiz
+          ? new THREE.BoxGeometry(w * 0.88, 0.55, Math.max(0.75, d * 0.44))
+          : new THREE.BoxGeometry(Math.max(0.75, w * 0.44), 0.55, d * 0.88);
+        const hedge = new THREE.Mesh(hedgeGeo, hedgeMat);
+        hedge.position.set(x, 0.92, z);
+        group.add(hedge);
+
+        // 꽃 점綴 + 우드 벤치
+        const fCount = Math.max(3, Math.min(7, Math.round(Math.max(w, d) / 1.8)));
+        const fGeo = new THREE.SphereGeometry(0.22, 6, 6);
+        for (let i = 0; i < fCount; i += 1) {
+          const t = (i / Math.max(1, fCount - 1)) - 0.5;
+          const fl = new THREE.Mesh(fGeo, (i % 2 === 0) ? flowerGoldMat : flowerPinkMat);
+          fl.position.set(
+            horiz ? x + t * w * 0.78 : x,
+            1.22,
+            horiz ? z : z + t * d * 0.78,
+          );
+          group.add(fl);
+        }
+
+        const bench = new THREE.Mesh(
+          horiz ? new THREE.BoxGeometry(2.1, 0.14, 0.55) : new THREE.BoxGeometry(0.55, 0.14, 2.1),
+          benchWoodMat,
+        );
+        bench.position.set(horiz ? x : x + 0.8, 0.48, horiz ? z + 0.85 : z);
+        group.add(bench);
+      };
+
+      colliders.forEach((c, idx) => {
+        const cx = (c.x + c.w * 0.5) * S;
+        const cz = (c.y + c.h * 0.5) * S;
+        const w = c.w * S;
+        const d = c.h * S;
+
+        if (c.name === "cabin") {
+          const zone = (towerCounter % 2 === 0) ? "sapphire" : "ruby";
+          const label = towerNames[towerCounter % towerNames.length];
+          // 58° 뱀서뷰에서도 웅장한 아파트 단지 느낌을 주면서 중앙 시야를 해치지 않는 황금 높이 (7.4m~9.6m)!
+          const h = 7.6 + (towerCounter % 3) * 1.15;
+          addGoldmarkTower(cx, cz, w, d, h, zone, label);
+          towerCounter += 1;
+        } else if (c.name.includes("fence")) {
+          addMosaicPlanterWall(cx, cz, w, d, idx);
+        } else if (c.name.includes("crate")) {
+          addSapphirePavilionAndLamp(cx, cz, 2000 + idx);
+        } else if (c.name.includes("pine")) {
+          const rnd = seededRand(6000 + idx * 41);
+          const area = w * d;
+          const cnt = Math.max(2, Math.min(5, Math.round(area / 24)));
+          for (let i = 0; i < cnt; i += 1) {
+            const tx = cx + (rnd() - 0.5) * Math.max(1.2, w * 0.70);
+            const tz = cz + (rnd() - 0.5) * Math.max(1.2, d * 0.70);
+            if (i % 2 === 0) addPalmTree(tx, tz, 0.92 + rnd() * 0.38);
+            else addFicusTree(tx, tz, 0.90 + rnd() * 0.42);
+          }
+        }
+      });
+
+      // 6) 골드마크시티 대단지 외곽 40층급 초고층 루비·사파이어 스카이라인 림!
+      const ww = TILE_W * 3 * S;
+      const wh = TILE_H * 2 * S;
+      const rimRnd = seededRand(13600);
+      let rimIdx = 0;
+      for (let x = 5; x <= ww - 5; x += 13.5) {
+        const zTop = (rimIdx % 2 === 0) ? "sapphire" : "ruby";
+        const zBot = (rimIdx % 2 === 0) ? "ruby" : "sapphire";
+        addGoldmarkTower(x, -4.8, 7.6, 5.8, 13.5 + rimRnd() * 4.5, zTop, zTop === "sapphire" ? `GOLDMARK S${(rimIdx % 4) + 1}` : `GOLDMARK R${(rimIdx % 4) + 1}`);
+        addGoldmarkTower(x, wh + 4.8, 7.6, 5.8, 12.5 + rimRnd() * 4.0, zBot, zBot === "sapphire" ? `GOLDMARK S${(rimIdx % 4) + 1}` : `GOLDMARK R${(rimIdx % 4) + 1}`);
+        addPalmTree(x + 6.5, -1.6, 1.15);
+        addPalmTree(x + 6.5, wh + 1.6, 1.15);
+        rimIdx += 1;
+      }
+      for (let z = 7; z <= wh - 7; z += 14.5) {
+        const zSide = (rimIdx % 2 === 0) ? "sapphire" : "ruby";
+        addGoldmarkTower(-4.8, z, 5.8, 7.6, 13.0 + rimRnd() * 4.5, zSide, zSide === "sapphire" ? `GOLDMARK S${(rimIdx % 4) + 1}` : `GOLDMARK R${(rimIdx % 4) + 1}`);
+        addGoldmarkTower(ww + 4.8, z, 5.8, 7.6, 13.0 + rimRnd() * 4.5, zSide === "sapphire" ? "ruby" : "sapphire", zSide === "sapphire" ? `GOLDMARK R${(rimIdx % 4) + 1}` : `GOLDMARK S${(rimIdx % 4) + 1}`);
+        addFicusTree(-1.8, z + 6.8, 1.15);
+        addFicusTree(ww + 1.8, z + 6.8, 1.15);
+        rimIdx += 1;
+      }
+
+      return group;
     }
 
     buildHeroRig() {
@@ -1168,13 +1757,21 @@
         slot.mat.opacity = Math.min(1, a.life * 4.5);
       }
 
-      // 13) 3D 내리는 눈발 (카메라 주변 실시간 순환)
+      // 13) 3D 날씨 파티클 (눈밭=함박눈 / 하노이 골드마크시티=눈 없는 서늘한 겨울밤 황금 불빛·산들바람!)
+      const isHanoiStage = this.stageId === "goldmark";
       const snowArr = this.snowPoints.geometry.attributes.position.array;
       for (let i = 0; i < snowArr.length; i += 3) {
-        snowArr[i] -= 0.035;
-        snowArr[i + 1] -= 0.085;
-        if (snowArr[i + 1] < 0) snowArr[i + 1] = 18;
-        if (snowArr[i] < -22) snowArr[i] = 22;
+        if (isHanoiStage) {
+          snowArr[i] += Math.sin(now * 0.9 + i) * 0.015 - 0.012;
+          snowArr[i + 1] -= 0.016;
+          if (snowArr[i + 1] < 0.4) snowArr[i + 1] = 16;
+          if (snowArr[i] < -22) snowArr[i] = 22;
+        } else {
+          snowArr[i] -= 0.035;
+          snowArr[i + 1] -= 0.085;
+          if (snowArr[i + 1] < 0) snowArr[i + 1] = 18;
+          if (snowArr[i] < -22) snowArr[i] = 22;
+        }
       }
       this.snowPoints.geometry.attributes.position.needsUpdate = true;
       this.snowPoints.position.set(hx, 0, hz);

@@ -16,6 +16,30 @@
       pickupRadius: 118,
     },
 
+    // ===== 🗺️ 지역 스테이지 (하노이 골드마크시티 겨울 야경 기본! + 눈밭 마을 선택!) =====
+    stages: [
+      {
+        id: "goldmark",
+        name: "하노이 골드마크시티",
+        shortName: "🏙️ 하노이 골드마크",
+        icon: "🏙️",
+        arenaImg: "assets/art/goldmark_hanoi_arena.jpg",
+        hasSnow: false,
+        startBanner: "🏙️ 하노이 골드마크시티 출격! 사파이어·루비 광장을 사수하라!",
+        desc: "눈 없는 서늘한 하노이 겨울밤! 40층 루비·사파이어 아파트 단지와 사파이어 모자이크 광장!",
+      },
+      {
+        id: "snow",
+        name: "눈밭 마을",
+        shortName: "❄️ 눈밭 마을",
+        icon: "❄️",
+        arenaImg: "assets/art/snow_village_arena.jpg",
+        hasSnow: true,
+        startBanner: "❄️ 눈밭 마을 출격! 통나무 오두막을 엄폐물 삼아 생존하라!",
+        desc: "함박눈이 쏟아지는 보름달 겨울 눈밭 마을과 통나무 오두막!",
+      },
+    ],
+
     // ===== 꼬룡이 4형제 (Rule 16 공식 4원소 성격 + Rule 17 오리지널 마스터 PNG 100% 보존!) =====
     heroes: [
       {

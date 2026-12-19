@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <canvas id="surv-3d-canvas"></canvas>
@@ -103,7 +103,7 @@
   <!-- ===== ❄️ 로비 / 영웅 선택 + 영구 골드 강화 아모리 ===== -->
   <div id="lobby-modal" class="modal-backdrop">
     <div class="modal-card lobby-card">
-      <div class="lobby-tag">❄️ 3D 백뷰 걸어가기 &amp; 탑뷰 듀얼 시점 서바이벌</div>
+      <div class="lobby-tag">🏙️ 하노이 골드마크시티 &amp; ❄️ 눈밭 마을 3D 서바이벌</div>
       <h1 class="lobby-title">꼬룡이 서바이벌!</h1>
       <div class="lobby-records">
         <span>💀 최다 <b id="rec-kills">0</b></span>
@@ -114,6 +114,11 @@
 
       <div id="hero-grid" class="hero-grid"></div>
       <div id="hero-desc" class="hero-desc"></div>
+
+      <div class="stage-toggle-bar" role="group" aria-label="전투 지역 선택">
+        <button id="stage-opt-goldmark" class="stage-opt-btn is-active" type="button">🏙️ 하노이 골드마크시티</button>
+        <button id="stage-opt-snow" class="stage-opt-btn" type="button">❄️ 겨울 눈밭 마을</button>
+      </div>
 
       <div class="cam-toggle-bar" role="group" aria-label="카메라 각도 선택">
         <button id="cam-opt-vamp" class="cam-opt-btn is-active" type="button">⚔️ 3D 뱀서뷰 (58°)</button>
@@ -159,11 +164,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=8"></script>
-  <script src="src/storage.js?v=8"></script>
-  <script src="src/sfx.js?v=8"></script>
-  <script src="src/renderer3d.js?v=8"></script>
-  <script src="src/engine.js?v=8.1"></script>
-  <script src="src/ui.js?v=8"></script>
+  <script src="src/config.js?v=9"></script>
+  <script src="src/storage.js?v=9"></script>
+  <script src="src/sfx.js?v=9"></script>
+  <script src="src/renderer3d.js?v=9"></script>
+  <script src="src/engine.js?v=9"></script>
+  <script src="src/ui.js?v=9"></script>
 </body>
 </html>

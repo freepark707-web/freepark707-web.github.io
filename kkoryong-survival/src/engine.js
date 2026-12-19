@@ -61,15 +61,16 @@
       this.crates = [];
       this.wallBumpCd = 0;
 
-      this.renderer3d = (window.Kkoryong3DRenderer && canvas3d)
-        ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders)
-        : null;
       this.saveState = window.SURV_STORAGE.load();
+      this.stageId = (this.saveState && this.saveState.stageId === "snow") ? "snow" : "goldmark";
+      this.renderer3d = (window.Kkoryong3DRenderer && canvas3d)
+        ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders, this.stageId)
+        : null;
       const savedCam = this.saveState.cameraMode;
       this.cameraMode = (savedCam !== "top" && this.renderer3d && this.renderer3d.ready)
         ? (savedCam === "tps3d" ? "tps3d" : "vamp3d")
         : "top";
-      this.cameraYaw = 0; // 0 = 북쪽(-Y)을 향해 3D 눈밭 길을 걸어감!
+      this.cameraYaw = 0; // 0 = 북쪽(-Y)을 향해 3D 길을 걸어감!
       this.camZoom = 1.0;
       this.heroFacingBack = true; // 3D 백뷰 기본: 앞길을 향해 뒷모습으로 걸어감!
       this.heroDir = "up"; // "up" | "down" | "left" | "right" 4방향 실시간 전환!
@@ -85,7 +86,8 @@
       }
 
       this.imgs = {};
-      this.loadImage("arena", "assets/art/snow_village_arena.jpg");
+      this.loadImage("arena_snow", "assets/art/snow_village_arena.jpg");
+      this.loadImage("arena_goldmark", "assets/art/goldmark_hanoi_arena.jpg");
       this.loadImage("duck", "assets/art/enemy_snow_duck.png");
       this.loadImage("boss", "assets/art/enemy_frost_boss.png");
       CFG.heroes.forEach((h) => {
@@ -258,6 +260,30 @@
         critChance: 0.14 + (pu.crit || 0) * 0.04,
         magnetBonus: (pu.magnet || 0) * 25,
       };
+    }
+
+    getStageConfig() {
+      const list = CFG.stages || [];
+      return list.find((s) => s.id === this.stageId) || list[0] || {
+        id: "goldmark",
+        name: "하노이 골드마크시티",
+        hasSnow: false,
+        startBanner: "🏙️ 하노이 골드마크시티 출격! 사파이어·루비 광장을 사수하라!",
+      };
+    }
+
+    setStage(stageId) {
+      this.stageId = stageId === "snow" ? "snow" : "goldmark";
+      this.saveState.stageId = this.stageId;
+      window.SURV_STORAGE.save(this.saveState);
+      if (this.renderer3d && this.renderer3d.ready) {
+        this.renderer3d.setStage(this.stageId);
+      }
+      if (this.mode === "playing") {
+        const st = this.getStageConfig();
+        this.showBanner(`${st.icon || "🗺️"} ${st.name} 지역으로 전환!`, 2.2);
+      }
+      return this.stageId;
     }
 
     selectHero(heroId) {
@@ -446,7 +472,11 @@
         }
       }
 
-      this.showBanner(`🔥 ${this.hero.name} 출격! 오두막을 엄폐물 삼아 생존하라!`, 2.8);
+      const stCfg = this.getStageConfig();
+      if (this.renderer3d && this.renderer3d.ready) {
+        this.renderer3d.setStage(this.stageId);
+      }
+      this.showBanner(`${this.hero.icon} ${this.hero.name} · ${stCfg.startBanner}`, 2.8);
       this.emitHud();
     }
 
@@ -1521,8 +1551,8 @@
       ctx.save();
       ctx.translate(-camX, -camY);
 
-      // 1) 3D 눈밭 맵 (Ping-Pong 이음매 0%)
-      const arena = this.imgs.arena;
+      // 1) 지역별 바닥 맵 (Ping-Pong 이음매 0%: 하노이 골드마크시티 광장 / 겨울 눈밭!)
+      const arena = this.imgs[`arena_${this.stageId}`] || this.imgs.arena_goldmark || this.imgs.arena_snow;
       if (arena && arena.complete && arena.naturalWidth > 0) {
         const tw = TILE_W;
         const th = TILE_H;
@@ -1753,10 +1783,11 @@
 
       ctx.restore();
 
-      // 10) 눈발 / 알림 배너 / 킬스트릭 / 피격 플래시
-      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      // 10) 지역별 날씨 (눈밭=눈발 / 하노이 골드마크시티=눈 없는 겨울밤 황금 불빛!)
+      const isSnowStage = this.stageId === "snow";
+      ctx.fillStyle = isSnowStage ? "rgba(255,255,255,0.72)" : "rgba(253,230,138,0.42)";
       for (const sf of this.snowflakes) {
-        ctx.beginPath(); ctx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sf.x, sf.y, isSnowStage ? sf.r : sf.r * 0.72, 0, Math.PI * 2); ctx.fill();
       }
 
       this.renderScreenOverlays(ctx, vw, vh);
@@ -2262,6 +2293,7 @@
       return {
         mode: this.mode,
         cameraMode: this.cameraMode,
+        stageId: this.stageId,
         cameraYaw: Number((this.cameraYaw || 0).toFixed(2)),
         camZoom: Number((this.camZoom || 1.0).toFixed(2)),
         has3D: !!(this.renderer3d && this.renderer3d.ready),

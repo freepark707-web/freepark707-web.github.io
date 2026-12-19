@@ -502,6 +502,30 @@ html, body {
   cursor: pointer;
 }
 
+.stage-toggle-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.stage-opt-btn {
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 2px solid rgba(250, 204, 21, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.stage-opt-btn.is-active {
+  border-color: #facc15;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(59, 130, 246, 0.28));
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.42);
+}
+
 .cam-toggle-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

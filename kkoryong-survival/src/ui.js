@@ -30,6 +30,8 @@
   const btnCamMode = document.getElementById("btn-cam-mode");
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
+  const stageOptGoldmark = document.getElementById("stage-opt-goldmark");
+  const stageOptSnow = document.getElementById("stage-opt-snow");
   const camOptVamp = document.getElementById("cam-opt-vamp");
   const camOptTps = document.getElementById("cam-opt-tps");
   const camOptTop = document.getElementById("cam-opt-top");
@@ -201,6 +203,10 @@
     if (camOptTps) camOptTps.classList.toggle("is-active", m === "tps3d");
     if (camOptTop) camOptTop.classList.toggle("is-active", m === "top");
     if (btnCamMode) btnCamMode.textContent = m === "vamp3d" ? "⚔️" : m === "tps3d" ? "🚶" : "🗺️";
+
+    const st = engine.stageId || "goldmark";
+    if (stageOptGoldmark) stageOptGoldmark.classList.toggle("is-active", st === "goldmark");
+    if (stageOptSnow) stageOptSnow.classList.toggle("is-active", st === "snow");
   }
 
   function refreshLobby() {
@@ -263,6 +269,22 @@
     btnCamMode.addEventListener("click", () => {
       SFX.unlock();
       engine.cycleCameraMode();
+      syncCameraButtons();
+    });
+  }
+  if (stageOptGoldmark) {
+    stageOptGoldmark.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setStage("goldmark");
+      saveState.stageId = "goldmark";
+      syncCameraButtons();
+    });
+  }
+  if (stageOptSnow) {
+    stageOptSnow.addEventListener("click", () => {
+      SFX.unlock();
+      engine.setStage("snow");
+      saveState.stageId = "snow";
       syncCameraButtons();
     });
   }
@@ -400,6 +422,7 @@
     setMove: (x, y) => { engine.moveVec = { x, y }; },
     setFire: (on) => { engine.fireHeld = !!on; },
     setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
+    setStage: (id) => { const s = engine.setStage(id); saveState.stageId = s; syncCameraButtons(); return s; },
     getState: () => engine.getState(),
   };
 })();
