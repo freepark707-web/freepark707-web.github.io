@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>꼬룡이 4형제 쿠키런!</title>
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <canvas id="run-canvas"></canvas>
+
+  <!-- ===== 🍪 쿠키런 정통 상단 HUD (플레이 중 표시) ===== -->
+  <header id="game-hud" class="hud-top" hidden>
+    <div class="hud-left">
+      <div class="hp-wrap">
+        <span class="hp-heart">❤️</span>
+        <div class="hp-track">
+          <div id="hp-fill" class="hp-fill" style="width:100%"></div>
+        </div>
+      </div>
+      <div id="bonus-slots" class="bonus-slots">
+        <span class="b-char">B</span>
+        <span class="b-char">O</span>
+        <span class="b-char">N</span>
+        <span class="b-char">U</span>
+        <span class="b-char">S</span>
+      </div>
+      <div id="relay-strip" class="relay-strip"></div>
+    </div>
+
+    <div class="hud-right">
+      <div class="stat-pill">🏆 <b id="hud-score">0</b></div>
+      <div class="stat-pill stat-coin">🪙 <b id="hud-coins">0</b></div>
+      <div class="stat-pill stat-dist"><b id="hud-dist">0</b>m</div>
+      <button id="btn-pause" class="hud-icon-btn" type="button" title="일시정지">⏸️</button>
+      <button id="btn-sfx" class="hud-icon-btn" type="button" title="소리/BGM">🔊</button>
+    </div>
+  </header>
+
+  <!-- ===== 쿠키런 정통 좌/우 2대 조작 버튼 (멀티터치 100% 지원!) ===== -->
+  <div id="touch-controls" class="touch-controls" hidden>
+    <button id="btn-jump" class="ctrl-btn ctrl-jump" type="button">
+      <span class="ctrl-ico">⬆️</span>
+      <span class="ctrl-txt">JUMP</span>
+      <span class="ctrl-sub">2단 점프</span>
+    </button>
+    <button id="btn-slide" class="ctrl-btn ctrl-slide" type="button">
+      <span class="ctrl-ico">⬇️</span>
+      <span class="ctrl-txt">SLIDE</span>
+      <span class="ctrl-sub">꾹 엎드리기</span>
+    </button>
+  </div>
+
+  <!-- ===== 🏁 로비 / 시작 오버레이 (배경에서 꼬룡이 라이브 질주!) ===== -->
+  <div id="lobby-overlay" class="overlay-backdrop">
+    <div class="card lobby-card">
+      <div class="lobby-header">
+        <div class="lobby-badge">🍪 정통 횡스크롤 이어달리기 액션</div>
+        <h1 class="lobby-title">꼬룡이 4형제 쿠키런!</h1>
+        <div class="lobby-records">
+          <span>🏆 최고기록 <b id="lobby-best">0</b></span>
+          <span>📏 최장 <b id="lobby-dist">0</b>m</span>
+          <span>🪙 보유 <b id="lobby-coins">0</b></span>
+        </div>
+      </div>
+
+      <div class="section-label">🏃 대표 주자 선택 (체력 소진 시 4형제 자동 이어달리기!)</div>
+      <div id="runner-grid" class="runner-grid"></div>
+      <div id="runner-desc" class="runner-desc"></div>
+
+      <div class="section-label">⚡ 코인 성장 (업그레이드할수록 더 멀리!)</div>
+      <div id="lobby-upgrades" class="upgrade-row"></div>
+
+      <button id="btn-start-run" class="btn-play-big" type="button">🚀 달리기 시작!! (JUMP · SLIDE)</button>
+      <div class="key-hint">💻 PC: <b>스페이스 / ↑</b> 점프(2단) · <b>↓</b> 슬라이드 &nbsp;|&nbsp; 📱 모바일: 좌측 <b>JUMP</b> · 우측 <b>SLIDE</b></div>
+    </div>
+  </div>
+
+  <!-- ===== ⏸️ 일시정지 모달 ===== -->
+  <div id="pause-overlay" class="overlay-backdrop" hidden>
+    <div class="card small-card">
+      <h2>⏸️ 잠시 쉬는 중!</h2>
+      <div class="btn-row">
+        <button id="btn-resume" class="btn-primary" type="button">▶️ 계속 달리기</button>
+        <button id="btn-pause-lobby" class="btn-secondary" type="button">🏠 로비로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 🎉 달리기 완료 결과 모달 ===== -->
+  <div id="result-overlay" class="overlay-backdrop" hidden>
+    <div class="card result-card">
+      <div id="res-best-badge" class="res-badge" hidden>🎉 NEW BEST RECORD!!</div>
+      <h2 class="res-title">🏁 4형제 완주 결과!</h2>
+      <div class="res-score-big" id="res-score">0</div>
+      <div class="res-stats-grid">
+        <div class="res-stat"><span>📏 달린 거리</span><b id="res-dist">0m</b></div>
+        <div class="res-stat"><span>🧸 먹은 젤리</span><b id="res-jellies">0개</b></div>
+        <div class="res-stat"><span>🪙 획득 코인</span><b id="res-coins">+0</b></div>
+        <div class="res-stat"><span>🌈 보너스타임</span><b id="res-bonus">0회</b></div>
+      </div>
+
+      <div class="section-label">⚡ 바로 업그레이드 (보유 🪙 <b id="res-total-coins">0</b>)</div>
+      <div id="result-upgrades" class="upgrade-row"></div>
+
+      <div class="btn-row">
+        <button id="btn-retry-run" class="btn-primary" type="button">🔄 한 판 더 달리기!</button>
+        <button id="btn-to-lobby" class="btn-secondary" type="button">🏃 주자 바꾸기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/config.js?v=1"></script>
+  <script src="src/storage.js?v=1"></script>
+  <script src="src/sfx.js?v=1"></script>
+  <script src="src/engine.js?v=1"></script>
+  <script src="src/ui.js?v=1"></script>
+</body>
+</html>
