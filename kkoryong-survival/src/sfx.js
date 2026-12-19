@@ -9,7 +9,6 @@
   let lastGemAt = 0;
 
   const GEM_NOTES = [587, 659, 740, 880, 988, 1175, 1319, 1480];
-  // 136 BPM 박진감 넘치는 액션 서바이벌 신스 리프
   const BASS = [146, 146, 220, 146, 174, 174, 196, 164];
   const LEAD = [587, 0, 698, 659, 587, 523, 587, 880];
 
@@ -87,8 +86,21 @@
     toggleMute() { muted = !muted; if (muted) stopBgm(); else startBgm(); return muted; },
     flame() { noise(0.08, 0.09, 0, 1400); },
     shoot() { tone(520, 0.07, "triangle", 0.14, 0, 220); },
+    crit() { tone(1180, 0.09, "sawtooth", 0.17, 0, 1760); },
     boom() { tone(140, 0.24, "sawtooth", 0.24, 0, 42); noise(0.22, 0.22, 0, 950); },
     dash() { noise(0.14, 0.18, 0, 2800); tone(360, 0.14, "sine", 0.16, 0, 880); },
+    dashWarn() { tone(620, 0.09, "square", 0.11, 0, 460); },
+    snowball() { tone(360, 0.08, "sine", 0.12, 0, 210); },
+    ultSquad() {
+      [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, 0.22, "sawtooth", 0.18, i * 0.055));
+      noise(0.28, 0.2, 0.05, 2400);
+    },
+    chestOpen() {
+      [659, 880, 1046, 1318, 1760].forEach((f, i) => tone(f, 0.2, "triangle", 0.24, i * 0.06));
+    },
+    upgrade() {
+      [587, 784, 1175].forEach((f, i) => tone(f, 0.14, "triangle", 0.2, i * 0.05));
+    },
     kill() { tone(440, 0.06, "triangle", 0.14, 0, 740); },
     gem() {
       const now = performance.now();

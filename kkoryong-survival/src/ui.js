@@ -16,14 +16,21 @@
   const hudWave = document.getElementById("hud-wave");
   const hudTime = document.getElementById("hud-time");
   const hudKills = document.getElementById("hud-kills");
+  const hudGold = document.getElementById("hud-gold");
   const skillSlots = document.getElementById("skill-slots");
   const hudExpFill = document.getElementById("hud-exp-fill");
   const hudExpTxt = document.getElementById("hud-exp-txt");
+
+  const bossBarWrap = document.getElementById("boss-bar-wrap");
+  const bossBarName = document.getElementById("boss-bar-name");
+  const bossBarFill = document.getElementById("boss-bar-fill");
+  const bossBarTxt = document.getElementById("boss-bar-txt");
 
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
   const joyZone = document.getElementById("joystick-zone");
   const joyKnob = document.getElementById("joy-knob");
+  const btnUlt = document.getElementById("btn-ult");
   const btnDash = document.getElementById("btn-dash");
   const btnFire = document.getElementById("btn-fire");
 
@@ -31,8 +38,10 @@
   const recKills = document.getElementById("rec-kills");
   const recTime = document.getElementById("rec-time");
   const recLv = document.getElementById("rec-lv");
+  const recGold = document.getElementById("rec-gold");
   const heroGrid = document.getElementById("hero-grid");
   const heroDesc = document.getElementById("hero-desc");
+  const lobbyArmory = document.getElementById("lobby-armory");
   const btnStart = document.getElementById("btn-start");
 
   const levelupModal = document.getElementById("levelup-modal");
@@ -44,7 +53,9 @@
   const goKills = document.getElementById("go-kills");
   const goTime = document.getElementById("go-time");
   const goLv = document.getElementById("go-lv");
-  const goWave = document.getElementById("go-wave");
+  const goGold = document.getElementById("go-gold");
+  const goTotalGold = document.getElementById("go-total-gold");
+  const gameoverArmory = document.getElementById("gameover-armory");
   const btnRetry = document.getElementById("btn-retry");
   const btnChangeHero = document.getElementById("btn-change-hero");
 
@@ -58,29 +69,76 @@
   let saveState = STORAGE.load();
   let lastSlotsSig = "";
 
+  function renderArmory(container) {
+    container.innerHTML = "";
+    CFG.permUpgrades.forEach((u) => {
+      const lv = (saveState.permUpgrades && saveState.permUpgrades[u.id]) || 0;
+      const isMax = lv >= u.maxLv;
+      const cost = STORAGE.getUpgradeCost(u, lv);
+      const canBuy = !isMax && saveState.gold >= cost;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "armory-btn" + (canBuy ? " can-buy" : "");
+      btn.disabled = !canBuy;
+      btn.innerHTML = `
+        <span class="armory-ico">${u.icon}</span>
+        <span class="armory-name">${u.name}</span>
+        <span class="armory-lv">Lv.${lv}</span>
+        <span class="armory-cost">${isMax ? "MAX" : `🪙${cost}`}</span>
+      `;
+      btn.addEventListener("click", () => {
+        SFX.unlock();
+        if (STORAGE.buyPermUpgrade(saveState, u.id)) {
+          SFX.upgrade();
+          refreshLobby();
+          goTotalGold.textContent = saveState.gold;
+          renderArmory(gameoverArmory);
+        }
+      });
+      container.appendChild(btn);
+    });
+  }
+
   function onHudUpdate(info) {
     hudHeroImg.src = info.hero.imagePath;
     hudLvBadge.textContent = `Lv.${info.level}`;
     const hpPct = Math.max(0, Math.min(100, (info.hp / Math.max(1, info.maxHp)) * 100));
     hudHpFill.style.width = `${hpPct}%`;
     hudHpTxt.textContent = `${info.hp} / ${info.maxHp}`;
-    hudEnFill.style.width = `${Math.max(0, Math.min(100, info.energy))}%`;
+
+    const enPct = Math.max(0, Math.min(100, info.energy));
+    hudEnFill.style.width = `${enPct}%`;
+    hudEnFill.classList.toggle("is-full", enPct >= 100);
+    btnUlt.classList.toggle("is-ready", !!info.ultReady);
+
     hudWave.textContent = `WAVE ${info.wave}`;
     hudTime.textContent = fmtTime(info.elapsed);
     hudKills.textContent = info.kills;
+    hudGold.textContent = `${info.runGold}G`;
+
+    if (info.boss) {
+      bossBarWrap.hidden = false;
+      bossBarName.textContent = info.boss.name;
+      const bPct = Math.max(0, Math.min(100, (info.boss.hp / Math.max(1, info.boss.maxHp)) * 100));
+      bossBarFill.style.width = `${bPct}%`;
+      bossBarTxt.textContent = `${info.boss.hp} / ${info.boss.maxHp}`;
+    } else {
+      bossBarWrap.hidden = true;
+    }
 
     const expPct = Math.min(100, Math.round((info.exp / Math.max(1, info.expNeed)) * 100));
     hudExpFill.style.width = `${expPct}%`;
     hudExpTxt.textContent = `Lv.${info.level} (${expPct}%)`;
 
-    const sig = info.activeSlots.map((s) => `${s.id}:${s.lv}`).join("|");
+    const sig = info.activeSlots.map((s) => `${s.id}:${s.lv}:${s.evolved ? 1 : 0}`).join("|");
     if (sig !== lastSlotsSig) {
       lastSlotsSig = sig;
       skillSlots.innerHTML = "";
       info.activeSlots.forEach((s) => {
         const el = document.createElement("div");
-        el.className = "skill-slot";
-        el.innerHTML = `<span class="skill-slot-ico">${s.icon}</span><span class="skill-slot-lv">Lv.${s.lv}</span>`;
+        el.className = "skill-slot" + (s.evolved ? " is-evo" : "");
+        el.innerHTML = `<span class="skill-slot-ico">${s.icon}</span><span class="skill-slot-lv">${s.evolved ? "★MAX" : `Lv.${s.lv}`}</span>`;
         skillSlots.appendChild(el);
       });
     }
@@ -92,7 +150,7 @@
     picks.forEach((pk) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "lvup-choice";
+      btn.className = "lvup-choice" + (pk.isEvo ? " is-evo" : "");
       btn.innerHTML = `
         <span class="lvup-ico">${pk.icon}</span>
         <div>
@@ -117,7 +175,9 @@
     goKills.textContent = `${res.kills}마리`;
     goTime.textContent = fmtTime(res.timeSec);
     goLv.textContent = `Lv.${res.level}`;
-    goWave.textContent = `WAVE ${res.wave}`;
+    goGold.textContent = `+${res.earnedGold}G`;
+    goTotalGold.textContent = saveState.gold;
+    renderArmory(gameoverArmory);
     gameoverModal.hidden = false;
   }
 
@@ -131,6 +191,7 @@
     recKills.textContent = saveState.bestKills;
     recTime.textContent = fmtTime(saveState.bestTimeSec);
     recLv.textContent = saveState.bestLevel;
+    recGold.textContent = `${saveState.gold}G`;
 
     heroGrid.innerHTML = "";
     CFG.heroes.forEach((h) => {
@@ -154,6 +215,7 @@
 
     const cur = CFG.heroes.find((h) => h.id === saveState.heroId) || CFG.heroes[0];
     heroDesc.textContent = `${cur.icon} ${cur.name} [${cur.weaponName}] — ${cur.desc}`;
+    renderArmory(lobbyArmory);
   }
 
   function startBattle() {
@@ -161,7 +223,7 @@
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
     hudLayer.hidden = false;
-    engine.startGame();
+    engine.startGame(saveState);
   }
 
   function openLobby() {
@@ -181,7 +243,7 @@
     btnSfx.textContent = SFX.toggleMute() ? "🔇" : "🔊";
   });
 
-  // ===== 360° 가상 조이스틱 멀티터치 바인딩 =====
+  // 360° 가상 조이스틱
   let joyPointerId = null;
   function updateJoy(clientX, clientY) {
     const rect = joyZone.getBoundingClientRect();
@@ -216,17 +278,14 @@
   joyZone.addEventListener("pointerup", resetJoy);
   joyZone.addEventListener("pointercancel", resetJoy);
 
-  // ===== 🎯 사격 오버드라이브 & 🏃 대시 버튼 =====
+  // 🎯 사격 / 🏃 대시 / 🐉 4형제 합동 궁극기 버튼
   btnFire.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     SFX.unlock();
     btnFire.classList.add("is-pressed");
     engine.fireHeld = true;
   });
-  const endFire = () => {
-    btnFire.classList.remove("is-pressed");
-    engine.fireHeld = false;
-  };
+  const endFire = () => { btnFire.classList.remove("is-pressed"); engine.fireHeld = false; };
   btnFire.addEventListener("pointerup", endFire);
   btnFire.addEventListener("pointercancel", endFire);
   btnFire.addEventListener("pointerleave", endFire);
@@ -239,11 +298,19 @@
   btnDash.addEventListener("pointerup", () => btnDash.classList.remove("is-pressed"));
   btnDash.addEventListener("pointercancel", () => btnDash.classList.remove("is-pressed"));
 
-  // PC 키보드 지원 (WASD / 방향키 + Space 오버드라이브 + Shift 대시)
+  btnUlt.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btnUlt.classList.add("is-pressed");
+    engine.triggerUltimate();
+  });
+  btnUlt.addEventListener("pointerup", () => btnUlt.classList.remove("is-pressed"));
+  btnUlt.addEventListener("pointercancel", () => btnUlt.classList.remove("is-pressed"));
+
   window.addEventListener("keydown", (e) => {
     engine.keys[e.code] = true;
     if (e.code === "Space") { e.preventDefault(); engine.fireHeld = true; }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); engine.triggerDash(); }
+    if (e.code === "KeyE" || e.code === "KeyQ") { e.preventDefault(); engine.triggerUltimate(); }
   });
   window.addEventListener("keyup", (e) => {
     engine.keys[e.code] = false;
@@ -257,8 +324,11 @@
     startBattle,
     openLobby,
     dash: () => engine.triggerDash(),
+    ultimate: () => engine.triggerUltimate(),
     grantExp: (n) => engine.grantExp(n),
-    spawnBoss: () => engine.spawnWaveEnemy(true),
+    spawnEnemy: (kind) => engine.spawnWaveEnemy(kind),
+    spawnBoss: () => engine.spawnWaveEnemy("boss", "👑 프로스트 예티 킹"),
+    evolveMain: () => { engine.skillLevels.main_up = 4; engine.applySkillChoice("main_up"); },
     setMove: (x, y) => { engine.moveVec = { x, y }; },
     setFire: (on) => { engine.fireHeld = !!on; },
     getState: () => engine.getState(),
