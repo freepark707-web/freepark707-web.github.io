@@ -205,7 +205,10 @@
       this.spriteTextures = {};
       this.loadSpriteTex("duck", "assets/art/enemy_snow_duck.png");
       this.loadSpriteTex("boss", "assets/art/enemy_frost_boss.png");
-      CFG.heroes.forEach((h) => this.loadSpriteTex(`hero_${h.id}`, h.imagePath));
+      CFG.heroes.forEach((h) => {
+        this.loadSpriteTex(`hero_${h.id}`, h.imagePath);
+        if (h.backImagePath) this.loadSpriteTex(`hero_back_${h.id}`, h.backImagePath);
+      });
 
       this.shadowTex = makeShadowTexture();
       this.flameGreenTex = makeGlowDiscTexture("rgba(255,255,220,0.98)", "rgba(74,222,128,0.82)", "rgba(34,197,94,0)");
@@ -522,9 +525,9 @@
       this.aimArrow.position.y = 0.08;
       this.scene.add(this.aimArrow);
 
-      // 오리지널 꼬룡이 마스터 PNG 3D 스프라이트 (Rule 17 100% 원형 보존!)
+      // 오리지널 꼬룡이 마스터 PNG 3D 스프라이트 (앞길 전진 시 뒷모습, 후진 시 앞모습 자동 전환!)
       this.heroSpriteMat = new THREE.SpriteMaterial({
-        map: this.spriteTextures.hero_kkoryong,
+        map: this.spriteTextures.hero_back_kkoryong || this.spriteTextures.hero_kkoryong,
         transparent: true,
         alphaTest: 0.06,
       });
@@ -533,7 +536,7 @@
       this.heroSprite.scale.set(2.9, 3.25, 1);
       this.heroSprite.position.y = 0.1;
       this.heroGroup.add(this.heroSprite);
-      this.currentHeroTexId = "kkoryong";
+      this.currentHeroTexKey = "hero_back_kkoryong";
     }
 
     buildDynamicPools() {
@@ -801,18 +804,22 @@
 
       this.skyDome.position.set(hx, 0, hz);
 
-      // 2) 영웅 3D 워킹 스트라이드 & 오리지널 스프라이트 동기화
-      if (this.currentHeroTexId !== engine.hero.id) {
-        this.currentHeroTexId = engine.hero.id;
-        this.heroSpriteMat.map = this.spriteTextures[`hero_${engine.hero.id}`] || this.spriteTextures.hero_kkoryong;
+      // 2) 영웅 3D 워킹 스트라이드 + 전진(뒷모습) / 후진(앞모습) 자동 시선 전환!
+      const wantBack = engine.heroFacingBack !== false;
+      const desiredKey = wantBack ? `hero_back_${engine.hero.id}` : `hero_${engine.hero.id}`;
+      if (this.currentHeroTexKey !== desiredKey) {
+        this.currentHeroTexKey = desiredKey;
+        this.heroSpriteMat.map = this.spriteTextures[desiredKey] || this.spriteTextures[`hero_${engine.hero.id}`] || this.spriteTextures.hero_kkoryong;
         this.heroSpriteMat.needsUpdate = true;
       }
       const isMoving = Math.hypot(engine.moveVec.x, engine.moveVec.y) > 0.08 || engine.dashTimer > 0 || engine.keys.KeyW || engine.keys.KeyA || engine.keys.KeyS || engine.keys.KeyD || engine.keys.ArrowUp || engine.keys.ArrowDown || engine.keys.ArrowLeft || engine.keys.ArrowRight;
-      const walkBob = isMoving ? Math.abs(Math.sin(engine.walkPhase)) * 0.42 : Math.sin(now * 3.4) * 0.06;
-      const walkTilt = isMoving ? Math.sin(engine.walkPhase) * 0.13 : 0;
+      const walkBob = isMoving ? Math.abs(Math.sin(engine.walkPhase)) * 0.44 : Math.sin(now * 3.4) * 0.06;
+      const walkTilt = (isMoving ? Math.sin(engine.walkPhase) * 0.13 : 0) - (engine.moveLeanX || 0) * 0.13;
+      const squash = isMoving ? (1 + Math.sin(engine.walkPhase * 2) * 0.05) : 1;
 
       this.heroGroup.position.set(hx, 0, hz);
       this.heroSprite.position.y = 0.08 + walkBob;
+      this.heroSprite.scale.set(2.9 / squash, 3.25 * squash, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
 

@@ -67,6 +67,8 @@
       this.saveState = window.SURV_STORAGE.load();
       this.cameraMode = (this.saveState.cameraMode !== "top" && this.renderer3d && this.renderer3d.ready) ? "3d" : "top";
       this.cameraYaw = 0; // 0 = 북쪽(-Y)을 향해 3D 눈밭 길을 걸어감!
+      this.heroFacingBack = true; // 3D 백뷰 기본: 앞길을 향해 뒷모습으로 걸어감!
+      this.moveLeanX = 0;
       if (this.canvas3d) {
         this.canvas3d.style.display = this.cameraMode === "3d" ? "block" : "none";
       }
@@ -337,6 +339,8 @@
       this.px = TILE_W * 1.5;
       this.py = TILE_H * 0.5;
       this.cameraYaw = 0; // 북쪽(-Y) 눈밭 마을 길을 향해 출발!
+      this.heroFacingBack = true;
+      this.moveLeanX = 0;
       if (this.renderer3d) this.renderer3d.camInitialized = false;
       this.facingAngle = -Math.PI * 0.5;
       this.facingLeft = false;
@@ -751,9 +755,17 @@
       const prevPx = this.px;
       const prevPy = this.py;
       const rawIn = this.getRawInputDirection();
-      if (this.cameraMode === "3d" && Math.abs(rawIn.x) > 0.16 && rawIn.y <= 0.35) {
-        // 원핸드 쾌적 주행: 좌우로 걸을 때 3D 카메라가 자연스럽게 회전!
-        this.cameraYaw -= rawIn.x * 1.15 * dtSec;
+      this.moveLeanX += (rawIn.x - this.moveLeanX) * Math.min(1, dtSec * 12);
+      if (this.cameraMode === "3d") {
+        // 앞으로 걸어가면 뒷모습, 카메라 쪽(뒤)으로 걸어오면 앞모습!
+        if (rawIn.y < -0.14) this.heroFacingBack = true;
+        else if (rawIn.y > 0.28) this.heroFacingBack = false;
+        else if (Math.abs(rawIn.x) > 0.2) this.heroFacingBack = true;
+
+        if (Math.abs(rawIn.x) > 0.16 && rawIn.y <= 0.35) {
+          // 원핸드 쾌적 주행: 좌우로 걸을 때 3D 카메라가 자연스럽게 회전!
+          this.cameraYaw -= rawIn.x * 1.15 * dtSec;
+        }
       }
       const mv = this.getMoveDirection();
       const playerEnt = { x: this.px, y: this.py };
@@ -817,11 +829,30 @@
         }
       }
 
-      // 3) 자동 타겟팅 & 시그니처 주무기 (Lv.5 초월 각성 포함!)
-      const nearest = this.findNearestEnemy(480);
+      // 3) 자동 타겟팅 & 시그니처 주무기 (3D 백뷰에서는 전방 시야의 적을 우선 조준!)
+      let nearest = this.findNearestEnemy(480);
+      if (this.cameraMode === "3d" && this.heroFacingBack) {
+        const fwdX = -Math.sin(this.cameraYaw || 0);
+        const fwdY = -Math.cos(this.cameraYaw || 0);
+        let bestFwd = null;
+        let bestScore = Infinity;
+        for (const e of this.enemies) {
+          const dx = e.x - this.px;
+          const dy = e.y - this.py;
+          const d = Math.hypot(dx, dy);
+          if (d > 480) continue;
+          const dot = (dx * fwdX + dy * fwdY) / Math.max(1, d);
+          // 정면 시야(dot > -0.1)의 적에게 가중치 우선권 부여, 단 155px 이내 초근접 적은 즉시 방어!
+          const score = d < 155 ? d * 0.75 : (dot > -0.1 ? d * 0.85 : d * 1.85);
+          if (score < bestScore) { bestScore = score; bestFwd = e; }
+        }
+        if (bestFwd) nearest = bestFwd;
+      }
       if (nearest) {
         this.facingAngle = Math.atan2(nearest.y - this.py, nearest.x - this.px);
         this.facingLeft = Math.cos(this.facingAngle) < -0.1;
+      } else if (this.cameraMode === "3d" && this.heroFacingBack) {
+        this.facingAngle = Math.atan2(-Math.cos(this.cameraYaw || 0), -Math.sin(this.cameraYaw || 0));
       } else if (Math.hypot(mv.x, mv.y) > 0.1) {
         this.facingAngle = Math.atan2(mv.y, mv.x);
       }
