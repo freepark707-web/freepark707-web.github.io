@@ -3,11 +3,11 @@
 
   // ===== localStorage 자동 저장 & 이어하기 모듈 (머지게임 저장 패턴 재활용) =====
   function getKey() {
-    return (window.BALANCE && window.BALANCE.storageKey) || "kkoryong_rpg_save_v1";
+    return (window.BALANCE && window.BALANCE.storageKey) || "kkoryong_rpg_save_v2";
   }
 
   function createDefaultSave() {
-    const starter = (window.BALANCE && window.BALANCE.starter) || { speciesId: "fire_baby", level: 1 };
+    const starter = (window.BALANCE && window.BALANCE.starter) || { speciesId: "kkoryong", level: 1 };
     const starterUid = "k_1";
     return {
       version: 1,

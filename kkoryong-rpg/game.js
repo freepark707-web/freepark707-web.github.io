@@ -6,9 +6,15 @@
   const KKORYONGS = window.KKORYONGS;
   const STAGES = window.STAGES;
   const STORAGE = window.RPG_STORAGE;
+  const SFX = window.RPG_SFX || {
+    click: () => {}, hit: () => {}, throwBall: () => {},
+    victory: () => {}, levelUp: () => {}, evolve: () => {}, defeat: () => {},
+    isEnabled: () => true, toggle: () => true,
+  };
 
   // ===== DOM 참조 =====
   const saveIndicator = document.getElementById("save-indicator");
+  const btnSfx = document.getElementById("btn-sfx");
   const tabMap = document.getElementById("tab-map");
   const tabDex = document.getElementById("tab-dex");
   const tabDexCount = document.getElementById("tab-dex-count");
@@ -32,13 +38,14 @@
   const worldTitleEl = document.getElementById("world-title");
   const worldProgressEl = document.getElementById("world-progress");
   const stageListEl = document.getElementById("stage-list");
+  const mapHintRibbon = document.getElementById("map-hint-ribbon");
   const btnResetSave = document.getElementById("btn-reset-save");
 
   // Battle DOM
+  const battleStageEl = document.getElementById("battle-stage");
   const btnBattleBack = document.getElementById("btn-battle-back");
   const battleStageNameEl = document.getElementById("battle-stage-name");
   const battleTurnBadgeEl = document.getElementById("battle-turn-badge");
-  const enemyCardEl = document.getElementById("enemy-card");
   const enemyNameEl = document.getElementById("enemy-name");
   const enemyTypeBadgeEl = document.getElementById("enemy-type-badge");
   const enemyLevelEl = document.getElementById("enemy-level");
@@ -46,19 +53,22 @@
   const enemyHpTextEl = document.getElementById("enemy-hp-text");
   const enemyAtkTextEl = document.getElementById("enemy-atk-text");
   const enemyAvatarEl = document.getElementById("enemy-avatar");
+  const enemyVfxLayer = document.getElementById("enemy-vfx-layer");
   const enemyDmgLayer = document.getElementById("enemy-dmg-layer");
 
+  const pokeballFxEl = document.getElementById("pokeball-fx");
   const battleMatchupPill = document.getElementById("battle-matchup-pill");
   const battleLogEl = document.getElementById("battle-log");
 
-  const playerCardEl = document.getElementById("player-card");
   const playerNameEl = document.getElementById("player-name");
   const playerTypeBadgeEl = document.getElementById("player-type-badge");
   const playerLevelEl = document.getElementById("player-level");
   const playerHpFillEl = document.getElementById("player-hp-fill");
   const playerHpTextEl = document.getElementById("player-hp-text");
   const playerAtkTextEl = document.getElementById("player-atk-text");
+  const battlePlayerExpFillEl = document.getElementById("battle-player-exp-fill");
   const playerAvatarEl = document.getElementById("player-avatar");
+  const playerVfxLayer = document.getElementById("player-vfx-layer");
   const playerDmgLayer = document.getElementById("player-dmg-layer");
 
   const skillBtns = [
@@ -94,11 +104,11 @@
   // ===== 게임 상태 =====
   const loaded = STORAGE.load();
   let saveState = loaded.state;
-  let currentView = "map"; // "map" | "battle" | "dex"
+  let currentView = "map";
   let battle = null;
   let pendingTimer = null;
 
-  // ===== 밸런스 계산 헬퍼 (모든 숫자는 BALANCE config 참조!) =====
+  // ===== 밸런스 계산 (전부 BALANCE config 참조!) =====
   function getExpNeeded(level) {
     if (level >= B.maxLevel) return 0;
     if (B.expTable && typeof B.expTable[level] === "number") {
@@ -125,14 +135,12 @@
     return unit;
   }
 
-  function persist(toastText = "💾 자동저장됨") {
+  function persist(toastText = "💾 저장됨") {
     STORAGE.save(saveState);
-    if (saveIndicator) {
-      saveIndicator.textContent = toastText;
-    }
+    if (saveIndicator) saveIndicator.textContent = toastText;
   }
 
-  // ===== 단일 아바타 로더 (나중에 AI 이미지 교체 시 여기 1곳에서 일괄 로드!) =====
+  // ===== 단일 오리지널 꼬룡이 스프라이트 로더 =====
   function renderKkoryongAvatar(container, speciesId, opts = {}) {
     if (!container) return;
     const sp = KKORYONGS.get(speciesId);
@@ -142,41 +150,33 @@
     container.innerHTML = "";
     container.dataset.speciesId = sp.id;
     container.dataset.imagePath = sp.imagePath || "";
-    container.classList.toggle("is-silhouette", silhouette);
+    container.classList.toggle("is-awakened", Boolean(sp.isAwakened && !silhouette));
 
-    if (silhouette) {
-      container.style.background = "#334155";
-      const q = document.createElement("span");
-      q.className = "avatar-placeholder-emoji";
-      q.textContent = "?";
-      container.appendChild(q);
-      return;
-    }
-
-    container.style.background = `radial-gradient(circle at 32% 28%, #ffffff55 0%, ${sp.placeholderColor} 48%, ${typeInfo.color} 100%)`;
-
-    const buildPlaceholder = () => {
+    const buildFallback = () => {
       container.innerHTML = "";
-      const ico = document.createElement("span");
-      ico.className = "avatar-placeholder-emoji";
-      ico.textContent = typeInfo.icon;
-      const nm = document.createElement("span");
-      nm.className = "avatar-placeholder-name";
-      nm.textContent = sp.name;
-      container.appendChild(ico);
-      container.appendChild(nm);
+      const circle = document.createElement("div");
+      circle.style.cssText = `width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:${silhouette ? "#334155" : sp.placeholderColor};color:#fff;font-weight:900;font-size:11px;`;
+      circle.textContent = silhouette ? "?" : `${typeInfo.icon} ${sp.name}`;
+      container.appendChild(circle);
     };
 
-    // config(balance.js)에서 useImageFiles=true로 바꾸면 kkoryong.js의 imagePath를 자동 로드!
     if (B.assets && B.assets.useImageFiles && sp.imagePath) {
       const img = document.createElement("img");
-      img.className = "avatar-img";
-      img.alt = sp.name;
+      img.className = "sprite-img" + (silhouette ? " is-silhouette" : "");
+      img.alt = silhouette ? "미수집 꼬룡이" : sp.name;
       img.src = sp.imagePath;
-      img.onerror = buildPlaceholder;
+      img.onerror = buildFallback;
       container.appendChild(img);
+
+      // 각성 황금꼬룡이 전용 황금 왕관 (원본 이미지 위 UI 장식!)
+      if (sp.isAwakened && !silhouette) {
+        const crown = document.createElement("span");
+        crown.className = "awakened-crown";
+        crown.textContent = "👑";
+        container.appendChild(crown);
+      }
     } else {
-      buildPlaceholder();
+      buildFallback();
     }
   }
 
@@ -188,7 +188,14 @@
     el.style.color = t.color;
   }
 
-  // ===== 화면 전환 (맵 / 배틀 / 도감) =====
+  function setHpBarClass(fillEl, pct) {
+    if (!fillEl) return;
+    fillEl.style.width = `${pct}%`;
+    fillEl.classList.toggle("is-mid", pct <= 50 && pct > 25);
+    fillEl.classList.toggle("is-low", pct <= 25);
+  }
+
+  // ===== 화면 전환 =====
   function switchView(nextView) {
     if (pendingTimer) {
       clearTimeout(pendingTimer);
@@ -199,6 +206,7 @@
     viewBattle.hidden = nextView !== "battle";
     viewDex.hidden = nextView !== "dex";
     resultModal.hidden = true;
+    if (pokeballFxEl) pokeballFxEl.hidden = true;
 
     tabMap.classList.toggle("is-active", nextView === "map");
     tabDex.classList.toggle("is-active", nextView === "dex");
@@ -208,7 +216,7 @@
     if (nextView === "dex") renderDexView();
   }
 
-  // ===== 화면 1: 스테이지 맵 렌더링 =====
+  // ===== 화면 1: 포켓몬 어드벤처 2D 월드맵 렌더링 =====
   function renderMapView() {
     const unit = getActiveUnit();
     const sp = KKORYONGS.get(unit.speciesId);
@@ -225,22 +233,20 @@
     if (sp.evolveTo && sp.evolveLevel) {
       const targetSp = KKORYONGS.get(sp.evolveTo);
       activeEvolveHintEl.textContent = `✨ Lv.${sp.evolveLevel} → ${targetSp.name}`;
-      activeEvolveHintEl.hidden = false;
     } else {
-      activeEvolveHintEl.textContent = "👑 최종 진화체";
-      activeEvolveHintEl.hidden = false;
+      activeEvolveHintEl.textContent = sp.isAwakened ? "👑 전설 각성체" : "⭐ 성장 파트너";
     }
 
     if (needExp > 0) {
       const pct = Math.min(100, Math.round((unit.exp / needExp) * 100));
       activeExpFillEl.style.width = `${pct}%`;
-      activeExpTextEl.textContent = `EXP ${unit.exp} / ${needExp}`;
+      activeExpTextEl.textContent = `EXP ${unit.exp}/${needExp}`;
     } else {
       activeExpFillEl.style.width = "100%";
-      activeExpTextEl.textContent = "MAX LEVEL";
+      activeExpTextEl.textContent = "MAX LV";
     }
 
-    // 보유 꼬룡이 리스트 (터치로 출전 교체)
+    // 보유 꼬룡이 파티 교체 바
     rosterCountLbl.textContent = `${saveState.roster.length}마리`;
     partyRosterList.innerHTML = "";
     saveState.roster.forEach((r) => {
@@ -252,7 +258,7 @@
       chip.dataset.uid = r.uid;
 
       const av = document.createElement("div");
-      av.className = "avatar-slot avatar-sm";
+      av.className = "sprite-box sprite-sm";
       renderKkoryongAvatar(av, r.speciesId);
 
       const meta = document.createElement("div");
@@ -264,6 +270,7 @@
       chip.appendChild(av);
       chip.appendChild(meta);
       chip.addEventListener("click", () => {
+        SFX.click();
         saveState.activeUid = r.uid;
         persist();
         renderMapView();
@@ -271,52 +278,75 @@
       partyRosterList.appendChild(chip);
     });
 
-    // 1월드 5스테이지 리스트 (엄격한 순차 해금!)
-    worldTitleEl.textContent = STAGES.worldTitle;
+    // 2D 모험 섬 지형 위 5개 스테이지 노드 배치
+    worldTitleEl.textContent = `🌍 ${STAGES.worldTitle}`;
     worldProgressEl.textContent = `해금 ${saveState.unlockedStage} / ${STAGES.list.length}`;
     stageListEl.innerHTML = "";
+
+    const focusStage = STAGES.get(saveState.unlockedStage) || STAGES.list[0];
+    if (mapHintRibbon && focusStage) {
+      mapHintRibbon.textContent = `💡 ${focusStage.name}: ${focusStage.hint}`;
+    }
 
     STAGES.list.forEach((st) => {
       const unlocked = st.id <= saveState.unlockedStage;
       const cleared = saveState.clearedStages.includes(st.id);
+      const isCurrent = unlocked && st.id === saveState.unlockedStage && !cleared;
       const enemySp = KKORYONGS.get(st.enemyId);
       const enemyType = TYPES.get(enemySp.type);
 
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "stage-card"
-        + (cleared ? " is-cleared" : unlocked && st.id === saveState.unlockedStage ? " is-current" : "");
-      card.disabled = !unlocked;
-      card.dataset.stageId = String(st.id);
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "map-node stage-card"
+        + (isCurrent ? " is-current" : "")
+        + (cleared ? " is-cleared" : "")
+        + (st.isBoss ? " is-boss" : "")
+        + (!unlocked ? " is-locked" : "");
+      node.disabled = !unlocked;
+      node.dataset.stageId = String(st.id);
+      node.style.left = `${st.mapPos.x}%`;
+      node.style.top = `${st.mapPos.y}%`;
 
-      const av = document.createElement("div");
-      av.className = "avatar-slot avatar-sm";
-      renderKkoryongAvatar(av, st.enemyId, { silhouette: !unlocked });
+      const disc = document.createElement("div");
+      disc.className = "node-disc";
+      if (unlocked) {
+        const img = document.createElement("img");
+        img.className = "node-sprite";
+        img.src = enemySp.imagePath;
+        img.alt = enemySp.name;
+        disc.appendChild(img);
+        if (cleared) {
+          const chk = document.createElement("span");
+          chk.className = "node-clear-badge";
+          chk.textContent = "✓";
+          disc.appendChild(chk);
+        }
+      } else {
+        const lock = document.createElement("span");
+        lock.className = "node-lock-ico";
+        lock.textContent = "🔒";
+        disc.appendChild(lock);
+      }
 
-      const body = document.createElement("div");
-      body.className = "stage-card-body";
-      const statusTxt = !unlocked ? "🔒 잠김" : cleared ? "✅ 클리어" : "⚔️ 도전!";
-      body.innerHTML = `
-        <div class="stage-card-top">
-          <span class="stage-card-name">${st.name}</span>
-          <span class="stage-status">${statusTxt}</span>
-        </div>
-        <div class="stage-card-sub">
-          ${unlocked ? `야생 ${enemySp.name} (${enemyType.icon} ${enemyType.name} · Lv.${st.enemyLevel}) · EXP +${st.expReward}` : "이전 스테이지를 클리어하면 열립니다"}
-        </div>
-        ${unlocked ? `<div class="stage-card-hint">${st.hint}</div>` : ""}
-      `;
+      const lbl = document.createElement("span");
+      lbl.className = "node-label";
+      lbl.textContent = unlocked
+        ? `${st.id}. ${st.shortName} ${enemyType.icon}Lv.${st.enemyLevel}`
+        : `🔒 ${st.id}. ${st.shortName}`;
 
-      card.appendChild(av);
-      card.appendChild(body);
-      card.addEventListener("click", () => startStageBattle(st.id));
-      stageListEl.appendChild(card);
+      node.appendChild(disc);
+      node.appendChild(lbl);
+      node.addEventListener("click", () => {
+        SFX.click();
+        startStageBattle(st.id);
+      });
+      stageListEl.appendChild(node);
     });
 
     tabDexCount.textContent = `${saveState.dex.length}/${KKORYONGS.list.length}`;
   }
 
-  // ===== 화면 2: 턴제 배틀 엔진 =====
+  // ===== 화면 2: 정통 포켓몬 턴제 배틀 =====
   function startStageBattle(stageId) {
     if (stageId > saveState.unlockedStage) return false;
     const stage = STAGES.get(stageId);
@@ -343,15 +373,18 @@
       enemyAtk: eStats.atk,
       enemyCooldowns: [0, 0],
 
-      turn: "player", // "player" | "enemy" | "done"
+      turn: "player",
       turnCount: 1,
       caught: false,
+      catching: false,
       outcome: null,
       rewardSummary: null,
     };
 
     switchView("battle");
-    renderBattleUI(`야생 ${KKORYONGS.get(stage.enemyId).name}(Lv.${stage.enemyLevel})가 나타났다! 스킬을 선택하세요.`);
+    enemyAvatarEl.classList.remove("is-captured");
+    if (battleStageEl) battleStageEl.dataset.theme = stage.bgTheme || "meadow";
+    renderBattleUI(`앗! 야생 ${KKORYONGS.get(stage.enemyId).name}(Lv.${stage.enemyLevel})가 튀어나왔다! 가랏, ${KKORYONGS.get(unit.speciesId).name}!`);
     return true;
   }
 
@@ -362,6 +395,14 @@
     const randFactor = minV + Math.random() * (maxV - minV);
     const dmg = Math.max(B.combat.minDamage, Math.round(attackerAtk * skill.power * eff.mult * randFactor));
     return { dmg, eff };
+  }
+
+  function spawnSkillVfx(vfxLayer, skillType) {
+    if (!vfxLayer) return;
+    const fx = document.createElement("div");
+    fx.className = `skill-burst is-${skillType || "normal"}`;
+    vfxLayer.appendChild(fx);
+    setTimeout(() => fx.remove(), 460);
   }
 
   function spawnDamagePopup(layerEl, dmg, relation) {
@@ -375,14 +416,23 @@
         ? `-${dmg}...`
         : `-${dmg}`;
     layerEl.appendChild(pop);
-    setTimeout(() => pop.remove(), 880);
+    setTimeout(() => pop.remove(), 940);
   }
 
-  function triggerHitShake(cardEl) {
-    if (!cardEl) return;
-    cardEl.classList.remove("is-hit");
-    void cardEl.offsetWidth;
-    cardEl.classList.add("is-hit");
+  function playCombatAnim(attackerEl, defenderEl, isPlayerAttack) {
+    const lungeCls = isPlayerAttack ? "is-lunge-player" : "is-lunge-enemy";
+    if (attackerEl) {
+      attackerEl.classList.remove("is-lunge-player", "is-lunge-enemy", "is-hit");
+      void attackerEl.offsetWidth;
+      attackerEl.classList.add(lungeCls);
+      setTimeout(() => attackerEl.classList.remove(lungeCls), 350);
+    }
+    if (defenderEl) {
+      defenderEl.classList.remove("is-hit");
+      void defenderEl.offsetWidth;
+      defenderEl.classList.add("is-hit");
+      setTimeout(() => defenderEl.classList.remove("is-hit"), 360);
+    }
   }
 
   function renderBattleUI(logText) {
@@ -400,53 +450,64 @@
         : "배틀 종료";
     battleTurnBadgeEl.classList.toggle("is-enemy-turn", battle.turn === "enemy");
 
-    // 상대 카드
-    renderKkoryongAvatar(enemyAvatarEl, battle.enemySpeciesId);
+    // 상대 플레이트 & 스프라이트
+    if (enemyAvatarEl.dataset.speciesId !== battle.enemySpeciesId) {
+      renderKkoryongAvatar(enemyAvatarEl, battle.enemySpeciesId);
+    }
     enemyNameEl.textContent = eSp.name;
     applyTypeBadge(enemyTypeBadgeEl, eSp.type);
     enemyLevelEl.textContent = `Lv.${battle.enemyLevel}`;
     const ePct = Math.max(0, Math.round((battle.enemyHp / battle.enemyMaxHp) * 100));
-    enemyHpFillEl.style.width = `${ePct}%`;
-    enemyHpTextEl.textContent = `HP ${battle.enemyHp} / ${battle.enemyMaxHp}`;
+    setHpBarClass(enemyHpFillEl, ePct);
+    enemyHpTextEl.textContent = `${battle.enemyHp} / ${battle.enemyMaxHp}`;
     enemyAtkTextEl.textContent = `ATK ${battle.enemyAtk}`;
 
-    // 내 카드
-    renderKkoryongAvatar(playerAvatarEl, battle.playerSpeciesId);
+    // 내 플레이트 & 스프라이트
+    if (playerAvatarEl.dataset.speciesId !== battle.playerSpeciesId) {
+      renderKkoryongAvatar(playerAvatarEl, battle.playerSpeciesId);
+    }
     playerNameEl.textContent = pSp.name;
     applyTypeBadge(playerTypeBadgeEl, pSp.type);
     playerLevelEl.textContent = `Lv.${battle.playerLevel}`;
     const pPct = Math.max(0, Math.round((battle.playerHp / battle.playerMaxHp) * 100));
-    playerHpFillEl.style.width = `${pPct}%`;
-    playerHpFillEl.classList.toggle("is-low", pPct <= 30);
-    playerHpTextEl.textContent = `HP ${battle.playerHp} / ${battle.playerMaxHp}`;
+    setHpBarClass(playerHpFillEl, pPct);
+    playerHpTextEl.textContent = `${battle.playerHp} / ${battle.playerMaxHp}`;
     playerAtkTextEl.textContent = `ATK ${battle.playerAtk}`;
 
-    // 상성 배너
+    const unit = getActiveUnit();
+    const needExp = getExpNeeded(unit.level);
+    if (battlePlayerExpFillEl) {
+      const expPct = needExp > 0 ? Math.min(100, Math.round((unit.exp / needExp) * 100)) : 100;
+      battlePlayerExpFillEl.style.width = `${expPct}%`;
+    }
+
+    // 상성 배지
     const matchup = TYPES.getMultiplier(pSp.type, eSp.type);
-    battleMatchupPill.className = "matchup-pill"
+    battleMatchupPill.className = "matchup-tag"
       + (matchup.relation === "advantage" ? " is-advantage" : matchup.relation === "disadvantage" ? " is-disadvantage" : "");
     if (matchup.relation === "advantage") {
       battleMatchupPill.textContent = `${pType.icon} ${pType.name} > ${eType.icon} ${eType.name} · 속성스킬 1.5배 유리!`;
     } else if (matchup.relation === "disadvantage") {
-      battleMatchupPill.textContent = `${pType.icon} ${pType.name} < ${eType.icon} ${eType.name} · 속성 불리 (일반공격 추천!)`;
+      battleMatchupPill.textContent = `${pType.icon} ${pType.name} < ${eType.icon} ${eType.name} · 상성 불리 (일반공격 유리!)`;
     } else {
-      battleMatchupPill.textContent = `${pType.icon} ${pType.name} vs ${eType.icon} ${eType.name} · 동등한 상성 (1.0배)`;
+      battleMatchupPill.textContent = `${pType.icon} ${pType.name} vs ${eType.icon} ${eType.name} · 동등 상성 (1.0배)`;
     }
 
     if (logText) battleLogEl.textContent = logText;
 
-    // 스킬 버튼 2개 렌더링
+    // 2개 스킬 버튼 (속성 컬러 3D 입체 게임 버튼!)
     pSp.skills.forEach((sk, idx) => {
       const btn = skillBtns[idx];
       const stype = TYPES.get(sk.type);
       const eff = TYPES.getMultiplier(sk.type, eSp.type);
       const cd = battle.playerCooldowns[idx] || 0;
 
+      btn.dataset.type = sk.type;
       skillNameEls[idx].textContent = sk.name;
       if (cd > 0) {
         skillTagEls[idx].textContent = `⏳ 쿨타임 ${cd}턴`;
       } else if (eff.relation === "advantage") {
-        skillTagEls[idx].textContent = `${stype.icon} ${stype.name} · 1.5배 유리!`;
+        skillTagEls[idx].textContent = `${stype.icon} ${stype.name} · 1.5배 유리!!`;
       } else if (eff.relation === "disadvantage") {
         skillTagEls[idx].textContent = `${stype.icon} ${stype.name} · 0.5배 불리`;
       } else {
@@ -476,8 +537,10 @@
     decrementCooldowns(battle.playerCooldowns);
     if (skill.cooldown > 0) battle.playerCooldowns[skillIdx] = skill.cooldown;
 
+    SFX.hit(eff.relation);
+    playCombatAnim(playerAvatarEl, enemyAvatarEl, true);
+    spawnSkillVfx(enemyVfxLayer, skill.type);
     spawnDamagePopup(enemyDmgLayer, dmg, eff.relation);
-    triggerHitShake(enemyCardEl);
 
     const effNote = eff.label ? ` ${eff.label}` : "";
     const msg = `${pSp.name}의 [${skill.name}]! ${eSp.name}에게 ${dmg} 데미지!${effNote}`;
@@ -485,7 +548,7 @@
     if (battle.enemyHp <= 0) {
       battle.turn = "done";
       battle.outcome = "win";
-      renderBattleUI(`${msg} ${eSp.name} 쓰러졌다!`);
+      renderBattleUI(`${msg} 야생 ${eSp.name}가 쓰러졌다!`);
       pendingTimer = setTimeout(() => finalizeVictory(), B.combat.resultDelayMs);
       return true;
     }
@@ -501,7 +564,6 @@
     const pSp = KKORYONGS.get(battle.playerSpeciesId);
     const eSp = KKORYONGS.get(battle.enemySpeciesId);
 
-    // 간단 AI: 속성스킬 쿨타임이 비어 있으면 설정 확률로 속성스킬, 아니면 일반공격
     const canUseElem = (battle.enemyCooldowns[1] || 0) === 0;
     const chosenIdx = (canUseElem && Math.random() < B.combat.enemySkillChance) ? 1 : 0;
     const skill = eSp.skills[chosenIdx];
@@ -512,8 +574,10 @@
     decrementCooldowns(battle.enemyCooldowns);
     if (skill.cooldown > 0) battle.enemyCooldowns[chosenIdx] = skill.cooldown;
 
+    SFX.hit(eff.relation);
+    playCombatAnim(enemyAvatarEl, playerAvatarEl, false);
+    spawnSkillVfx(playerVfxLayer, skill.type);
     spawnDamagePopup(playerDmgLayer, dmg, eff.relation);
-    triggerHitShake(playerCardEl);
 
     const effNote = eff.label ? ` ${eff.label}` : "";
     const msg = `야생 ${eSp.name}의 [${skill.name}]! ${pSp.name}에게 ${dmg} 데미지!${effNote}`;
@@ -521,7 +585,7 @@
     if (battle.playerHp <= 0) {
       battle.turn = "done";
       battle.outcome = "lose";
-      renderBattleUI(`${msg} ${pSp.name}가 쓰러졌다...`);
+      renderBattleUI(`${msg} ${pSp.name}가 눈앞이 깜깜해졌다...`);
       pendingTimer = setTimeout(() => showDefeatModal(), B.combat.resultDelayMs);
       return;
     }
@@ -531,7 +595,7 @@
     renderBattleUI(msg);
   }
 
-  // ===== 승리 처리: 경험치 -> 레벨업 -> 진화 -> 다음 스테이지 해금 + 잡기 UI =====
+  // ===== 승리 / 경험치 / 레벨업 / 진화 / 드래곤볼 포획 =====
   function applyExpAndEvolution(unit, expGain) {
     const beforeLevel = unit.level;
     const beforeSpecies = unit.speciesId;
@@ -546,7 +610,6 @@
         unit.exp -= need;
         unit.level += 1;
 
-        // 진화 체크!
         const curSp = KKORYONGS.get(unit.speciesId);
         if (curSp.evolveTo && curSp.evolveLevel && unit.level >= curSp.evolveLevel) {
           evolvedFrom = curSp.id;
@@ -587,26 +650,42 @@
       unlockedNewStage = saveState.unlockedStage;
     }
 
-    battle.rewardSummary = {
-      expGain,
-      growth,
-      unlockedNewStage,
-    };
+    battle.rewardSummary = { expGain, growth, unlockedNewStage };
+    if (growth.evolvedTo) SFX.evolve();
+    else if (growth.leveledUp) SFX.levelUp();
+    else SFX.victory();
 
-    persist("💾 승리 저장됨!");
+    persist("💾 승리 저장!");
     showVictoryModal();
   }
 
   function catchWildKkoryong() {
-    if (!battle || battle.outcome !== "win" || battle.caught) return false;
-    battle.caught = true;
+    if (!battle || battle.outcome !== "win" || battle.caught || battle.catching) return false;
+    battle.catching = true;
+    resultModal.hidden = true;
 
-    const enemyId = battle.enemySpeciesId;
-    const enemySp = KKORYONGS.get(enemyId);
-    const isNewDex = !saveState.dex.includes(enemyId);
-    if (isNewDex) {
-      saveState.dex.push(enemyId);
+    // 포켓몬식 드래곤볼 투척 & 포획 애니메이션!
+    SFX.throwBall();
+    const enemySp = KKORYONGS.get(battle.enemySpeciesId);
+    battleLogEl.textContent = `가랏! 드래곤볼!! 야생 ${enemySp.name}를 잡는 중...`;
+    if (pokeballFxEl) {
+      pokeballFxEl.hidden = false;
+      const orb = pokeballFxEl.querySelector(".dragonball-orb");
+      if (orb) {
+        orb.style.animation = "none";
+        void orb.offsetWidth;
+        orb.style.animation = "";
+      }
     }
+    setTimeout(() => {
+      if (enemyAvatarEl) enemyAvatarEl.classList.add("is-captured");
+    }, 360);
+
+    // 실제 포획 상태 즉시 반영 (새로고침해도 유실 ZERO!)
+    battle.caught = true;
+    const enemyId = battle.enemySpeciesId;
+    const isNewDex = !saveState.dex.includes(enemyId);
+    if (isNewDex) saveState.dex.push(enemyId);
 
     const alreadyOwned = saveState.roster.some((r) => r.speciesId === enemyId);
     let addedToParty = false;
@@ -622,10 +701,14 @@
     }
     saveState.totalCaught += 1;
     battle.catchResult = { enemyName: enemySp.name, isNewDex, addedToParty };
-
-    persist("💾 포획 저장됨!");
+    persist("💾 포획 완료!");
     tabDexCount.textContent = `${saveState.dex.length}/${KKORYONGS.list.length}`;
-    showVictoryModal();
+
+    pendingTimer = setTimeout(() => {
+      battle.catching = false;
+      if (pokeballFxEl) pokeballFxEl.hidden = true;
+      showVictoryModal();
+    }, B.combat.catchAnimMs || 900);
     return true;
   }
 
@@ -635,16 +718,16 @@
     const enemySp = KKORYONGS.get(battle.enemySpeciesId);
     const activeSp = KKORYONGS.get(getActiveUnit().speciesId);
 
-    resultBadgeEl.textContent = battle.caught ? `🎯 ${enemySp.name} 잡기 성공!` : "🎉 배틀 승리!";
+    resultBadgeEl.textContent = battle.caught ? `🔴 신난다! ${enemySp.name} 잡았다!!` : "🎉 야생 배틀 승리!";
     renderKkoryongAvatar(resultAvatarEl, growth.evolvedTo && battle.caught ? growth.evolvedTo : battle.enemySpeciesId);
 
     if (!battle.caught) {
-      resultSummaryEl.textContent = `야생 ${enemySp.name}(Lv.${battle.enemyLevel})를 쓰러뜨렸습니다! 잡아서 동료와 도감에 추가하세요.`;
+      resultSummaryEl.textContent = `야생 ${enemySp.name}(Lv.${battle.enemyLevel})가 약해졌습니다! 지금 드래곤볼을 던져 포획하세요!`;
     } else {
       const cr = battle.catchResult;
       resultSummaryEl.textContent = cr.isNewDex
-        ? `🎉 ${enemySp.name}를 포획해 도감(NEW!)과 파티에 등록했습니다!`
-        : `🎯 ${enemySp.name}를 포획했습니다! (파티에서 출전 교체 가능)`;
+        ? `📕 NEW! ${enemySp.name}가 꼬룡이 도감과 내 파티에 등록되었습니다!`
+        : `🎯 ${enemySp.name}를 잡았습니다! 모험맵 하단에서 출전 교체할 수 있어요.`;
     }
 
     resultRewardsEl.innerHTML = "";
@@ -662,11 +745,11 @@
     if (growth.evolvedTo) {
       const fromSp = KKORYONGS.get(growth.evolvedFrom);
       const toSp = KKORYONGS.get(growth.evolvedTo);
-      addPill(`🌟 진화 달성!! ${fromSp.name} → ${toSp.name} (도감 자동 등록!)`, "is-evolve");
+      addPill(`👑 각성 진화!! ${fromSp.name} → ${toSp.name} (도감 등록!)`, "is-evolve");
     }
     if (unlockedNewStage) {
       const nextSt = STAGES.get(unlockedNewStage);
-      addPill(`🔓 다음 스테이지 해금: ${nextSt ? nextSt.name : `스테이지 ${unlockedNewStage}`}`, "is-highlight");
+      addPill(`🔓 새 지역 해금: ${nextSt ? nextSt.name : `스테이지 ${unlockedNewStage}`}`, "is-highlight");
     }
 
     resultActionsEl.innerHTML = "";
@@ -675,7 +758,7 @@
       catchBtn.type = "button";
       catchBtn.id = "btn-catch-wild";
       catchBtn.className = "action-btn is-catch";
-      catchBtn.textContent = `🎯 야생 ${enemySp.name} 잡기! (도감 등록)`;
+      catchBtn.textContent = `🔴 드래곤볼 던져 ${enemySp.name} 잡기!`;
       catchBtn.addEventListener("click", catchWildKkoryong);
       resultActionsEl.appendChild(catchBtn);
     } else {
@@ -685,16 +768,22 @@
         nextBtn.type = "button";
         nextBtn.id = "btn-next-stage";
         nextBtn.className = "action-btn is-primary";
-        nextBtn.textContent = `🚀 다음 스테이지 (${nextId}) 도전!`;
-        nextBtn.addEventListener("click", () => startStageBattle(nextId));
+        nextBtn.textContent = `⚔️ 다음 스테이지 (${nextId}) 도전!`;
+        nextBtn.addEventListener("click", () => {
+          SFX.click();
+          startStageBattle(nextId);
+        });
         resultActionsEl.appendChild(nextBtn);
       }
       const mapBtn = document.createElement("button");
       mapBtn.type = "button";
       mapBtn.id = "btn-result-map";
       mapBtn.className = "action-btn is-secondary";
-      mapBtn.textContent = "🗺️ 스테이지 맵으로";
-      mapBtn.addEventListener("click", () => switchView("map"));
+      mapBtn.textContent = "🗺️ 모험맵으로 (파티 교체)";
+      mapBtn.addEventListener("click", () => {
+        SFX.click();
+        switchView("map");
+      });
       resultActionsEl.appendChild(mapBtn);
     }
 
@@ -703,10 +792,11 @@
 
   function showDefeatModal() {
     if (!battle) return;
+    SFX.defeat();
     const pSp = KKORYONGS.get(battle.playerSpeciesId);
-    resultBadgeEl.textContent = "💥 배틀 패배...";
+    resultBadgeEl.textContent = "💥 눈앞이 깜깜해졌다...";
     renderKkoryongAvatar(resultAvatarEl, battle.playerSpeciesId);
-    resultSummaryEl.textContent = `${pSp.name}가 쓰러졌습니다. 이전 스테이지에서 레벨업하거나 유리한 속성의 꼬룡이로 교체해 보세요!`;
+    resultSummaryEl.textContent = `${pSp.name}가 쓰러졌습니다. 이전 스테이지에서 레벨업하거나 상성 유리한 4형제로 교체해 도전해 보세요!`;
     resultRewardsEl.innerHTML = "";
     resultActionsEl.innerHTML = "";
 
@@ -714,22 +804,28 @@
     retryBtn.type = "button";
     retryBtn.id = "btn-retry-stage";
     retryBtn.className = "action-btn is-primary";
-    retryBtn.textContent = "🔄 이 스테이지 재도전";
-    retryBtn.addEventListener("click", () => startStageBattle(battle.stage.id));
+    retryBtn.textContent = "🔄 다시 도전하기";
+    retryBtn.addEventListener("click", () => {
+      SFX.click();
+      startStageBattle(battle.stage.id);
+    });
     resultActionsEl.appendChild(retryBtn);
 
     const mapBtn = document.createElement("button");
     mapBtn.type = "button";
     mapBtn.id = "btn-defeat-map";
     mapBtn.className = "action-btn is-secondary";
-    mapBtn.textContent = "🗺️ 맵으로 돌아가기";
-    mapBtn.addEventListener("click", () => switchView("map"));
+    mapBtn.textContent = "🗺️ 모험맵으로 돌아가기";
+    mapBtn.addEventListener("click", () => {
+      SFX.click();
+      switchView("map");
+    });
     resultActionsEl.appendChild(mapBtn);
 
     resultModal.hidden = false;
   }
 
-  // ===== 화면 3: 도감 렌더링 (수집=표시 / 미수집=실루엣) =====
+  // ===== 화면 3: 빨간 포켓몬 도감 =====
   function renderDexView() {
     const total = KKORYONGS.list.length;
     const ownedCount = saveState.dex.length;
@@ -739,7 +835,6 @@
 
     KKORYONGS.list.forEach((sp) => {
       const collected = saveState.dex.includes(sp.id);
-      const t = TYPES.get(sp.type);
 
       const card = document.createElement("article");
       card.className = "dex-card" + (collected ? "" : " is-locked");
@@ -751,7 +846,7 @@
       noEl.textContent = `No.${String(sp.dexNo).padStart(2, "0")}`;
 
       const av = document.createElement("div");
-      av.className = "avatar-slot avatar-md";
+      av.className = "sprite-box sprite-md";
       renderKkoryongAvatar(av, sp.id, { silhouette: !collected });
 
       const nameEl = document.createElement("div");
@@ -764,19 +859,19 @@
 
       if (collected) {
         const badge = document.createElement("span");
-        badge.className = "type-badge";
+        badge.className = "type-pill";
         applyTypeBadge(badge, sp.type);
 
         const statsEl = document.createElement("div");
         statsEl.className = "dex-stats";
-        statsEl.textContent = `기본 HP ${sp.baseHp} · 공격 ${sp.baseAtk}`;
+        statsEl.textContent = `HP ${sp.baseHp} · 공격 ${sp.baseAtk}`;
 
         const evoEl = document.createElement("div");
         evoEl.className = "dex-evo";
         if (sp.evolveTo && sp.evolveLevel) {
           evoEl.textContent = `✨ Lv.${sp.evolveLevel} → ${KKORYONGS.get(sp.evolveTo).name}`;
         } else {
-          evoEl.textContent = "👑 최종 형태";
+          evoEl.textContent = sp.isAwakened ? "👑 전설 각성체" : "⭐ 오리지널 4형제";
         }
 
         const descEl = document.createElement("div");
@@ -790,7 +885,7 @@
       } else {
         const lockDesc = document.createElement("div");
         lockDesc.className = "dex-desc";
-        lockDesc.textContent = "미수집 (배틀 포획 또는 진화로 획득)";
+        lockDesc.textContent = "야생 포획 또는 각성 진화로 발견!";
         card.appendChild(lockDesc);
       }
 
@@ -799,20 +894,30 @@
   }
 
   // ===== 이벤트 연결 =====
-  tabMap.addEventListener("click", () => switchView("map"));
-  tabDex.addEventListener("click", () => switchView("dex"));
-  btnBattleBack.addEventListener("click", () => switchView("map"));
+  tabMap.addEventListener("click", () => { SFX.click(); switchView("map"); });
+  tabDex.addEventListener("click", () => { SFX.click(); switchView("dex"); });
+  btnBattleBack.addEventListener("click", () => { SFX.click(); switchView("map"); });
   skillBtns[0].addEventListener("click", () => usePlayerSkill(0));
   skillBtns[1].addEventListener("click", () => usePlayerSkill(1));
 
+  if (btnSfx) {
+    btnSfx.textContent = SFX.isEnabled() ? "🔊" : "🔇";
+    btnSfx.addEventListener("click", () => {
+      const on = SFX.toggle();
+      btnSfx.textContent = on ? "🔊" : "🔇";
+      if (on) SFX.click();
+    });
+  }
+
   btnResetSave.addEventListener("click", () => {
     if (window.confirm("진행도·보유 꼬룡이·도감을 모두 초기화하고 처음부터 시작할까요?")) {
+      SFX.click();
       saveState = STORAGE.reset();
       switchView("map");
     }
   });
 
-  // ===== QA 및 외부 디버깅용 핸들 =====
+  // ===== QA 핸들 =====
   window.KKORYONG_RPG = {
     getState: () => ({
       currentView,
@@ -829,9 +934,8 @@
     },
   };
 
-  // 초기 진입 (저장 데이터 자동 이어하기!)
   if (loaded.resumed && saveIndicator) {
-    saveIndicator.textContent = "💾 이어하기 완료";
+    saveIndicator.textContent = "💾 이어하기";
   }
   switchView("map");
 })();
