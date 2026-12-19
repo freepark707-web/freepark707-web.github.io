@@ -446,6 +446,11 @@
   }
 
   function openSaveModal() {
+    const fresh = STORAGE.load();
+    if (fresh && fresh.savedAt >= (saveState.savedAt || 0)) {
+      saveState = fresh;
+      engine.saveState = saveState;
+    }
     resetConfirmArmed = false;
     if (btnResetSave) btnResetSave.textContent = "🗑️ 데이터 초기화";
     if (saveStatusMsg) saveStatusMsg.hidden = true;
@@ -513,11 +518,21 @@
         if (saveCodeInput) saveCodeInput.value = code;
         let copied = false;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(code);
-          copied = true;
-        } else if (saveCodeInput) {
-          saveCodeInput.select();
-          copied = document.execCommand("copy");
+          try {
+            await navigator.clipboard.writeText(code);
+            copied = true;
+          } catch (_clipErr) {
+            copied = false;
+          }
+        }
+        if (!copied && saveCodeInput) {
+          try {
+            saveCodeInput.focus();
+            saveCodeInput.select();
+            copied = document.execCommand("copy");
+          } catch (_execErr) {
+            copied = false;
+          }
         }
         if (SFX.saveOk) SFX.saveOk();
         showSaveStatus(
