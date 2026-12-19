@@ -847,8 +847,8 @@
         const tg = new THREE.Group();
         tg.position.set(cx, 0, cz);
         const isSap = zone === "sapphire";
-        const pw = Math.max(4.6, w * 0.88);
-        const pd = Math.max(4.2, d * 0.82);
+        const pw = Math.max(4.4, w * 0.80);
+        const pd = Math.max(4.0, d * 0.78);
         const podH = 2.4;
 
         // 1~2층 상가(Shophouse) 포디움
@@ -857,24 +857,24 @@
         tg.add(podium);
 
         // 포디움 옥상 테라스 테두리
-        const ledge = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.35, 0.25, pd + 0.35), concreteMat);
+        const ledge = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.28, 0.25, pd + 0.28), concreteMat);
         ledge.position.y = podH + 0.12;
         tg.add(ledge);
 
-        // 메인 아파트 타워 본체 (화려한 야경 창문 + 발코니!)
-        const tw = pw * 0.86;
-        const td = pd * 0.82;
+        // 메인 아파트 타워 본체 (화려한 야경 창문 + 발코니! 인접 동과 겹침 0%)
+        const tw = pw * 0.76;
+        const td = pd * 0.80;
         const shaft = new THREE.Mesh(new THREE.BoxGeometry(tw, towerH, td), isSap ? sapFacadeMat : rubyFacadeMat);
         shaft.position.y = podH + towerH * 0.5;
         tg.add(shaft);
 
-        // 양옆 모던 발코니 날개 (골드마크시티 특유의 계단식 입면!)
-        const wingW = tw * 0.26;
+        // 양옆 모던 발코니 날개 (겹침/Z-fighting 완전 방지 여유 간격!)
+        const wingW = tw * 0.18;
         const wingH = towerH * 0.82;
-        const wL = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, td * 0.92), isSap ? sapFacadeMat : rubyFacadeMat);
-        wL.position.set(-tw * 0.5 - wingW * 0.32, podH + wingH * 0.5, 0);
-        const wR = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, td * 0.92), isSap ? sapFacadeMat : rubyFacadeMat);
-        wR.position.set(tw * 0.5 + wingW * 0.32, podH + wingH * 0.5, 0);
+        const wL = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, td * 0.84), isSap ? sapFacadeMat : rubyFacadeMat);
+        wL.position.set(-tw * 0.5 - wingW * 0.45, podH + wingH * 0.5, 0);
+        const wR = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, td * 0.84), isSap ? sapFacadeMat : rubyFacadeMat);
+        wR.position.set(tw * 0.5 + wingW * 0.45, podH + wingH * 0.5, 0);
         tg.add(wL, wR);
 
         // 옥상 난간 + 루비/사파이어 시그니처 LED 크라운 띠!
