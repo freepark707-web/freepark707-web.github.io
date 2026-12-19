@@ -3,7 +3,51 @@
 
   const CFG = window.SURV_CONFIG;
   const SFX = window.SURV_SFX;
-  const WORLD = CFG.world.size;
+  const TILE_W = 760;
+  const TILE_H = 1351;
+  const WORLD_W = TILE_W * 3;
+  const WORLD_H = TILE_H * 2;
+
+  // snow_village_arena.jpg (756x1344)의 실제 건물·울타리·나무·상자 픽셀 좌표 100% 정밀 매핑!
+  const TILE_OBSTACLES = [
+    { name: "cabin",       x1: 0.55, y1: 0.00, x2: 1.00, y2: 0.27 },
+    { name: "top_pines",   x1: 0.00, y1: 0.00, x2: 0.52, y2: 0.14 },
+    { name: "top_fence",   x1: 0.27, y1: 0.14, x2: 0.54, y2: 0.21 },
+    { name: "mid_l_pine",  x1: 0.00, y1: 0.13, x2: 0.16, y2: 0.28 },
+    { name: "mid_l_crate", x1: 0.00, y1: 0.28, x2: 0.24, y2: 0.40 },
+    { name: "mid_r_pine",  x1: 0.86, y1: 0.25, x2: 1.00, y2: 0.41 },
+    { name: "bot_l_pine",  x1: 0.00, y1: 0.62, x2: 0.18, y2: 1.00 },
+    { name: "bot_l_fence", x1: 0.14, y1: 0.75, x2: 0.52, y2: 0.87 },
+    { name: "bot_l_pine2", x1: 0.18, y1: 0.87, x2: 0.41, y2: 1.00 },
+    { name: "bot_r_crate", x1: 0.76, y1: 0.61, x2: 1.00, y2: 0.79 },
+  ];
+
+  function buildAllWorldColliders() {
+    const out = [];
+    for (let row = 0; row < 2; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        // col=1, row=0 타일이 원본 그대로(우상단 오두막!)가 되도록 미러 패리티 정렬
+        const flipX = ((col + 1) & 1) !== 0;
+        const flipY = (row & 1) !== 0;
+        const ox = col * TILE_W;
+        const oy = row * TILE_H;
+        for (const r of TILE_OBSTACLES) {
+          const rx1 = flipX ? (1 - r.x2) : r.x1;
+          const rx2 = flipX ? (1 - r.x1) : r.x2;
+          const ry1 = flipY ? (1 - r.y2) : r.y1;
+          const ry2 = flipY ? (1 - r.y1) : r.y2;
+          out.push({
+            name: r.name,
+            x: ox + rx1 * TILE_W,
+            y: oy + ry1 * TILE_H,
+            w: (rx2 - rx1) * TILE_W,
+            h: (ry2 - ry1) * TILE_H,
+          });
+        }
+      }
+    }
+    return out;
+  }
 
   class KkoryongSurvivalEngine {
     constructor(canvas, radarCanvas, callbacks) {
@@ -12,6 +56,10 @@
       this.radarCanvas = radarCanvas;
       this.rctx = radarCanvas ? radarCanvas.getContext("2d") : null;
       this.cb = callbacks || {};
+
+      this.worldColliders = buildAllWorldColliders();
+      this.crates = [];
+      this.wallBumpCd = 0;
 
       this.imgs = {};
       this.loadImage("arena", "assets/art/snow_village_arena.jpg");
@@ -23,9 +71,9 @@
       this.saveState = window.SURV_STORAGE.load();
       this.hero = CFG.heroes.find((h) => h.id === this.saveState.heroId) || CFG.heroes[0];
 
-      // 플레이어 상태
-      this.px = WORLD * 0.5;
-      this.py = WORLD * 0.5;
+      // 플레이어 상태 (중앙 타일 col=1, row=0의 눈길 중앙 개활지에 배치!)
+      this.px = TILE_W * 1.5;
+      this.py = TILE_H * 0.5;
       this.facingAngle = 0;
       this.facingLeft = false;
       this.hp = this.hero.maxHp;
@@ -117,11 +165,109 @@
       }
     }
 
+    isPointBlocked(x, y, pad = 26) {
+      if (x < 60 || x > WORLD_W - 60 || y < 60 || y > WORLD_H - 60) return true;
+      for (const c of this.worldColliders) {
+        if (x + pad > c.x && x - pad < c.x + c.w && y + pad > c.y && y - pad < c.y + c.h) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 원(캐릭터/적) vs 사각형(오두막·울타리·나무·상자) 부드러운 슬라이딩 충돌 해결!
+    resolveCircleVsColliders(ent, radius, includeCrates = true) {
+      let collided = false;
+      for (const c of this.worldColliders) {
+        const closestX = Math.max(c.x, Math.min(ent.x, c.x + c.w));
+        const closestY = Math.max(c.y, Math.min(ent.y, c.y + c.h));
+        const dx = ent.x - closestX;
+        const dy = ent.y - closestY;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < radius * radius) {
+          collided = true;
+          if (distSq > 0.0001) {
+            const d = Math.sqrt(distSq);
+            const push = radius - d;
+            ent.x += (dx / d) * push;
+            ent.y += (dy / d) * push;
+          } else {
+            // 중심이 사각형 내부에 들어갔을 때 가장 가까운 벽 밖으로 밀어냄
+            const dl = Math.abs(ent.x - c.x);
+            const dr = Math.abs(c.x + c.w - ent.x);
+            const dt = Math.abs(ent.y - c.y);
+            const db = Math.abs(c.y + c.h - ent.y);
+            const m = Math.min(dl, dr, dt, db);
+            if (m === dl) ent.x = c.x - radius;
+            else if (m === dr) ent.x = c.x + c.w + radius;
+            else if (m === dt) ent.y = c.y - radius;
+            else ent.y = c.y + c.h + radius;
+          }
+        }
+      }
+
+      if (includeCrates) {
+        for (const cr of this.crates) {
+          if (cr.hp <= 0) continue;
+          const dx = ent.x - cr.x;
+          const dy = ent.y - cr.y;
+          const d = Math.hypot(dx, dy);
+          const minD = radius + cr.radius;
+          if (d < minD) {
+            collided = true;
+            const nx = d > 0.01 ? dx / d : 1;
+            const ny = d > 0.01 ? dy / d : 0;
+            ent.x += nx * (minD - d);
+            ent.y += ny * (minD - d);
+          }
+        }
+      }
+
+      ent.x = Math.max(60, Math.min(WORLD_W - 60, ent.x));
+      ent.y = Math.max(60, Math.min(WORLD_H - 60, ent.y));
+      return collided;
+    }
+
+    spawnSupplyCrates() {
+      this.crates = [];
+      let tries = 0;
+      while (this.crates.length < 14 && tries < 220) {
+        tries += 1;
+        const cx = 140 + Math.random() * (WORLD_W - 280);
+        const cy = 140 + Math.random() * (WORLD_H - 280);
+        if (Math.hypot(cx - this.px, cy - this.py) < 170) continue;
+        if (this.isPointBlocked(cx, cy, 42)) continue;
+        if (this.crates.some((o) => Math.hypot(o.x - cx, o.y - cy) < 150)) continue;
+        this.crates.push({ x: cx, y: cy, radius: 22, hp: 160, maxHp: 160, hurtFlash: 0 });
+      }
+    }
+
+    damageCrate(cr, dmg) {
+      if (cr.hp <= 0) return;
+      cr.hp -= dmg;
+      cr.hurtFlash = 0.12;
+      if (cr.hp <= 0) {
+        SFX.boom();
+        this.spawnBurst(cr.x, cr.y, "#f59e0b", 18);
+        const r = Math.random();
+        if (r < 0.48) {
+          this.gems.push({ kind: "medkit", x: cr.x, y: cr.y, val: Math.round(this.maxHp * 0.25) });
+        } else if (r < 0.72) {
+          this.gems.push({ kind: "magnet", x: cr.x, y: cr.y, val: 1 });
+        } else {
+          for (let i = 0; i < 3; i += 1) {
+            this.gems.push({ kind: "exp", x: cr.x + (i - 1) * 16, y: cr.y, val: 38 });
+          }
+        }
+        this.floatTexts.push({ x: cr.x, y: cr.y - 26, text: "📦 보급 상자 파괴!", color: "#fef08a", life: 1.0 });
+      }
+    }
+
     startGame() {
       SFX.unlock();
       this.mode = "playing";
-      this.px = WORLD * 0.5;
-      this.py = WORLD * 0.5;
+      this.px = TILE_W * 1.5;
+      this.py = TILE_H * 0.5;
       this.facingAngle = 0.25;
       this.facingLeft = false;
       this.maxHp = this.hero.maxHp;
@@ -155,11 +301,19 @@
       this.ghosts = [];
       this.spawnTimer = 0.1;
 
-      // 시작하자마자 스샷처럼 사방에서 좀비 오리 10마리가 몰려오며 바로 화염방사 액션 시작!!
-      for (let i = 0; i < 10; i += 1) {
-        const ang = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.3;
-        const dist = 210 + Math.random() * 110;
-        this.spawnEnemyAt(this.px + Math.cos(ang) * dist, this.py + Math.sin(ang) * dist, false);
+      this.spawnSupplyCrates();
+
+      // 시작하자마자 개활지 사방에서 좀비 오리 10마리가 몰려오며 바로 화염방사 액션 시작!!
+      let spawned = 0;
+      for (let i = 0; i < 24 && spawned < 10; i += 1) {
+        const ang = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.35;
+        const dist = 195 + Math.random() * 110;
+        const ex = this.px + Math.cos(ang) * dist;
+        const ey = this.py + Math.sin(ang) * dist;
+        if (!this.isPointBlocked(ex, ey, 30)) {
+          this.spawnEnemyAt(ex, ey, false);
+          spawned += 1;
+        }
       }
 
       this.showBanner(`🔥 ${this.hero.name} 출격! 몰려오는 오리 군단을 쓸어버려라!`, 2.6);
@@ -204,15 +358,19 @@
 
     spawnEnemyAt(x, y, isBoss) {
       const wCfg = CFG.waves[this.waveIdx] || CFG.waves[0];
-      const clampedX = Math.max(60, Math.min(WORLD - 60, x));
-      const clampedY = Math.max(60, Math.min(WORLD - 60, y));
+      const ent = {
+        x: Math.max(70, Math.min(WORLD_W - 70, x)),
+        y: Math.max(70, Math.min(WORLD_H - 70, y)),
+      };
+      const radius = isBoss ? 46 : 24;
+      this.resolveCircleVsColliders(ent, radius + 6, true);
       const baseHp = isBoss ? 2400 : 120;
       const hp = Math.round(baseHp * wCfg.hpMult);
       this.enemies.push({
-        x: clampedX,
-        y: clampedY,
+        x: ent.x,
+        y: ent.y,
         isBoss,
-        radius: isBoss ? 48 : 24,
+        radius,
         hp,
         maxHp: hp,
         speed: (isBoss ? 1.85 : 1.7 + Math.random() * 0.55) * wCfg.spdMult,
@@ -225,9 +383,20 @@
     }
 
     spawnWaveEnemy(isBoss) {
-      const ang = Math.random() * Math.PI * 2;
-      const rad = Math.max(this.vw, this.vh) * 0.56 + 70;
-      this.spawnEnemyAt(this.px + Math.cos(ang) * rad, this.py + Math.sin(ang) * rad, isBoss);
+      const rad = Math.max(this.vw, this.vh) * 0.54 + 65;
+      let sx = this.px + rad;
+      let sy = this.py;
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        const ang = Math.random() * Math.PI * 2;
+        const cx = this.px + Math.cos(ang) * rad;
+        const cy = this.py + Math.sin(ang) * rad;
+        if (!this.isPointBlocked(cx, cy, isBoss ? 52 : 28)) {
+          sx = cx;
+          sy = cy;
+          break;
+        }
+      }
+      this.spawnEnemyAt(sx, sy, isBoss);
       if (isBoss) {
         SFX.bossWarn();
         this.shakeTimer = 0.4;
@@ -374,23 +543,30 @@
         }
       }
 
-      // 1) 플레이어 360° 이동 / 대시
+      // 1) 플레이어 360° 이동 / 대시 + 건물·울타리·나무·상자 실물 충돌!
+      if (this.wallBumpCd > 0) this.wallBumpCd -= dtSec;
       const mv = this.getMoveDirection();
+      const playerEnt = { x: this.px, y: this.py };
       if (this.dashTimer > 0) {
         this.dashTimer = Math.max(0, this.dashTimer - dtSec);
-        this.px += this.dashDir.x * CFG.world.dashSpeed * dt60;
-        this.py += this.dashDir.y * CFG.world.dashSpeed * dt60;
+        playerEnt.x += this.dashDir.x * CFG.world.dashSpeed * dt60;
+        playerEnt.y += this.dashDir.y * CFG.world.dashSpeed * dt60;
         this.ghosts.push({ x: this.px, y: this.py, left: this.facingLeft, life: 0.65 });
       } else if (Math.hypot(mv.x, mv.y) > 0.05) {
         const spd = this.hero.speed * (1 + hasteLv * 0.12);
-        this.px += mv.x * spd * dt60;
-        this.py += mv.y * spd * dt60;
+        playerEnt.x += mv.x * spd * dt60;
+        playerEnt.y += mv.y * spd * dt60;
         this.walkPhase += dtSec * 12;
         if (Math.abs(mv.x) > 0.08) this.facingLeft = mv.x < 0;
       }
 
-      this.px = Math.max(70, Math.min(WORLD - 70, this.px));
-      this.py = Math.max(70, Math.min(WORLD - 70, this.py));
+      const bumped = this.resolveCircleVsColliders(playerEnt, 24, true);
+      this.px = playerEnt.x;
+      this.py = playerEnt.y;
+      if (bumped && this.wallBumpCd <= 0 && (this.dashTimer > 0 || Math.hypot(mv.x, mv.y) > 0.25)) {
+        this.wallBumpCd = 0.28;
+        this.spawnBurst(this.px, this.py, "#e2e8f0", 5);
+      }
 
       // 2) 자동 타겟팅 & 시그니처 주무기 (스샷의 그 네온 화염방사기!!)
       const nearest = this.findNearestEnemy(480);
@@ -446,6 +622,18 @@
                 if (Math.abs(diff) <= halfArc) {
                   this.damageEnemy(e, dmg, (dx / Math.max(1, d)) * 4.5, (dy / Math.max(1, d)) * 4.5, false);
                 }
+              }
+            }
+            for (const cr of this.crates) {
+              if (cr.hp <= 0) continue;
+              const dx = cr.x - this.px;
+              const dy = cr.y - this.py;
+              const d = Math.hypot(dx, dy);
+              if (d <= range + cr.radius) {
+                let diff = Math.atan2(dy, dx) - this.facingAngle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                if (Math.abs(diff) <= halfArc) this.damageCrate(cr, dmg);
               }
             }
           }
@@ -567,7 +755,7 @@
         this.spawnWaveEnemy(false);
       }
 
-      // 5) 탄환 이동 & 충돌
+      // 5) 탄환 이동 & 건물·보급상자·적 충돌
       for (let i = this.bullets.length - 1; i >= 0; i -= 1) {
         const b = this.bullets[i];
         b.life -= dtSec;
@@ -575,27 +763,57 @@
         b.y += b.vy * dt60;
 
         let hit = false;
-        for (const e of this.enemies) {
-          if (e.hp > 0 && Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.r) {
-            if (b.splash) {
-              SFX.boom();
-              this.spawnBurst(b.x, b.y, "#f472b6", 18);
-              for (const other of this.enemies) {
-                if (other.hp > 0 && Math.hypot(other.x - b.x, other.y - b.y) <= b.splash + other.radius) {
-                  this.damageEnemy(other, b.dmg, 0, 0, false);
-                }
+        // 건물/나무 벽에 부딪히면 눈보라 파편 튀며 멈춤!
+        if (this.isPointBlocked(b.x, b.y, b.r * 0.5)) {
+          this.spawnBurst(b.x, b.y, "#e2e8f0", 7);
+          if (b.splash) {
+            SFX.boom();
+            for (const other of this.enemies) {
+              if (other.hp > 0 && Math.hypot(other.x - b.x, other.y - b.y) <= b.splash + other.radius) {
+                this.damageEnemy(other, b.dmg, 0, 0, false);
               }
-            } else {
-              this.damageEnemy(e, b.dmg, b.vx * 0.4, b.vy * 0.4, !!b.chill);
             }
-            hit = true;
-            break;
+          }
+          hit = true;
+        }
+        if (!hit) {
+          for (const cr of this.crates) {
+            if (cr.hp > 0 && Math.hypot(cr.x - b.x, cr.y - b.y) < cr.radius + b.r) {
+              this.damageCrate(cr, b.dmg);
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (!hit) {
+          for (const e of this.enemies) {
+            if (e.hp > 0 && Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.r) {
+              if (b.splash) {
+                SFX.boom();
+                this.spawnBurst(b.x, b.y, "#f472b6", 18);
+                for (const other of this.enemies) {
+                  if (other.hp > 0 && Math.hypot(other.x - b.x, other.y - b.y) <= b.splash + other.radius) {
+                    this.damageEnemy(other, b.dmg, 0, 0, false);
+                  }
+                }
+              } else {
+                this.damageEnemy(e, b.dmg, b.vx * 0.4, b.vy * 0.4, !!b.chill);
+              }
+              hit = true;
+              break;
+            }
           }
         }
         if (hit || b.life <= 0) this.bullets.splice(i, 1);
       }
 
-      // 6) 적 AI 이동 & 군집 분리 & 플레이어 충돌
+      // 파괴된 보급 상자 정리 & 피격 플래시 감소
+      for (let i = this.crates.length - 1; i >= 0; i -= 1) {
+        if (this.crates[i].hp <= 0) { this.crates.splice(i, 1); continue; }
+        if (this.crates[i].hurtFlash > 0) this.crates[i].hurtFlash -= dtSec;
+      }
+
+      // 6) 적 AI 이동 & 건물·울타리 우회 충돌 & 군집 분리 & 플레이어 충돌
       for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
         const e = this.enemies[i];
         if (e.hp <= 0) { this.enemies.splice(i, 1); continue; }
@@ -610,6 +828,9 @@
         const spd = e.speed * (e.slowTimer > 0 ? 0.5 : 1.0);
         e.x += (dx / dist) * spd * dt60;
         e.y += (dy / dist) * spd * dt60;
+
+        // 적도 오두막·울타리·나무에 막혀 자연스럽게 벽 타고 돌아옴!
+        this.resolveCircleVsColliders(e, e.radius, true);
 
         // 적끼리 가볍게 밀어내기 (떼거지 입체감!)
         for (let j = i - 1; j >= Math.max(0, i - 10); j -= 1) {
@@ -628,7 +849,8 @@
         }
 
         // 플레이어 피격
-        if (dist < e.radius + 22 && this.invulnTimer <= 0) {
+        const postDist = Math.hypot(this.px - e.x, this.py - e.y);
+        if (postDist < e.radius + 22 && this.invulnTimer <= 0) {
           this.hp = Math.max(0, this.hp - e.damage);
           this.invulnTimer = 0.55;
           this.hitFlash = 0.45;
@@ -740,18 +962,18 @@
       ctx.save();
       ctx.translate(-camX, -camY);
 
-      // 1) 3D 눈 덮인 숲 마을 맵 (미러 Ping-Pong 타일링으로 경계선 이음매 0%!)
+      // 1) 3D 눈 덮인 숲 마을 맵 (col=1, row=0 원본 정렬 + 미러 Ping-Pong 타일링!)
       const arena = this.imgs.arena;
       if (arena && arena.complete && arena.naturalWidth > 0) {
-        const tw = 760;
-        const th = Math.round(tw * (arena.naturalHeight / arena.naturalWidth));
+        const tw = TILE_W;
+        const th = TILE_H;
         const colStart = Math.floor(camX / tw) - 1;
         const colEnd = Math.floor((camX + vw) / tw) + 1;
         const rowStart = Math.floor(camY / th) - 1;
         const rowEnd = Math.floor((camY + vh) / th) + 1;
         for (let row = rowStart; row <= rowEnd; row += 1) {
           for (let col = colStart; col <= colEnd; col += 1) {
-            const flipX = (col & 1) !== 0;
+            const flipX = ((col + 1) & 1) !== 0;
             const flipY = (row & 1) !== 0;
             ctx.save();
             ctx.translate(col * tw + (flipX ? tw : 0), row * th + (flipY ? th : 0));
@@ -763,9 +985,9 @@
       }
 
       // 월드 외곽 경계 눈 울타리 표시
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
       ctx.lineWidth = 8;
-      ctx.strokeRect(40, 40, WORLD - 80, WORLD - 80);
+      ctx.strokeRect(40, 40, WORLD_W - 80, WORLD_H - 80);
 
       // 2) 바닥 드롭 아이템 (EXP 보석 / 구급상자 / 자석)
       for (const g of this.gems) {
@@ -844,8 +1066,13 @@
         }
       }
 
-      // 5) Y좌표 깊이 정렬 렌더링 (진짜 3D 원근감!)
+      // 5) Y좌표 깊이 정렬 렌더링 (플레이어 + 좀비 오리 + 보스 + 파괴 가능한 보급 상자!)
       const renderables = [{ kind: "player", y: this.py }];
+      for (const cr of this.crates) {
+        if (cr.hp > 0 && cr.x >= camX - 60 && cr.x <= camX + vw + 60 && cr.y >= camY - 60 && cr.y <= camY + vh + 60) {
+          renderables.push({ kind: "crate", y: cr.y, ref: cr });
+        }
+      }
       for (const e of this.enemies) {
         if (e.x >= camX - 90 && e.x <= camX + vw + 90 && e.y >= camY - 90 && e.y <= camY + vh + 90) {
           renderables.push({ kind: "enemy", y: e.y, ref: e });
@@ -855,6 +1082,7 @@
 
       for (const item of renderables) {
         if (item.kind === "player") this.drawPlayer(ctx);
+        else if (item.kind === "crate") this.drawCrate(ctx, item.ref);
         else this.drawEnemy(ctx, item.ref);
       }
 
@@ -965,6 +1193,33 @@
 
       // 11) 우상단 실시간 레이더 미니맵 렌더링 (스샷 핵심 시그니처!)
       this.renderRadar();
+    }
+
+    drawCrate(ctx, cr) {
+      const r = cr.radius;
+      ctx.save();
+      ctx.fillStyle = "rgba(15,23,42,0.36)";
+      ctx.beginPath();
+      ctx.ellipse(cr.x, cr.y + r * 0.65, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = cr.hurtFlash > 0 ? "#fef08a" : "#b45309";
+      this.roundRect(ctx, cr.x - r, cr.y - r * 1.15, r * 2, r * 1.9, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.5;
+      this.roundRect(ctx, cr.x - r, cr.y - r * 1.15, r * 2, r * 1.9, 8);
+      ctx.stroke();
+
+      // 상자 대각선 나무결 + 눈 덮개
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      this.roundRect(ctx, cr.x - r + 2, cr.y - r * 1.15, r * 2 - 4, 8, 5);
+      ctx.fill();
+      ctx.font = "18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("📦", cr.x, cr.y - 2);
+      ctx.restore();
     }
 
     drawPlayer(ctx) {
