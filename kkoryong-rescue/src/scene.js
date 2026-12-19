@@ -136,6 +136,8 @@
       this.slowMoTimer = null;
       this.confetti = [];
       this.debris = [];
+      this.flightTrail = [];         // 현재 샷 비행 궤적 점들
+      this.prevFlightTrail = [];     // 직전 샷 궤적 (다음 샷 조준 참고용!)
       this.cageGroup = null;
       this.dragonSprite = null;
       this.loadedFruitSprite = null;
@@ -164,7 +166,8 @@
 
       this.bgGraphics = this.add.graphics().setDepth(0);
       this.slingshotBackGfx = this.add.graphics().setDepth(4);
-      this.trajectoryGfx = this.add.graphics().setDepth(5);
+      this.trailGfx = this.add.graphics().setDepth(5);
+      this.trajectoryGfx = this.add.graphics().setDepth(6);
       this.slingshotFrontGfx = this.add.graphics().setDepth(14);
       this.fxGraphics = this.add.graphics().setDepth(22);
 
@@ -398,8 +401,11 @@
       }
       this.debris = [];
       this.confetti = [];
+      this.flightTrail = [];
+      this.prevFlightTrail = [];
       this.fxGraphics.clear();
       this.trajectoryGfx.clear();
+      if (this.trailGfx) this.trailGfx.clear();
     }
 
     loadStage(stageId) {
@@ -688,6 +694,13 @@
         vx *= fCfg.rollBoostX || 1.15;
       }
 
+      // 직전 샷 궤적을 은은한 참고선으로 보관하고 새 비행 궤적 시작!
+      if (this.flightTrail.length > 0) {
+        this.prevFlightTrail = this.flightTrail.slice();
+      }
+      this.flightTrail = [{ x: spawnX, y: spawnY, r: 4.5, color: 0xffffff }];
+      this.redrawFlightTrails();
+
       this.spawnProjectile(fruitId, spawnX, spawnY, vx, vy, fCfg.radius, false);
       SFX.launch(fruitId);
 
@@ -720,9 +733,30 @@
         sprite,
         hasSplit: isSplitChild,
         hitSomething: false,
+        lastTrailX: x,
+        lastTrailY: y,
       };
       this.projectiles.push(proj);
       return proj;
+    }
+
+    redrawFlightTrails() {
+      if (!this.trailGfx) return;
+      const g = this.trailGfx;
+      g.clear();
+      // 직전 샷 궤적 (연한 회색-흰색으로 남아 다음 샷 각도 조절 도움!)
+      for (const pt of this.prevFlightTrail) {
+        g.fillStyle(0xffffff, 0.30);
+        g.fillCircle(pt.x, pt.y, pt.r * 0.78);
+      }
+      // 현재 샷 비행 궤적 (선명한 흰색/과일빛 점선 꼬리!)
+      for (let i = 0; i < this.flightTrail.length; i += 1) {
+        const pt = this.flightTrail[i];
+        g.fillStyle(pt.color || 0xffffff, 0.90);
+        g.fillCircle(pt.x, pt.y, pt.r);
+        g.lineStyle(1.4, 0x064e3b, 0.45);
+        g.strokeCircle(pt.x, pt.y, pt.r);
+      }
     }
 
     triggerGrapeSplit() {
@@ -1017,13 +1051,31 @@
         }
       });
 
-      // 비행 중인 과일 동기화 & 정지 판정
+      // 비행 중인 과일 동기화 + 하늘 비행 궤적 점선 기록 & 정지 판정
       let anyMoving = false;
+      let trailUpdated = false;
+      const trailSpacing = CFG.physics.flightTrailSpacing || 22;
       for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
         const p = this.projectiles[i];
         const pos = p.body.position;
         p.sprite.setPosition(pos.x, pos.y);
         p.sprite.setRotation(p.body.angle);
+
+        // 첫 충돌 전까지 하늘에 뽕·뽕·뽕 비행 궤적 점 남기기!
+        if (!p.hitSomething && this.flightTrail.length < 90) {
+          const td = Math.hypot(pos.x - p.lastTrailX, pos.y - p.lastTrailY);
+          if (td >= trailSpacing) {
+            p.lastTrailX = pos.x;
+            p.lastTrailY = pos.y;
+            this.flightTrail.push({
+              x: pos.x,
+              y: pos.y,
+              r: p.hasSplit ? 3.4 : (this.flightTrail.length % 2 === 0 ? 4.8 : 3.5),
+              color: p.fruitId === "grape" && p.hasSplit ? 0xe9d5ff : 0xffffff,
+            });
+            trailUpdated = true;
+          }
+        }
 
         const outOfBounds = pos.x > CFG.viewport.width + 80 || pos.x < -80 || pos.y > CFG.viewport.height + 80;
         if (outOfBounds) {
@@ -1035,6 +1087,7 @@
         const spd = Math.hypot(p.body.velocity.x, p.body.velocity.y);
         if (spd > CFG.physics.settleSpeedThreshold) anyMoving = true;
       }
+      if (trailUpdated) this.redrawFlightTrails();
 
       if (this.phase === "flying") {
         const elapsed = time - this.flightStartAt;
