@@ -70,12 +70,22 @@
 
   // ===== HUD 업데이트 =====
   window.onRescueHudUpdate = (info) => {
-    const { stage, currentFruitId, ammoQueue, remainingTargets, phase } = info;
+    const { stage, currentFruitId, flyingFruitId, ammoQueue, remainingTargets, phase } = info;
     hudStageName.textContent = stage.name;
     hudTargets.textContent = `🔒 ${remainingTargets}개 남음`;
-    hudHint.textContent = phase === "flying" && ammoQueue.length >= 0
-      ? "💡 포도(🍇) 비행 중 화면을 탭하면 3발로 분열!"
-      : stage.hint;
+    if (phase === "flying") {
+      if (flyingFruitId === "grape") {
+        hudHint.textContent = "🍇 포도 비행 중! 지금 화면을 탭하면 3발 분열 + 얼음 연쇄 폭발!";
+      } else if (flyingFruitId === "donut") {
+        hudHint.textContent = "🍩 도넛 핀볼 비행 중! 튕길수록 파워업 + 나무 블록 분쇄!";
+      } else if (flyingFruitId === "apple") {
+        hudHint.textContent = "🍎 사과 관통 비행 중! 나무 관통 + 돌 명중 시 폭발 충격파!";
+      } else {
+        hudHint.textContent = stage.hint;
+      }
+    } else {
+      hudHint.textContent = stage.hint;
+    }
 
     if (currentFruitId && CFG.fruits[currentFruitId]) {
       const f = CFG.fruits[currentFruitId];

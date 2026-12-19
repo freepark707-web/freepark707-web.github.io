@@ -372,6 +372,10 @@
         this.slowMoTimer.remove(false);
         this.slowMoTimer = null;
       }
+      if (this.winDelayTimer) {
+        this.winDelayTimer.remove(false);
+        this.winDelayTimer = null;
+      }
       this.matter.world.engine.timing.timeScale = 1.0;
 
       this.blocks.forEach((b) => {
@@ -491,21 +495,53 @@
 
     spawnBlock(bDef) {
       const mCfg = CFG.blocks[bDef.type] || CFG.blocks.wood;
-      const body = this.matter.add.rectangle(bDef.x, bDef.y, bDef.w, bDef.h, {
+      const shape = bDef.shape || "rect";
+      const opts = {
         density: mCfg.density,
         restitution: mCfg.restitution,
         friction: mCfg.friction,
         frictionAir: 0.008,
         label: "block",
-      });
+      };
 
-      const container = this.add.container(bDef.x, bDef.y).setDepth(10);
+      let body = null;
+      let w = bDef.w || (bDef.r ? bDef.r * 2 : 48);
+      let h = bDef.h || (bDef.r ? bDef.r * 2 : 48);
+      const r = bDef.r || Math.min(w, h) * 0.5;
+
+      if (shape === "circle") {
+        body = this.matter.add.circle(bDef.x, bDef.y, r, opts);
+      } else if (shape === "hex") {
+        body = this.matter.add.polygon(bDef.x, bDef.y, 6, r, opts);
+      } else if (shape === "trapezoid") {
+        body = this.matter.add.trapezoid(bDef.x, bDef.y, w, h, 0.36, opts);
+      } else if (shape === "triangle") {
+        // 이등변 삼각형 (바닥이 평평해서 지붕/경사 점프대로 안정적!)
+        const hw = w * 0.5;
+        const hh = h * 0.5;
+        const verts = [
+          { x: 0, y: -hh },
+          { x: hw, y: hh },
+          { x: -hw, y: hh },
+        ];
+        body = this.matter.add.fromVertices(bDef.x, bDef.y, verts, opts);
+      } else {
+        body = this.matter.add.rectangle(bDef.x, bDef.y, w, h, opts);
+      }
+
+      // Matter.js 생성 시점의 로컬 꼭짓점 스냅샷 (물리 콜라이더와 100% 일치하는 그래픽!)
+      const localVerts = shape === "circle"
+        ? null
+        : body.vertices.map((v) => ({ x: v.x - body.position.x, y: v.y - body.position.y }));
+
+      const container = this.add.container(body.position.x, body.position.y).setDepth(10);
       const gfx = this.add.graphics();
       container.add(gfx);
 
       let lockTxt = null;
       if (bDef.isTarget) {
-        lockTxt = this.add.text(0, 0, "🔒", { fontSize: `${Math.min(20, Math.max(13, Math.min(bDef.w, bDef.h) * 0.75))}px` }).setOrigin(0.5);
+        const iconPx = Math.min(22, Math.max(14, Math.min(w, h) * 0.48));
+        lockTxt = this.add.text(0, shape === "triangle" ? 5 : 0, "🔒", { fontSize: `${Math.round(iconPx)}px` }).setOrigin(0.5);
         container.add(lockTxt);
       }
 
@@ -515,8 +551,11 @@
         container,
         gfx,
         lockTxt,
-        w: bDef.w,
-        h: bDef.h,
+        shape,
+        localVerts,
+        w,
+        h,
+        r,
         type: bDef.type,
         mCfg,
         isTarget: Boolean(bDef.isTarget),
@@ -528,35 +567,74 @@
     }
 
     redrawBlock(entry) {
-      const { gfx, w, h, mCfg, isTarget, hp, maxHp } = entry;
+      const { gfx, shape, localVerts, w, h, r, mCfg, isTarget, hp, maxHp } = entry;
       gfx.clear();
       const fillCol = Phaser.Display.Color.HexStringToColor(mCfg.color).color;
       const strokeCol = isTarget ? 0xfacc15 : Phaser.Display.Color.HexStringToColor(mCfg.stroke).color;
-      const hw = w * 0.5;
-      const hh = h * 0.5;
+      const alphaFill = entry.type === "ice" ? 0.85 : 1;
 
-      gfx.fillStyle(fillCol, entry.type === "ice" ? 0.84 : 1);
-      gfx.fillRoundedRect(-hw, -hh, w, h, 4);
+      if (shape === "circle") {
+        gfx.fillStyle(fillCol, alphaFill);
+        gfx.fillCircle(0, 0, r);
+        // 통나무 나이테 / 돌 볼더 음영 디테일
+        gfx.lineStyle(2, 0xffffff, entry.type === "ice" ? 0.45 : 0.18);
+        gfx.strokeCircle(-r * 0.18, -r * 0.18, r * 0.48);
+        if (entry.type === "wood") {
+          gfx.lineStyle(1.6, 0x7c3f14, 0.55);
+          gfx.strokeCircle(0, 0, r * 0.62);
+          gfx.strokeCircle(0, 0, r * 0.30);
+        }
+        gfx.lineStyle(isTarget ? 4 : 2.5, strokeCol, 1);
+        gfx.strokeCircle(0, 0, r);
+      } else if (localVerts && localVerts.length >= 3) {
+        gfx.fillStyle(fillCol, alphaFill);
+        gfx.beginPath();
+        gfx.moveTo(localVerts[0].x, localVerts[0].y);
+        for (let i = 1; i < localVerts.length; i += 1) {
+          gfx.lineTo(localVerts[i].x, localVerts[i].y);
+        }
+        gfx.closePath();
+        gfx.fillPath();
 
-      // 상단 입체 하이라이트
-      gfx.fillStyle(0xffffff, entry.type === "ice" ? 0.42 : 0.18);
-      gfx.fillRect(-hw + 2, -hh + 2, Math.max(2, w - 4), Math.min(6, h * 0.28));
+        // 육각 크리스탈 / 삼각 프리즘 / 사다리꼴 내부 면 광택 디테일!
+        if (shape === "hex" || shape === "triangle") {
+          gfx.fillStyle(0xffffff, entry.type === "ice" ? 0.34 : 0.16);
+          gfx.beginPath();
+          gfx.moveTo(0, 0);
+          gfx.lineTo(localVerts[0].x * 0.86, localVerts[0].y * 0.86);
+          gfx.lineTo(localVerts[1].x * 0.86, localVerts[1].y * 0.86);
+          gfx.closePath();
+          gfx.fillPath();
+        } else if (shape === "rect" || shape === "trapezoid") {
+          const hw = w * 0.5;
+          const hh = h * 0.5;
+          const topSpan = shape === "trapezoid" ? w * 0.44 : w * 0.72;
+          gfx.fillStyle(0xffffff, entry.type === "ice" ? 0.38 : 0.18);
+          gfx.fillRect(-topSpan * 0.5, -hh + 3, topSpan, Math.min(6, h * 0.22));
+        }
 
-      // 외곽선 (목표 🔒 블록은 두꺼운 황금 테두리!)
-      gfx.lineStyle(isTarget ? 3.5 : 2, strokeCol, 1);
-      gfx.strokeRoundedRect(-hw, -hh, w, h, 4);
+        gfx.lineStyle(isTarget ? 4 : 2.2, strokeCol, 1);
+        gfx.beginPath();
+        gfx.moveTo(localVerts[0].x, localVerts[0].y);
+        for (let i = 1; i < localVerts.length; i += 1) {
+          gfx.lineTo(localVerts[i].x, localVerts[i].y);
+        }
+        gfx.closePath();
+        gfx.strokePath();
+      }
 
-      // 내구도 65% 미만이면 금 간 크랙 표시!
+      // 내구도 68% 미만이면 금 간 크랙 표시!
       const ratio = hp / maxHp;
       if (ratio < 0.68) {
-        gfx.lineStyle(2, 0x1e293b, 0.82);
+        const cr = Math.min(w, h) * 0.32;
+        gfx.lineStyle(2.2, 0x0f172a, 0.82);
         gfx.beginPath();
-        gfx.moveTo(-hw * 0.4, -hh * 0.35);
+        gfx.moveTo(-cr, -cr * 0.6);
         gfx.lineTo(0, 0);
-        gfx.lineTo(hw * 0.35, hh * 0.4);
+        gfx.lineTo(cr * 0.8, cr * 0.7);
         if (ratio < 0.38) {
-          gfx.moveTo(hw * 0.3, -hh * 0.3);
-          gfx.lineTo(-hw * 0.25, hh * 0.35);
+          gfx.moveTo(cr * 0.7, -cr * 0.6);
+          gfx.lineTo(-cr * 0.6, cr * 0.7);
         }
         gfx.strokePath();
       }
@@ -732,11 +810,34 @@
         sprite,
         hasSplit: isSplitChild,
         hitSomething: false,
+        pinballBounces: 0,
+        shockwaveUsed: false,
+        preVx: vx,
+        preVy: vy,
         lastTrailX: x,
         lastTrailY: y,
       };
       this.projectiles.push(proj);
       return proj;
+    }
+
+    spawnFloatingText(x, y, text, color = "#fef08a") {
+      const txt = this.add.text(x, y - 10, text, {
+        fontFamily: "Pretendard, sans-serif",
+        fontSize: "15px",
+        fontStyle: "bold",
+        color,
+        stroke: "#04241f",
+        strokeThickness: 4,
+      }).setOrigin(0.5).setDepth(25);
+      this.tweens.add({
+        targets: txt,
+        y: y - 52,
+        alpha: 0,
+        duration: 780,
+        ease: "Cubic.easeOut",
+        onComplete: () => txt.destroy(),
+      });
     }
 
     redrawFlightTrails() {
@@ -811,33 +912,122 @@
 
       if (relSpeed < CFG.physics.damageSpeedThreshold) return;
 
-      // 과일 -> 블록 직격
+      // 과일 -> 블록 직격 (각 과일·도넛만의 고유 파괴 메커니즘 발동!)
       if (pA && bB) {
-        const dmg = this.computeFruitDamage(pA, bB, relSpeed);
-        this.damageBlock(bB, dmg, pA.body.position.x, pA.body.position.y, true);
+        this.applyFruitHitToBlock(pA, bB, relSpeed);
       } else if (pB && bA) {
-        const dmg = this.computeFruitDamage(pB, bA, relSpeed);
-        this.damageBlock(bA, dmg, pB.body.position.x, pB.body.position.y, true);
+        this.applyFruitHitToBlock(pB, bA, relSpeed);
       } else if (bA && bB) {
-        // 블록끼리 붕괴 연쇄 충돌 데미지
-        const dmg = relSpeed * CFG.physics.damageMultiplier * 0.58;
+        // 블록끼리 붕괴 연쇄 충돌 데미지 (바위 공 도미노 등!)
+        const heavyBonus = (bA.shape === "circle" || bB.shape === "circle") ? 1.45 : 1.0;
+        const dmg = relSpeed * CFG.physics.damageMultiplier * 0.62 * heavyBonus;
         this.damageBlock(bA, dmg, bA.body.position.x, bA.body.position.y, false);
         this.damageBlock(bB, dmg, bB.body.position.x, bB.body.position.y, false);
       } else if ((bA && bodyB.label === "ground") || (bB && bodyA.label === "ground")) {
         const blk = bA || bB;
-        if (relSpeed > 3.2) {
-          const dmg = relSpeed * CFG.physics.damageMultiplier * 0.62;
+        if (relSpeed > 2.2) {
+          const dmg = relSpeed * CFG.physics.damageMultiplier * 0.65;
           this.damageBlock(blk, dmg, blk.body.position.x, blk.body.position.y, false);
         }
       }
     }
 
-    computeFruitDamage(proj, blk, relSpeed) {
-      let mult = proj.fCfg.damageMult || 1.0;
-      if (proj.fruitId === "apple" && blk.type === "stone") {
-        mult *= proj.fCfg.stoneBonus || 1.35;
+    applyFruitHitToBlock(proj, blk, relSpeed) {
+      const fCfg = proj.fCfg;
+      const hx = proj.body.position.x;
+      const hy = proj.body.position.y;
+      let mult = fCfg.damageMult || 1.0;
+
+      // 1) 🍎 사과: 돌 특화 + 나무/얼음 관통 + 충격파!
+      if (proj.fruitId === "apple") {
+        if (blk.type === "stone") mult *= fCfg.stoneBonus || 1.55;
       }
-      return relSpeed * CFG.physics.damageMultiplier * mult;
+      // 2) 🍩 도넛: 나무 톱니 분쇄(2.35x!) + 튕길수록 강해지는 핀볼 뱅크샷!
+      else if (proj.fruitId === "donut") {
+        if (blk.type === "wood") mult *= fCfg.woodShredBonus || 2.35;
+        mult *= 1 + proj.pinballBounces * 0.18;
+      }
+      // 3) 🍇 포도: 얼음 특화(1.85x!)
+      else if (proj.fruitId === "grape") {
+        if (blk.type === "ice") mult *= fCfg.iceBonus || 1.85;
+      }
+
+      const dmg = relSpeed * CFG.physics.damageMultiplier * mult;
+      const willBreak = blk.hp - dmg <= 0;
+      const blkType = blk.type;
+      const blkX = blk.body.position.x;
+      const blkY = blk.body.position.y;
+
+      this.damageBlock(blk, dmg, hx, hy, true, proj.fruitId);
+
+      // ===== 과일별 창의적 특수 효과 발동! =====
+      if (proj.fruitId === "apple") {
+        // 🍎 나무/얼음 부수면 속도 유지하며 관통 돌파!
+        if (willBreak && fCfg.pierceWoodIce && (blkType === "wood" || blkType === "ice")) {
+          const keep = fCfg.pierceKeepRatio || 0.80;
+          this.matter.body.setVelocity(proj.body, {
+            x: proj.preVx * keep,
+            y: proj.preVy * keep,
+          });
+          this.spawnFloatingText(blkX, blkY, "💥 관통!", "#fca5a5");
+        }
+        // 🍎 돌 또는 큰 타격 시 광역 과즙 크러시 충격파!
+        if (!proj.shockwaveUsed && (blkType === "stone" || dmg >= 28)) {
+          proj.shockwaveUsed = true;
+          const rad = fCfg.shockwaveRadius || 118;
+          const swDmg = fCfg.shockwaveDamage || 20;
+          this.spawnImpactRing(blkX, blkY, 0xef4444, rad * 0.85);
+          this.spawnFloatingText(blkX, blkY - 14, "🍎 크러시 충격파!", "#fde047");
+          Array.from(this.blocks.values()).forEach((other) => {
+            if (!this.blocks.has(other.id)) return;
+            const d = Math.hypot(other.body.position.x - blkX, other.body.position.y - blkY);
+            if (d > 2 && d <= rad) {
+              const push = (1 - d / rad) * 0.045;
+              const dx = (other.body.position.x - blkX) / d;
+              const dy = (other.body.position.y - blkY) / d;
+              this.matter.body.applyForce(other.body, other.body.position, { x: dx * push, y: dy * push - 0.01 });
+              this.damageBlock(other, swDmg * (1 - d / rad * 0.45), other.body.position.x, other.body.position.y, false);
+            }
+          });
+        }
+      } else if (proj.fruitId === "donut") {
+        // 🍩 나무 분쇄 팝업 + 핀볼 뱅크샷 가속!
+        if (blkType === "wood" && willBreak) {
+          this.spawnFloatingText(blkX, blkY, "🍩 나무 분쇄!", "#f9a8d4");
+        }
+        if (proj.pinballBounces < (fCfg.maxPinballBoosts || 4)) {
+          proj.pinballBounces += 1;
+          const boost = fCfg.pinballBoost || 1.16;
+          this.time.delayedCall(18, () => {
+            if (!proj.body || !proj.sprite || !proj.sprite.active) return;
+            const vx = proj.body.velocity.x * boost;
+            const vy = proj.body.velocity.y * boost;
+            const spd = Math.hypot(vx, vy);
+            if (spd > 1.2 && spd < 15) {
+              this.matter.body.setVelocity(proj.body, { x: vx, y: vy });
+            }
+          });
+          this.spawnImpactRing(hx, hy, 0xf472b6, 36);
+          if (proj.pinballBounces >= 2) {
+            this.spawnFloatingText(hx, hy, `🍩 뽀잉! x${proj.pinballBounces}`, "#f9a8d4");
+          }
+        }
+      } else if (proj.fruitId === "grape") {
+        // 🍇 얼음 블록 파괴 시 주변 얼음까지 빙결 공명 연쇄 폭발!
+        if (willBreak && blkType === "ice") {
+          const rad = fCfg.iceChainRadius || 128;
+          const chainDmg = fCfg.iceChainDamage || 32;
+          this.spawnImpactRing(blkX, blkY, 0x38bdf8, rad * 0.9);
+          this.spawnFloatingText(blkX, blkY - 12, "❄️ 얼음 연쇄!", "#bae6fd");
+          Array.from(this.blocks.values()).forEach((other) => {
+            if (!this.blocks.has(other.id) || other.type !== "ice") return;
+            const d = Math.hypot(other.body.position.x - blkX, other.body.position.y - blkY);
+            if (d <= rad) {
+              this.damageBlock(other, chainDmg, other.body.position.x, other.body.position.y, false, "grape");
+            }
+          });
+        }
+      }
     }
 
     damageBlock(entry, dmg, hitX, hitY, isDirectFruitHit) {
@@ -939,16 +1129,15 @@
 
       // 갇힌 우리 해제 + 꼬룡이 펄쩍펄쩍 환호 + 색종이 폭발!
       if (this.cageGroup) {
+        const oldCage = this.cageGroup;
         this.tweens.add({
-          targets: this.cageGroup,
+          targets: oldCage,
           scale: 1.5,
           alpha: 0,
           duration: 320,
           onComplete: () => {
-            if (this.cageGroup) {
-              this.cageGroup.destroy();
-              this.cageGroup = null;
-            }
+            if (oldCage && oldCage.active) oldCage.destroy();
+            if (this.cageGroup === oldCage) this.cageGroup = null;
           },
         });
       }
@@ -994,7 +1183,9 @@
       SFX.rescueSuccess(earnedStars);
       this.emitHudUpdate();
 
-      this.time.delayedCall(820, () => {
+      this.winDelayTimer = this.time.delayedCall(820, () => {
+        this.winDelayTimer = null;
+        if (this.phase !== "won") return;
         if (typeof window.onRescueStageWin === "function") {
           window.onRescueStageWin({
             stageId: this.stageCfg.id,
@@ -1021,9 +1212,11 @@
 
     emitHudUpdate() {
       if (typeof window.onRescueHudUpdate === "function" && this.stageCfg) {
+        const flyingFruitId = this.projectiles.length > 0 ? this.projectiles[0].fruitId : null;
         window.onRescueHudUpdate({
           stage: this.stageCfg,
           currentFruitId: this.currentFruitId,
+          flyingFruitId,
           ammoQueue: this.ammoQueue.slice(),
           shotsFired: this.shotsFired,
           remainingTargets: this.getRemainingTargetCount(),
@@ -1052,6 +1245,8 @@
       for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
         const p = this.projectiles[i];
         const pos = p.body.position;
+        p.preVx = p.body.velocity.x;
+        p.preVy = p.body.velocity.y;
         p.sprite.setPosition(pos.x, pos.y);
         p.sprite.setRotation(p.body.angle);
 
