@@ -788,6 +788,8 @@ html, body {
   font-size: 10.5px;
   padding: 7px 8px;
   resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .save-status-msg {
   padding: 6px 9px;
