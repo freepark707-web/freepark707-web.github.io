@@ -191,6 +191,7 @@
       window.addEventListener("resize", () => this.resize());
       this.lastAt = performance.now();
       this.hudAccum = 0;
+      this.autoSaveCd = 10.0;
       this.loop = this.loop.bind(this);
       requestAnimationFrame(this.loop);
     }
@@ -418,6 +419,7 @@
         this.shakeTimer = 0.5;
         this.showBanner(`⚠️ 모든 거점 해결! ${bossTitle} 출현!! 격파하여 이동 게이트를 열어라!`, 4.0);
       }
+      this.saveCurrentRun(false);
       this.emitHud();
     }
 
@@ -431,6 +433,7 @@
       else SFX.chestOpen();
       this.spawnBurst(pt.x, pt.y, "#4ade80", 34);
       this.showBanner(`${stCfg.portalLabel || "🚪 이동 게이트"} 오픈! 게이트로 들어가거나 무한 파밍하세요!`, 4.2);
+      this.saveCurrentRun(false);
       this.emitHud();
     }
 
@@ -502,6 +505,8 @@
       const { firstClear } = window.SURV_STORAGE.recordStageClear(this.saveState, this.stageId, bonusGold);
       const timeInt = Math.floor(this.elapsed);
       window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold);
+      window.SURV_STORAGE.clearActiveRun(this.saveState);
+      if (typeof this.cb.onSaveUpdated === "function") this.cb.onSaveUpdated(this.saveState);
       this.emitHud();
       if (typeof this.cb.onStageClear === "function") {
         this.cb.onStageClear({
@@ -522,6 +527,7 @@
       this.stagePhase = "endless";
       if (this.exitPortal) this.exitPortal.open = false;
       this.invulnTimer = 2.0;
+      this.saveCurrentRun(false);
       this.showBanner("🔥 무한 파밍 모드 돌입!! 끝없이 골드와 최고 기록에 도전하라!", 3.2);
       this.emitHud();
     }
@@ -717,8 +723,277 @@
         this.renderer3d.setStage(this.stageId);
       }
       this.initStageMissions();
+      this.autoSaveCd = 8.0;
+      this.saveCurrentRun(false);
       this.showBanner(`${this.hero.icon} ${this.hero.name} · ${stCfg.startBanner}`, 3.2);
       this.emitHud();
+    }
+
+    exportRunSnapshot() {
+      const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0);
+      return {
+        savedAt: Date.now(),
+        heroId: this.hero.id,
+        stageId: this.stageId,
+        cameraMode: this.cameraMode,
+        cameraYaw: Number((this.cameraYaw || 0).toFixed(3)),
+        camZoom: Number((this.camZoom || 1.0).toFixed(3)),
+        px: Math.round(this.px),
+        py: Math.round(this.py),
+        facingAngle: Number((this.facingAngle || 0).toFixed(3)),
+        hp: Math.max(1, Math.round(this.hp)),
+        maxHp: Math.round(this.maxHp),
+        energy: Math.round(this.energy),
+        level: this.level,
+        exp: Math.round(this.exp),
+        expNeed: Math.round(this.expNeed),
+        kills: this.kills,
+        runGold: this.runGold,
+        elapsed: Number(this.elapsed.toFixed(1)),
+        waveIdx: this.waveIdx,
+        skillLevels: { ...this.skillLevels },
+        activeSlots: [...this.activeSlots],
+        weaponEvolved: !!this.weaponEvolved,
+        justDodgeCount: this.justDodgeCount || 0,
+        stagePhase: this.stagePhase,
+        stageBossSpawned: !!this.stageBossSpawned,
+        stageClearedThisRun: !!this.stageClearedThisRun,
+        bossSpawnedWave: { ...this.bossSpawnedWave },
+        missions: (this.missions || []).map((m) => ({
+          id: m.id,
+          x: Math.round(m.x),
+          y: Math.round(m.y),
+          progress: Number((m.progress || 0).toFixed(2)),
+          done: !!m.done,
+          eliteHp: (m.eliteRef && m.eliteRef.hp > 0) ? Math.round(m.eliteRef.hp) : 0,
+          eliteMaxHp: m.eliteRef ? Math.round(m.eliteRef.maxHp) : 0,
+        })),
+        boss: activeBoss ? {
+          x: Math.round(activeBoss.x),
+          y: Math.round(activeBoss.y),
+          hp: Math.round(activeBoss.hp),
+          maxHp: Math.round(activeBoss.maxHp),
+          bossTitle: activeBoss.bossTitle || "👑 지역 수호 보스",
+        } : null,
+        exitPortal: this.exitPortal ? {
+          open: !!this.exitPortal.open,
+          x: Math.round(this.exitPortal.x),
+          y: Math.round(this.exitPortal.y),
+          radius: this.exitPortal.radius || 94,
+          holdSec: Number((this.exitPortal.holdSec || 0).toFixed(2)),
+        } : { open: false, x: 0, y: 0, radius: 94, holdSec: 0 },
+      };
+    }
+
+    saveCurrentRun(showToast = false) {
+      if (this.mode !== "playing" && this.mode !== "levelup") return false;
+      const snap = this.exportRunSnapshot();
+      const ok = window.SURV_STORAGE.saveActiveRun(this.saveState, snap);
+      if (ok && showToast) {
+        if (SFX.saveOk) SFX.saveOk();
+        this.showBanner("💾 현재 진행 상황이 안전하게 저장되었습니다!", 2.2);
+      }
+      if (ok && typeof this.cb.onSaveUpdated === "function") {
+        this.cb.onSaveUpdated(this.saveState);
+      }
+      return ok;
+    }
+
+    resumeGame(saveState) {
+      if (saveState) this.saveState = saveState;
+      const run = this.saveState && this.saveState.activeRun;
+      if (!run) {
+        this.startGame(this.saveState);
+        return false;
+      }
+      SFX.unlock();
+
+      // 영웅 & 스테이지 & 카메라 복원
+      const foundHero = CFG.heroes.find((h) => h.id === run.heroId) || CFG.heroes[0];
+      this.hero = foundHero;
+      this.saveState.heroId = foundHero.id;
+      this.stageId = (run.stageId === "snow" || run.stageId === "hotungmau") ? run.stageId : "goldmark";
+      this.saveState.stageId = this.stageId;
+      if (this.renderer3d && this.renderer3d.ready) {
+        this.renderer3d.setStage(this.stageId);
+        this.renderer3d.camInitialized = false;
+      }
+      const can3d = !!(this.renderer3d && this.renderer3d.ready);
+      this.cameraMode = (!can3d || run.cameraMode === "top") ? "top" : (run.cameraMode === "tps3d" ? "tps3d" : "vamp3d");
+      if (this.canvas3d) {
+        this.canvas3d.style.display = this.is3DMode() ? "block" : "none";
+      }
+      if (this.is3DMode() && this.renderer3d) {
+        this.renderer3d.resize(this.vw, this.vh);
+      }
+
+      this.mode = "playing";
+      const safePt = this.findOpenPoint(run.px, run.py, 26);
+      this.px = safePt.x;
+      this.py = safePt.y;
+      this.cameraYaw = run.cameraYaw || 0;
+      this.camZoom = run.camZoom || 1.0;
+      this.facingAngle = run.facingAngle || -Math.PI * 0.5;
+      this.facingLeft = false;
+      this.heroFacingBack = true;
+      this.heroDir = "up";
+      this.moveLeanX = 0;
+
+      const ps = this.getPermStats();
+      this.maxHp = Math.max(run.maxHp || 1000, this.hero.maxHp + ps.hpBonus);
+      this.hp = Math.max(1, Math.min(this.maxHp, run.hp || this.maxHp));
+      this.energy = Math.max(0, Math.min(100, run.energy || 0));
+      this.level = Math.max(1, run.level || 1);
+      this.exp = Math.max(0, run.exp || 0);
+      this.expNeed = Math.max(85, run.expNeed || 85);
+      this.kills = Math.max(0, run.kills || 0);
+      this.runGold = Math.max(0, run.runGold || 0);
+      this.elapsed = Math.max(0, run.elapsed || 0);
+      this.waveIdx = Math.max(0, run.waveIdx || 0);
+      this.bossSpawnedWave = { ...(run.bossSpawnedWave || {}) };
+      this.justDodgeCount = run.justDodgeCount || 0;
+
+      this.skillLevels = { main_up: 1, ...(run.skillLevels || {}) };
+      this.activeSlots = (Array.isArray(run.activeSlots) && run.activeSlots.length) ? [...run.activeSlots] : ["main_up"];
+      this.weaponEvolved = !!run.weaponEvolved;
+
+      this.streakCount = 0;
+      this.streakTimer = 0;
+      this.lastStreakMilestone = 0;
+      this.hitStopUntil = 0;
+      this.dangerLevel = 0;
+      this.dangerPingCd = 0;
+      this.closeThreats = [];
+      this.edgeThreats = { top: 0, bottom: 0, left: 0, right: 0 };
+      this.rearDanger = false;
+
+      this.mainCd = 0;
+      this.scatterCd = 0.6;
+      this.novaCd = 1.0;
+      this.missileCd = 1.2;
+      this.dashTimer = 0;
+      this.ultTimer = 0;
+      this.ultTickCd = 0;
+      this.invulnTimer = 2.2; // 이어하기 직후 안전 무적 2.2초!
+      this.shakeTimer = 0;
+      this.hitFlash = 0;
+      this.goldDuckCd = 18;
+      this.autoSaveCd = 10.0;
+
+      this.enemies = [];
+      this.bullets = [];
+      this.enemyBullets = [];
+      this.telegraphs = [];
+      this.gems = [];
+      this.particles = [];
+      this.lightningArcs = [];
+      this.floatTexts = [];
+      this.ghosts = [];
+      this.footprints = [];
+      this.spawnTimer = 0.5;
+
+      this.spawnSupplyCrates();
+
+      // 미션 3곳 & 엘리트 수호자 정확히 복원!
+      const stCfg = this.getStageConfig();
+      const defs = stCfg.missions || [];
+      const savedMap = {};
+      (run.missions || []).forEach((sm) => { savedMap[sm.id] = sm; });
+      const mult = stCfg.rewardMult || 1.0;
+      this.missions = [];
+
+      defs.forEach((def, idx) => {
+        const sm = savedMap[def.id];
+        let pt = sm ? this.findOpenPoint(sm.x, sm.y, 48) : this.findOpenPoint(def.rx * WORLD_W, def.ry * WORLD_H, 54);
+        const done = sm ? !!sm.done : false;
+        const m = {
+          id: def.id,
+          type: def.type,
+          icon: def.icon,
+          title: def.title,
+          hint: def.hint,
+          fact: def.fact,
+          x: pt.x,
+          y: pt.y,
+          radius: 92,
+          progress: sm ? (sm.progress || 0) : 0,
+          needSec: 3.0,
+          done,
+          playerInside: false,
+          tickCd: 0,
+          surgeCd: 0.9,
+          eliteRef: null,
+        };
+        if (def.type === "elite" && !done) {
+          const maxHp = (sm && sm.eliteMaxHp > 0) ? sm.eliteMaxHp : Math.round(780 * mult);
+          const curHp = (sm && sm.eliteHp > 0) ? Math.min(maxHp, sm.eliteHp) : maxHp;
+          const elite = {
+            x: pt.x,
+            y: pt.y,
+            kind: "dash",
+            isBoss: false,
+            isMissionElite: true,
+            missionId: def.id,
+            bossTitle: `🛡️ ${def.title}`,
+            radius: 34,
+            hp: curHp,
+            maxHp,
+            speed: 2.05,
+            damage: 250,
+            hitCd: 0,
+            slowTimer: 0,
+            hurtFlash: 0,
+            wobble: Math.random() * Math.PI * 2,
+            aiState: "chase",
+            aiTimer: 2.0,
+            chargeDir: { x: 1, y: 0 },
+            bossPattern: 0,
+          };
+          this.enemies.push(elite);
+          m.eliteRef = elite;
+        }
+        this.missions.push(m);
+      });
+
+      this.stagePhase = run.stagePhase || "explore";
+      this.stageBossSpawned = !!run.stageBossSpawned;
+      this.stageClearedThisRun = !!run.stageClearedThisRun;
+      this.exitPortal = run.exitPortal
+        ? { ...run.exitPortal, holdSec: 0 }
+        : { open: false, x: this.px, y: this.py - 220, radius: 94, holdSec: 0 };
+
+      // 보스전 중이었다면 보스도 체력 그대로 복원!
+      if (run.boss && run.boss.hp > 0) {
+        const bPt = this.findOpenPoint(run.boss.x, run.boss.y, 56);
+        const beforeLen = this.enemies.length;
+        this.spawnEnemyAt(bPt.x, bPt.y, "boss", run.boss.bossTitle || stCfg.bossName);
+        if (this.enemies.length > beforeLen) {
+          const b = this.enemies[this.enemies.length - 1];
+          b.maxHp = Math.max(run.boss.maxHp || b.maxHp, run.boss.hp);
+          b.hp = Math.min(b.maxHp, run.boss.hp);
+        }
+      } else if (this.stagePhase === "boss" && !this.exitPortal.open) {
+        const bPt = this.findOpenPoint(this.px, this.py - 300, 56);
+        this.spawnEnemyAt(bPt.x, bPt.y, "boss", stCfg.bossName || "👑 지역 수호 보스");
+      }
+
+      // 주변 일반 몹 6마리 안전 거리(>260px)에 배치
+      let spawned = 0;
+      for (let i = 0; i < 18 && spawned < 6; i += 1) {
+        const ang = (Math.PI * 2 * i) / 6 + 0.3;
+        const ex = this.px + Math.cos(ang) * (270 + Math.random() * 90);
+        const ey = this.py + Math.sin(ang) * (270 + Math.random() * 90);
+        if (!this.isPointBlocked(ex, ey, 30)) {
+          this.spawnEnemyAt(ex, ey, spawned === 5 ? "dash" : "normal");
+          spawned += 1;
+        }
+      }
+
+      const doneCnt = this.missions.filter((m) => m.done).length;
+      if (SFX.saveOk) SFX.saveOk();
+      this.showBanner(`▶️ 이어하기 복귀! ${stCfg.shortName || stCfg.name} · Lv.${this.level} · 미션 ${doneCnt}/${this.missions.length}`, 3.0);
+      this.emitHud();
+      return true;
     }
 
     showBanner(text, dur = 2.4) {
@@ -1007,6 +1282,7 @@
       this.mode = "playing";
       this.lastAt = performance.now();
       this.invulnTimer = Math.max(this.invulnTimer, 0.7);
+      this.saveCurrentRun(false);
       this.emitHud();
     }
 
@@ -1670,6 +1946,12 @@
         this.hudAccum = 0;
         this.emitHud();
       }
+
+      this.autoSaveCd -= dtSec;
+      if (this.autoSaveCd <= 0) {
+        this.autoSaveCd = 10.0;
+        this.saveCurrentRun(false);
+      }
     }
 
     updateProximityDanger(dtSec) {
@@ -1750,6 +2032,8 @@
       SFX.gameOver();
       const timeInt = Math.floor(this.elapsed);
       const { isNewBest } = window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold);
+      window.SURV_STORAGE.clearActiveRun(this.saveState);
+      if (typeof this.cb.onSaveUpdated === "function") this.cb.onSaveUpdated(this.saveState);
       this.emitHud();
       if (typeof this.cb.onGameOver === "function") {
         this.cb.onGameOver({
@@ -2354,6 +2638,7 @@
             }
           }
           if (off) {
+            sy = Math.max(76, Math.min(vh - 108, sy));
             ctx.save();
             ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
             ctx.strokeStyle = t.color;

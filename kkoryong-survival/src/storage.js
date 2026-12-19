@@ -2,10 +2,12 @@
   "use strict";
 
   const CFG = window.SURV_CONFIG;
+  const CODE_PREFIX = "KKORYONG_V11:";
 
   function createDefault() {
     return {
-      version: 10,
+      version: 11,
+      savedAt: 0,
       bestKills: 0,
       bestTimeSec: 0,
       bestLevel: 1,
@@ -15,6 +17,135 @@
       cameraMode: "vamp3d",
       clearedStages: {},
       permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0 },
+      activeRun: null,
+    };
+  }
+
+  function sanitizeRun(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const validHero = CFG.heroes.some((h) => h.id === raw.heroId) ? raw.heroId : "kkoryong";
+    const validStage = (CFG.stages && CFG.stages.some((s) => s.id === raw.stageId)) ? raw.stageId : "goldmark";
+    const validCam = (raw.cameraMode === "top" || raw.cameraMode === "tps3d" || raw.cameraMode === "vamp3d")
+      ? raw.cameraMode
+      : "vamp3d";
+    const validPhase = ["explore", "boss", "portal", "endless"].includes(raw.stagePhase) ? raw.stagePhase : "explore";
+    const hp = Math.max(1, Math.round(Number(raw.hp) || 1));
+    const maxHp = Math.max(hp, Math.round(Number(raw.maxHp) || hp));
+
+    const skillLevels = { main_up: 1 };
+    if (raw.skillLevels && typeof raw.skillLevels === "object") {
+      Object.keys(raw.skillLevels).forEach((k) => {
+        const cfg = CFG.skills.find((s) => s.id === k);
+        if (cfg) {
+          skillLevels[k] = Math.max(1, Math.min(cfg.maxLv, Math.floor(Number(raw.skillLevels[k]) || 1)));
+        }
+      });
+    }
+
+    const activeSlots = Array.isArray(raw.activeSlots)
+      ? raw.activeSlots.filter((id) => CFG.skills.some((s) => s.id === id)).slice(0, 3)
+      : ["main_up"];
+    if (!activeSlots.length) activeSlots.push("main_up");
+
+    const missions = Array.isArray(raw.missions)
+      ? raw.missions.slice(0, 8).map((m) => ({
+          id: String(m.id || ""),
+          x: Number(m.x) || 0,
+          y: Number(m.y) || 0,
+          progress: Math.max(0, Number(m.progress) || 0),
+          done: !!m.done,
+          eliteHp: Number(m.eliteHp) || 0,
+          eliteMaxHp: Number(m.eliteMaxHp) || 0,
+        }))
+      : [];
+
+    const boss = (raw.boss && typeof raw.boss === "object" && Number(raw.boss.hp) > 0)
+      ? {
+          x: Number(raw.boss.x) || 0,
+          y: Number(raw.boss.y) || 0,
+          hp: Math.max(1, Math.round(Number(raw.boss.hp) || 1)),
+          maxHp: Math.max(1, Math.round(Number(raw.boss.maxHp) || Number(raw.boss.hp) || 1)),
+          bossTitle: String(raw.boss.bossTitle || "👑 지역 수호 보스"),
+        }
+      : null;
+
+    const ep = raw.exitPortal && typeof raw.exitPortal === "object"
+      ? {
+          open: !!raw.exitPortal.open,
+          x: Number(raw.exitPortal.x) || 0,
+          y: Number(raw.exitPortal.y) || 0,
+          radius: Math.max(60, Number(raw.exitPortal.radius) || 94),
+          holdSec: Math.max(0, Math.min(1.2, Number(raw.exitPortal.holdSec) || 0)),
+        }
+      : { open: false, x: 0, y: 0, radius: 94, holdSec: 0 };
+
+    return {
+      savedAt: Math.max(0, Number(raw.savedAt) || Date.now()),
+      heroId: validHero,
+      stageId: validStage,
+      cameraMode: validCam,
+      cameraYaw: Number(raw.cameraYaw) || 0,
+      camZoom: Math.max(0.75, Math.min(1.42, Number(raw.camZoom) || 1.0)),
+      px: Number(raw.px) || 1140,
+      py: Number(raw.py) || 675,
+      facingAngle: Number(raw.facingAngle) || -Math.PI * 0.5,
+      hp,
+      maxHp,
+      energy: Math.max(0, Math.min(100, Number(raw.energy) || 0)),
+      level: Math.max(1, Math.floor(Number(raw.level) || 1)),
+      exp: Math.max(0, Math.floor(Number(raw.exp) || 0)),
+      expNeed: Math.max(50, Math.floor(Number(raw.expNeed) || 85)),
+      kills: Math.max(0, Math.floor(Number(raw.kills) || 0)),
+      runGold: Math.max(0, Math.floor(Number(raw.runGold) || 0)),
+      elapsed: Math.max(0, Number(raw.elapsed) || 0),
+      waveIdx: Math.max(0, Math.min((CFG.waves ? CFG.waves.length : 1) - 1, Math.floor(Number(raw.waveIdx) || 0))),
+      skillLevels,
+      activeSlots,
+      weaponEvolved: !!raw.weaponEvolved,
+      justDodgeCount: Math.max(0, Math.floor(Number(raw.justDodgeCount) || 0)),
+      stagePhase: validPhase,
+      stageBossSpawned: !!raw.stageBossSpawned,
+      stageClearedThisRun: !!raw.stageClearedThisRun,
+      bossSpawnedWave: (raw.bossSpawnedWave && typeof raw.bossSpawnedWave === "object") ? { ...raw.bossSpawnedWave } : {},
+      missions,
+      boss,
+      exitPortal: ep,
+    };
+  }
+
+  function sanitizeState(raw) {
+    if (!raw || typeof raw !== "object") return createDefault();
+    const validHero = CFG.heroes.some((h) => h.id === raw.heroId) ? raw.heroId : "kkoryong";
+    const validStage = (CFG.stages && CFG.stages.some((s) => s.id === raw.stageId)) ? raw.stageId : "goldmark";
+    const validCam = (raw.cameraMode === "top" || raw.cameraMode === "tps3d" || raw.cameraMode === "vamp3d")
+      ? raw.cameraMode
+      : "vamp3d";
+    const pu = raw.permUpgrades || {};
+    const cs = {};
+    if (raw.clearedStages && typeof raw.clearedStages === "object") {
+      Object.keys(raw.clearedStages).forEach((k) => {
+        const cnt = Math.max(0, Math.floor(Number(raw.clearedStages[k]) || 0));
+        if (cnt > 0) cs[k] = cnt;
+      });
+    }
+    return {
+      version: 11,
+      savedAt: Math.max(0, Number(raw.savedAt) || 0),
+      bestKills: Math.max(0, Math.floor(Number(raw.bestKills) || 0)),
+      bestTimeSec: Math.max(0, Math.floor(Number(raw.bestTimeSec) || 0)),
+      bestLevel: Math.max(1, Math.floor(Number(raw.bestLevel) || 1)),
+      gold: Math.max(0, Math.floor(Number(raw.gold) || 0)),
+      heroId: validHero,
+      stageId: validStage,
+      cameraMode: validCam,
+      clearedStages: cs,
+      permUpgrades: {
+        atk: Math.max(0, Math.min(10, Math.floor(Number(pu.atk) || 0))),
+        hp: Math.max(0, Math.min(10, Math.floor(Number(pu.hp) || 0))),
+        crit: Math.max(0, Math.min(8, Math.floor(Number(pu.crit) || 0))),
+        magnet: Math.max(0, Math.min(8, Math.floor(Number(pu.magnet) || 0))),
+      },
+      activeRun: sanitizeRun(raw.activeRun),
     };
   }
 
@@ -22,38 +153,31 @@
     try {
       const txt = localStorage.getItem(CFG.storageKey);
       if (!txt) return createDefault();
-      const raw = JSON.parse(txt);
-      const validHero = CFG.heroes.some((h) => h.id === raw.heroId) ? raw.heroId : "kkoryong";
-      const validStage = (CFG.stages && CFG.stages.some((s) => s.id === raw.stageId)) ? raw.stageId : "goldmark";
-      const validCam = (raw.cameraMode === "top" || raw.cameraMode === "tps3d" || raw.cameraMode === "vamp3d")
-        ? raw.cameraMode
-        : "vamp3d";
-      const pu = raw.permUpgrades || {};
-      const cs = (raw.clearedStages && typeof raw.clearedStages === "object") ? { ...raw.clearedStages } : {};
-      return {
-        version: 10,
-        bestKills: Math.max(0, Number(raw.bestKills) || 0),
-        bestTimeSec: Math.max(0, Number(raw.bestTimeSec) || 0),
-        bestLevel: Math.max(1, Number(raw.bestLevel) || 1),
-        gold: Math.max(0, Math.floor(Number(raw.gold) || 0)),
-        heroId: validHero,
-        stageId: validStage,
-        cameraMode: validCam,
-        clearedStages: cs,
-        permUpgrades: {
-          atk: Math.max(0, Math.min(10, Number(pu.atk) || 0)),
-          hp: Math.max(0, Math.min(10, Number(pu.hp) || 0)),
-          crit: Math.max(0, Math.min(8, Number(pu.crit) || 0)),
-          magnet: Math.max(0, Math.min(8, Number(pu.magnet) || 0)),
-        },
-      };
+      return sanitizeState(JSON.parse(txt));
     } catch (_e) {
       return createDefault();
     }
   }
 
   function save(st) {
-    try { localStorage.setItem(CFG.storageKey, JSON.stringify(st)); } catch (_e) {}
+    try {
+      st.version = 11;
+      st.savedAt = Date.now();
+      localStorage.setItem(CFG.storageKey, JSON.stringify(st));
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function saveActiveRun(st, runSnapshot) {
+    st.activeRun = sanitizeRun(runSnapshot);
+    return save(st);
+  }
+
+  function clearActiveRun(st) {
+    st.activeRun = null;
+    return save(st);
   }
 
   function reset() {
@@ -98,5 +222,99 @@
     return { state: st, firstClear };
   }
 
-  window.SURV_STORAGE = { load, save, reset, getUpgradeCost, buyPermUpgrade, recordResult, recordStageClear };
+  function calcChecksum(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ((h >>> 0) % 65536).toString(16).padStart(4, "0");
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToUtf8(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodeSaveCode(st) {
+    const clean = sanitizeState(st);
+    clean.savedAt = clean.savedAt || Date.now();
+    const payload = utf8ToBase64(JSON.stringify(clean));
+    const sig = calcChecksum(payload);
+    return `${CODE_PREFIX}${payload}.${sig}`;
+  }
+
+  function decodeSaveCode(rawInput) {
+    const text = String(rawInput || "").trim();
+    if (!text) throw new Error("세이브 코드가 비어 있습니다.");
+
+    // JSON 직접 붙여넣기도 친절하게 지원!
+    if (text.startsWith("{")) {
+      const parsed = JSON.parse(text);
+      return sanitizeState(parsed);
+    }
+
+    if (!text.startsWith(CODE_PREFIX)) {
+      throw new Error("올바른 꼬룡이 세이브 코드(KKORYONG_V11:...)가 아닙니다.");
+    }
+    const body = text.slice(CODE_PREFIX.length);
+    const dotIdx = body.lastIndexOf(".");
+    if (dotIdx <= 0) throw new Error("세이브 코드 형식이 손상되었습니다.");
+    const payload = body.slice(0, dotIdx);
+    const sig = body.slice(dotIdx + 1).toLowerCase();
+    if (calcChecksum(payload) !== sig) {
+      throw new Error("세이브 코드 일부가 잘렸거나 변경되었습니다. 전체를 다시 복사해 주세요.");
+    }
+    const jsonStr = base64ToUtf8(payload);
+    const parsed = JSON.parse(jsonStr);
+    return sanitizeState(parsed);
+  }
+
+  function exportJsonString(st) {
+    const clean = sanitizeState(st);
+    clean.savedAt = clean.savedAt || Date.now();
+    return JSON.stringify(clean, null, 2);
+  }
+
+  function importJsonString(txt) {
+    const parsed = JSON.parse(String(txt || ""));
+    if (!parsed || typeof parsed !== "object") {
+      throw new Error("유효한 백업 JSON 파일이 아닙니다.");
+    }
+    return sanitizeState(parsed);
+  }
+
+  function formatSavedAt(ts) {
+    if (!ts || ts <= 0) return "아직 저장 기록 없음";
+    const d = new Date(ts);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  window.SURV_STORAGE = {
+    load,
+    save,
+    saveActiveRun,
+    clearActiveRun,
+    reset,
+    sanitizeState,
+    getUpgradeCost,
+    buyPermUpgrade,
+    recordResult,
+    recordStageClear,
+    encodeSaveCode,
+    decodeSaveCode,
+    exportJsonString,
+    importJsonString,
+    formatSavedAt,
+  };
 })();

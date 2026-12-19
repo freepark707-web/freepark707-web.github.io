@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <canvas id="surv-3d-canvas"></canvas>
@@ -61,8 +61,9 @@
       </div>
       <div class="radar-btns">
         <button id="btn-cam-mode" class="mini-round-btn is-cam" type="button" title="시점 전환: 3D 걸어가기 ↔ 탑뷰 (V)">🎥</button>
+        <button id="btn-quick-save" class="mini-round-btn is-save" type="button" title="현재 진행 즉시 저장 (자동저장 10초)">💾</button>
         <button id="btn-sfx" class="mini-round-btn" type="button" title="소리/BGM">🔊</button>
-        <button id="btn-lobby-back" class="mini-round-btn" type="button" title="영웅 선택">🏠</button>
+        <button id="btn-lobby-back" class="mini-round-btn" type="button" title="저장 후 로비로">🏠</button>
       </div>
     </div>
 
@@ -134,8 +135,51 @@
       <div class="armory-title">🛠️ 영구 강화 아모리 (골드로 영웅을 영구 강화!)</div>
       <div id="lobby-armory" class="armory-grid"></div>
 
+      <div id="resume-box" class="resume-box" hidden>
+        <button id="btn-resume" class="btn-resume-big" type="button">
+          <span class="resume-main">▶️ 저장된 탐험 이어하기!</span>
+          <small id="resume-meta" class="resume-meta">1-1 골드마크 · Lv.1 · 미션 0/3</small>
+        </button>
+        <button id="btn-discard-run" class="btn-discard-run" type="button" title="이어하기 슬롯 삭제">✕</button>
+      </div>
+
       <button id="btn-start" class="btn-start-big" type="button">🔥 서바이벌 출격!!</button>
-      <div class="ctrl-tip">🕹️ 이동(WASD) · 🎥 각도전환(V): 58°뱀서↔28°백뷰↔90°탑뷰 · 휠: 줌 · 🐉 궁극기(E)</div>
+
+      <div class="save-bar">
+        <span id="lobby-save-time" class="save-time-txt">💾 자동저장 ON</span>
+        <button id="btn-open-save" class="btn-save-pill" type="button">💾 저장 · 코드/파일 백업</button>
+      </div>
+      <div class="ctrl-tip">🕹️ 이동(WASD) · 🎥 각도전환(V) · 💾 자동저장(10초) · 🐉 궁극기(E)</div>
+    </div>
+  </div>
+
+  <!-- ===== 💾 세이브 데이터 관리 / 기기 이동(코드·JSON 백업) 모달 ===== -->
+  <div id="save-modal" class="modal-backdrop" hidden>
+    <div class="modal-card save-card">
+      <div class="lvup-badge">💾 SAVE DATA · 자동저장 &amp; 기기 백업</div>
+      <h2 class="go-title">세이브 데이터 관리</h2>
+      <div id="save-summary" class="save-summary"></div>
+
+      <div class="save-btn-row">
+        <button id="btn-save-now" class="btn-save-action is-green" type="button">💾 지금 즉시 저장</button>
+        <button id="btn-copy-code" class="btn-save-action is-blue" type="button">📋 세이브 코드 복사</button>
+      </div>
+      <div class="save-btn-row">
+        <button id="btn-export-json" class="btn-save-action" type="button">⬇️ 백업 파일 저장 (.json)</button>
+        <button id="btn-import-json" class="btn-save-action" type="button">⬆️ 백업 파일 불러오기</button>
+        <input id="file-import-json" type="file" accept=".json,application/json" hidden />
+      </div>
+
+      <div class="armory-title">📥 다른 PC/폰에서 복사한 세이브 코드 불러오기</div>
+      <textarea id="save-code-input" class="save-code-input" rows="3" placeholder="KKORYONG_V11:... 세이브 코드 또는 JSON을 붙여넣으세요"></textarea>
+      <button id="btn-import-code" class="btn-save-action is-gold" type="button">📥 세이브 코드 적용하기</button>
+
+      <div id="save-status-msg" class="save-status-msg" hidden></div>
+
+      <div class="save-btn-row">
+        <button id="btn-reset-save" class="btn-save-action is-danger" type="button">🗑️ 데이터 초기화</button>
+        <button id="btn-close-save" class="btn-sec" type="button">닫기</button>
+      </div>
     </div>
   </div>
 
@@ -190,11 +234,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=10"></script>
-  <script src="src/storage.js?v=10"></script>
-  <script src="src/sfx.js?v=10"></script>
-  <script src="src/renderer3d.js?v=10"></script>
-  <script src="src/engine.js?v=10"></script>
-  <script src="src/ui.js?v=10"></script>
+  <script src="src/config.js?v=11"></script>
+  <script src="src/storage.js?v=11"></script>
+  <script src="src/sfx.js?v=11"></script>
+  <script src="src/renderer3d.js?v=11"></script>
+  <script src="src/engine.js?v=11"></script>
+  <script src="src/ui.js?v=11"></script>
 </body>
 </html>

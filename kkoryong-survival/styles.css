@@ -271,6 +271,10 @@ html, body {
   border-color: #38bdf8;
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.88), rgba(37, 99, 235, 0.88));
 }
+.mini-round-btn.is-save {
+  border-color: #4ade80;
+  background: linear-gradient(135deg, rgba(22, 163, 74, 0.88), rgba(16, 185, 129, 0.88));
+}
 
 /* ===== 좌하단 360° 가상 조이스틱 ===== */
 .joystick-zone {
@@ -664,6 +668,143 @@ html, body {
 .go-stat { background: rgba(255, 255, 255, 0.08); border: 1.5px solid rgba(250, 204, 21, 0.4); border-radius: 11px; padding: 7px 8px; display: flex; justify-content: space-between; font-size: 11.5px; }
 .go-stat b { color: #4ade80; font-size: 13.5px; }
 .go-actions { display: flex; flex-direction: column; gap: 6px; }
+
+/* ===== 💾 V11 이어하기 배너 & 세이브 관리 모달 ===== */
+.resume-box {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.btn-resume-big {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 2.5px solid #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(37, 99, 235, 0.42));
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
+}
+.resume-main { font-size: 13.5px; font-weight: 900; color: #fef08a; }
+.resume-meta { font-size: 10px; font-weight: 800; color: #bae6fd; }
+.btn-discard-run {
+  width: 38px;
+  border-radius: 12px;
+  border: 2px solid rgba(248, 113, 113, 0.65);
+  background: rgba(127, 29, 29, 0.55);
+  color: #fecaca;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.save-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+}
+.save-time-txt {
+  font-size: 10px;
+  font-weight: 800;
+  color: #94a3b8;
+  text-align: left;
+}
+.btn-save-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.8px solid #38bdf8;
+  background: rgba(14, 165, 233, 0.25);
+  color: #e0f2fe;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.save-summary {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.48;
+  text-align: left;
+}
+.save-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.btn-save-action {
+  width: 100%;
+  padding: 9px 6px;
+  border-radius: 11px;
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.btn-save-action.is-green {
+  border-color: #4ade80;
+  background: rgba(22, 163, 74, 0.3);
+  color: #dcfce7;
+}
+.btn-save-action.is-blue {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.28);
+  color: #e0f2fe;
+}
+.btn-save-action.is-gold {
+  border-color: #facc15;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.35), rgba(250, 204, 21, 0.25));
+  color: #fef08a;
+}
+.btn-save-action.is-danger {
+  border-color: #f87171;
+  background: rgba(153, 27, 27, 0.4);
+  color: #fecaca;
+}
+.save-code-input {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1.8px solid rgba(148, 163, 184, 0.5);
+  background: rgba(2, 6, 23, 0.78);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  padding: 7px 8px;
+  resize: vertical;
+}
+.save-status-msg {
+  padding: 6px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.save-status-msg.is-ok {
+  background: rgba(22, 163, 74, 0.26);
+  border: 1.5px solid #4ade80;
+  color: #bbf7d0;
+}
+.save-status-msg.is-err {
+  background: rgba(185, 28, 28, 0.3);
+  border: 1.5px solid #f87171;
+  color: #fecaca;
+}
 
 @media (max-height: 490px) {
   .modal-card { padding: 9px 12px; gap: 5px; }

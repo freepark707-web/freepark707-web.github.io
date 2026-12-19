@@ -138,6 +138,9 @@
     stageClear() {
       [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.24, "triangle", 0.24, i * 0.065));
     },
+    saveOk() {
+      [659, 988].forEach((f, i) => tone(f, 0.12, "sine", 0.16, i * 0.06));
+    },
     heal() { [587, 880, 1175].forEach((f, i) => tone(f, 0.14, "sine", 0.18, i * 0.05)); },
     gameOver() { [392, 349, 311, 261].forEach((f, i) => tone(f, 0.24, "triangle", 0.2, i * 0.12)); },
   };
