@@ -20,15 +20,13 @@
 
     ctx.clearRect(0, 0, size, size);
 
-    // 부드러운 원형 그림자
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy + 2, r + 3, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(15,23,42,0.38)";
+    ctx.fillStyle = "rgba(15,23,42,0.36)";
     ctx.fill();
     ctx.restore();
 
-    // 원형 클립 안에 원본 픽사 3D 이미지 배치
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -49,7 +47,6 @@
     ctx.drawImage(srcImg, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
     ctx.restore();
 
-    // 밝고 깔끔한 2중 메달 테두리
     const hexStr = "#" + borderHex.toString(16).padStart(6, "0");
     ctx.save();
     ctx.beginPath();
@@ -61,7 +58,7 @@
     ctx.beginPath();
     ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
     ctx.lineWidth = 1.8;
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.strokeStyle = "rgba(255,255,255,0.88)";
     ctx.stroke();
     ctx.restore();
 
@@ -74,11 +71,13 @@
       super({ key: "StrikeArenaScene" });
       this.stageCfg = null;
       this.saveState = null;
-      this.phase = "idle"; // idle | aiming | striking | won | lost
+      this.phase = "idle"; // idle | aiming | striking | enemy_turn | won | lost
 
       this.heroes = [];
       this.enemies = [];
+      this.gimmicks = [];
       this.subProjectiles = [];
+      this.enemyProjectiles = [];
       this.hearts = [];
       this.particles = [];
       this.beams = [];
@@ -89,15 +88,21 @@
       this.turnCount = 0;
       this.ssArmed = false;
       this.comboCount = 0;
-      this.partyMaxHp = 1160;
-      this.partyHp = 1160;
+      this.feverActive = false;
+      this.partyMaxHp = 1200;
+      this.partyHp = 1200;
       this.battleCoinsEarned = 0;
+      this.enemyAttacksTriggered = 0;
+      this.gimmicksTriggered = 0;
 
       this.isDragging = false;
       this.dragStart = { x: 0, y: 0 };
       this.dragCur = { x: 0, y: 0 };
       this.strikeStartAt = 0;
+      this.enemyTurnStartAt = 0;
+      this.hitStopUntil = 0;
       this.endDelayTimer = null;
+      this.enemyTurnTimer = null;
       this.arenaBgImg = null;
       this.arenaOverscanImg = null;
       this._boundWindowUp = null;
@@ -116,13 +121,14 @@
     }
 
     create() {
-      // 밝은 풀블리드 배경 (20:9 폰 좌우 여백도 화사한 초원/구름으로 가득!)
       this.bgFill = this.add.rectangle(480, 270, 3200, 1800, 0x38bdf8).setDepth(0);
       this.arenaOverscanImg = this.add.image(480, 270, "arena_meadow").setDepth(0.5).setAlpha(0.55);
       this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 1.7, CFG.viewport.height * 1.4);
       this.arenaBgImg = this.add.image(480, 270, "arena_meadow").setDepth(1);
       this.arenaBgImg.setDisplaySize(CFG.viewport.width, CFG.viewport.height);
 
+      // 브롤스타즈식 빨간 예고 장판 그래픽스 레이어
+      this.telegraphGfx = this.add.graphics().setDepth(6);
       this.aimGfx = this.add.graphics().setDepth(8);
       this.trailGfx = this.add.graphics().setDepth(9);
       this.beamGfx = this.add.graphics().setDepth(19);
@@ -162,6 +168,7 @@
 
     clearArena() {
       if (this.endDelayTimer) { this.endDelayTimer.remove(false); this.endDelayTimer = null; }
+      if (this.enemyTurnTimer) { this.enemyTurnTimer.remove(false); this.enemyTurnTimer = null; }
 
       this.heroes.forEach((h) => { if (h.container) h.container.destroy(); });
       this.heroes = [];
@@ -169,8 +176,15 @@
       this.enemies.forEach((e) => { if (e.container) e.container.destroy(); });
       this.enemies = [];
 
+      this.gimmicks.forEach((g) => { if (g.container) g.container.destroy(); });
+      this.gimmicks = [];
+
       this.subProjectiles.forEach((sp) => { if (sp.gfx) sp.gfx.destroy(); });
       this.subProjectiles = [];
+
+      this.enemyProjectiles.forEach((ep) => { if (ep.gfx) ep.gfx.destroy(); });
+      this.enemyProjectiles = [];
+
       this.hearts.forEach((ht) => { if (ht.container) ht.container.destroy(); });
       this.hearts = [];
 
@@ -178,6 +192,7 @@
       this.beams = [];
       this.trailPoints = [];
       this.confetti = [];
+      this.telegraphGfx.clear();
       this.aimGfx.clear();
       this.trailGfx.clear();
       this.beamGfx.clear();
@@ -197,7 +212,11 @@
       this.turnCount = 0;
       this.ssArmed = false;
       this.comboCount = 0;
+      this.feverActive = false;
+      this.hitStopUntil = 0;
       this.battleCoinsEarned = 0;
+      this.enemyAttacksTriggered = 0;
+      this.gimmicksTriggered = 0;
       this.partyMaxHp = STORAGE.getTotalPartyHp(this.saveState);
       this.partyHp = this.partyMaxHp;
 
@@ -208,6 +227,9 @@
         this.arenaOverscanImg.setTexture(bgKey);
         this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 1.7, CFG.viewport.height * 1.4);
       }
+
+      // 앵그리버드 × 브롤스타즈 맵 기믹 (쿠키 벽돌 / 사탕 TNT / 무지개 범퍼)
+      (stCfg.gimmicks || []).forEach((gDef, idx) => this.spawnGimmick(gDef, idx));
 
       CFG.heroes.forEach((hCfg, idx) => this.spawnHeroDisc(hCfg, idx));
       stCfg.enemies.forEach((eDef, idx) => this.spawnEnemyToken(eDef, idx));
@@ -229,6 +251,99 @@
       this.emitHudUpdate();
     }
 
+    // ===== 앵그리버드식 맵 기믹 생성 (쿠키 벽돌 / 캔디 TNT / 무지개 범퍼) =====
+    spawnGimmick(gDef, idx) {
+      const cont = this.add.container(gDef.x, gDef.y).setDepth(10);
+      const gfx = this.add.graphics();
+      cont.add(gfx);
+
+      let radius = 23;
+      let label = null;
+      if (gDef.type === "cookie_block") {
+        radius = 24;
+        label = this.add.text(0, 1, "🍪", { fontSize: "20px" }).setOrigin(0.5);
+        cont.add(label);
+      } else if (gDef.type === "candy_tnt") {
+        radius = 24;
+        label = this.add.text(0, -2, "💣", { fontSize: "20px" }).setOrigin(0.5);
+        const sub = this.add.text(0, 14, "TNT", {
+          fontFamily: "Pretendard, sans-serif",
+          fontSize: "9px",
+          fontStyle: "bold",
+          color: "#fef08a",
+          stroke: "#7f1d1d",
+          strokeThickness: 3,
+        }).setOrigin(0.5);
+        cont.add(label);
+        cont.add(sub);
+        this.tweens.add({ targets: cont, scale: 1.07, duration: 540 + idx * 60, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+      } else if (gDef.type === "bumper") {
+        radius = 22;
+        label = this.add.text(0, 0, "🌈", { fontSize: "20px" }).setOrigin(0.5);
+        cont.add(label);
+        this.tweens.add({ targets: cont, scale: 1.09, duration: 480 + idx * 50, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+      }
+
+      const entry = {
+        idx,
+        type: gDef.type,
+        x: gDef.x,
+        y: gDef.y,
+        radius,
+        hp: gDef.hp || 1,
+        maxHp: gDef.hp || 1,
+        broken: false,
+        lastHitAt: 0,
+        container: cont,
+        gfx,
+        label,
+      };
+      this.redrawGimmick(entry);
+      this.gimmicks.push(entry);
+    }
+
+    redrawGimmick(g) {
+      const gfx = g.gfx;
+      gfx.clear();
+      const r = g.radius;
+      if (g.type === "cookie_block") {
+        // 바삭한 초코칩 쿠키 성벽
+        gfx.fillStyle(0x78350f, 0.35);
+        gfx.fillRoundedRect(-r + 2, -r + 4, r * 2, r * 2, 10);
+        gfx.fillStyle(g.hp === 1 ? 0xd97706 : 0xf59e0b, 1);
+        gfx.fillRoundedRect(-r, -r, r * 2, r * 2, 10);
+        gfx.lineStyle(3, 0xfef3c7, 0.95);
+        gfx.strokeRoundedRect(-r, -r, r * 2, r * 2, 10);
+        // 금간 표시 (HP 1일 때!)
+        if (g.hp <= 1) {
+          gfx.lineStyle(2.5, 0x451a03, 0.9);
+          gfx.beginPath();
+          gfx.moveTo(-12, -14);
+          gfx.lineTo(0, -2);
+          gfx.lineTo(11, -9);
+          gfx.moveTo(0, -2);
+          gfx.lineTo(-6, 13);
+          gfx.strokePath();
+        }
+      } else if (g.type === "candy_tnt") {
+        gfx.fillStyle(0x7f1d1d, 0.38);
+        gfx.fillRoundedRect(-r + 2, -r + 4, r * 2, r * 2, 11);
+        gfx.fillStyle(0xef4444, 1);
+        gfx.fillRoundedRect(-r, -r, r * 2, r * 2, 11);
+        gfx.lineStyle(3, 0xfde047, 1);
+        gfx.strokeRoundedRect(-r, -r, r * 2, r * 2, 11);
+      } else if (g.type === "bumper") {
+        gfx.fillStyle(0xfacc15, 0.28);
+        gfx.fillCircle(0, 0, r + 5);
+        gfx.fillStyle(0x38bdf8, 0.95);
+        gfx.fillCircle(0, 0, r);
+        gfx.lineStyle(3.5, 0xffffff, 0.98);
+        gfx.strokeCircle(0, 0, r);
+        gfx.lineStyle(2, 0xf472b6, 0.95);
+        gfx.strokeCircle(0, 0, r - 4);
+      }
+    }
+
     spawnHeroDisc(hCfg, idx) {
       const stats = STORAGE.getHeroStats(this.saveState, hCfg.id);
       const r = hCfg.radius;
@@ -238,12 +353,14 @@
       cont.add(auraGfx);
 
       const tokKey = createCircularTokenTexture(this, `hero_raw_${hCfg.id}`, `hero_tok2_${hCfg.id}`, 96, hCfg.ringHex, false);
+      let spriteNode = null;
       if (tokKey) {
-        const img = this.add.image(0, 0, tokKey);
-        img.setDisplaySize(r * 2.25, r * 2.25);
-        cont.add(img);
+        spriteNode = this.add.image(0, 0, tokKey);
+        spriteNode.setDisplaySize(r * 2.25, r * 2.25);
+        cont.add(spriteNode);
       } else {
-        cont.add(this.add.circle(0, 0, r, hCfg.ringHex));
+        spriteNode = this.add.circle(0, 0, r, hCfg.ringHex);
+        cont.add(spriteNode);
       }
 
       const activeRing = this.add.circle(0, 0, r + 7).setStrokeStyle(4, 0xfacc15, 0);
@@ -280,6 +397,7 @@
         vx: 0,
         vy: 0,
         container: cont,
+        spriteNode,
         auraGfx,
         activeRing,
         badgeTxt,
@@ -335,7 +453,7 @@
         cont.add(this.add.circle(0, 0, r, elCfg.hex));
       }
 
-      // 귀여운 보스 반짝 별 약점 ⭐ (직격 1.7배!)
+      // 보스 반짝 ⭐ 약점 (직격 1.75배!)
       let weakMarker = null;
       const weakAngle = Math.PI * 0.5;
       if (isBoss) {
@@ -345,13 +463,14 @@
         cont.add(weakMarker);
       }
 
-      // 턴 카운트다운 (둥글고 친근한 배지)
-      const cdBg = this.add.circle(r * 0.78, r * 0.68, 12, 0xffffff, 0.96).setStrokeStyle(2.5, 0xf97316);
-      const cdTxt = this.add.text(r * 0.78, r * 0.68, `${eDef.cd}`, {
+      const initCd = typeof eDef.startCd === "number" ? eDef.startCd : eDef.cd;
+      const cdBg = this.add.circle(r * 0.78, r * 0.68, 13, initCd === 1 ? 0xef4444 : 0xffffff, 0.98)
+        .setStrokeStyle(2.5, initCd === 1 ? 0xfef08a : 0xf97316);
+      const cdTxt = this.add.text(r * 0.78, r * 0.68, initCd === 1 ? "!" : `${initCd}`, {
         fontFamily: "Pretendard, sans-serif",
-        fontSize: "11px",
+        fontSize: "12px",
         fontStyle: "bold",
-        color: "#ea580c",
+        color: initCd === 1 ? "#ffffff" : "#ea580c",
       }).setOrigin(0.5);
       cont.add(cdBg);
       cont.add(cdTxt);
@@ -368,12 +487,11 @@
       }).setOrigin(0.5);
       cont.add(nameTxt);
 
-      // 귀여운 통통 아이들 바운스!
       this.tweens.add({
         targets: cont,
-        scaleY: 1.04,
-        scaleX: 0.97,
-        duration: 620 + idx * 90,
+        scaleY: 1.05,
+        scaleX: 0.96,
+        duration: 580 + idx * 80,
         yoyo: true,
         repeat: -1,
         ease: "Sine.easeInOut",
@@ -385,20 +503,32 @@
         isBoss,
         x: eDef.x,
         y: eDef.y,
+        homeX: eDef.x,
+        homeY: eDef.y,
         container: cont,
         hpGfx,
+        cdBg,
         cdTxt,
         weakMarker,
         weakAngle,
         radius: r,
         maxHp: eDef.hp,
         hp: eDef.hp,
-        cd: eDef.cd,
+        cd: initCd,
         dead: false,
         lastHitAt: 0,
       };
       this.redrawEnemyHp(entry);
       this.enemies.push(entry);
+    }
+
+    refreshEnemyCdBadge(e) {
+      if (!e.cdBg || !e.cdTxt) return;
+      const danger = e.cd <= 1;
+      e.cdBg.setFillStyle(danger ? 0xef4444 : 0xffffff, 0.98);
+      e.cdBg.setStrokeStyle(2.5, danger ? 0xfef08a : 0xf97316);
+      e.cdTxt.setText(danger ? "!" : `${e.cd}`);
+      e.cdTxt.setColor(danger ? "#ffffff" : "#ea580c");
     }
 
     redrawEnemyHp(e) {
@@ -418,6 +548,69 @@
       hpGfx.strokeRoundedRect(-w * 0.5, y, w, h, 4);
     }
 
+    getNearestHero(x, y) {
+      let best = this.heroes[0] || null;
+      let bestD = Infinity;
+      for (const h of this.heroes) {
+        const d = Math.hypot(h.x - x, h.y - y);
+        if (d < bestD) { bestD = d; best = h; }
+      }
+      return best;
+    }
+
+    // ===== 브롤스타즈식 빨간 예고 장판 (다음 턴 공격할 악당을 한눈에!) =====
+    drawEnemyTelegraphs(timeNow) {
+      const g = this.telegraphGfx;
+      g.clear();
+      if (this.phase === "won" || this.phase === "lost") return;
+      const pulse = 0.45 + 0.35 * Math.sin((timeNow || 0) * 0.01);
+
+      for (const e of this.enemies) {
+        if (e.dead || e.cd > 1) continue;
+        // 악당 발밑 빨간 위험 링!
+        g.lineStyle(3.5, 0xef4444, pulse + 0.15);
+        g.strokeCircle(e.x, e.y, e.radius + 11 + pulse * 4);
+
+        const kind = e.cfg.attackKind || "spit";
+        if (kind === "slam") {
+          // 푸딩 도넛 대왕: 광역 점프 충격파 예고 원!
+          g.fillStyle(0xef4444, 0.12 + pulse * 0.08);
+          g.fillCircle(e.x, e.y, 175);
+          g.lineStyle(2.5, 0xef4444, pulse);
+          g.strokeCircle(e.x, e.y, 175);
+        } else if (kind === "beam") {
+          // 딸기 케이크 로봇: X자 크림 레이저 예고선!
+          const len = 340;
+          [Math.PI * 0.25, Math.PI * 0.75].forEach((ang) => {
+            const dx = Math.cos(ang) * len;
+            const dy = Math.sin(ang) * len;
+            g.lineStyle(14, 0xef4444, 0.14 + pulse * 0.1);
+            g.beginPath();
+            g.moveTo(e.x - dx, e.y - dy);
+            g.lineTo(e.x + dx, e.y + dy);
+            g.strokePath();
+          });
+        } else {
+          // 말랑 젤리: 가장 가까운 꼬룡이에게 젤리 탄환 조준선!
+          const target = this.getNearestHero(e.x, e.y);
+          if (target) {
+            g.lineStyle(2.5, 0xef4444, 0.55 + pulse * 0.25);
+            const steps = 10;
+            for (let i = 1; i < steps; i += 2) {
+              const t0 = i / steps;
+              const t1 = Math.min(1, (i + 1) / steps);
+              g.beginPath();
+              g.moveTo(e.x + (target.x - e.x) * t0, e.y + (target.y - e.y) * t0);
+              g.lineTo(e.x + (target.x - e.x) * t1, e.y + (target.y - e.y) * t1);
+              g.strokePath();
+            }
+            g.lineStyle(2.5, 0xef4444, pulse + 0.15);
+            g.strokeCircle(target.x, target.y, target.radius + 9);
+          }
+        }
+      }
+    }
+
     getActiveHero() {
       return this.heroes[this.turnIndex % this.heroes.length] || null;
     }
@@ -425,7 +618,7 @@
     highlightActiveHero() {
       const act = this.getActiveHero();
       this.heroes.forEach((h) => {
-        const isAct = act && h.id === act.id;
+        const isAct = act && h.id === act.id && this.phase !== "enemy_turn";
         h.activeRing.setStrokeStyle(4, this.ssArmed && isAct ? 0xf97316 : 0xfacc15, isAct ? 1 : 0);
         h.container.setDepth(isAct ? 15 : 12);
       });
@@ -447,6 +640,7 @@
 
     onPointerDown(pointer) {
       SFX.unlock();
+      if (typeof window.dismissStoryBanner === "function") window.dismissStoryBanner();
       if (this.phase !== "idle") return;
       this.isDragging = true;
       this.phase = "aiming";
@@ -464,6 +658,8 @@
       if (!this.isDragging) return;
       this.isDragging = false;
       this.aimGfx.clear();
+      const act = this.getActiveHero();
+      if (act && act.container) act.container.setScale(1, 1);
       if (this.phase !== "aiming") return;
 
       const dx = this.dragCur.x - this.dragStart.x;
@@ -483,9 +679,17 @@
       const dx = this.dragCur.x - this.dragStart.x;
       const dy = this.dragCur.y - this.dragStart.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < CFG.physics.minPullToFire) return;
+      if (dist < CFG.physics.minPullToFire) {
+        if (act.container) act.container.setScale(1, 1);
+        return;
+      }
 
       const powerRatio = Math.min(1, dist / CFG.physics.maxPullRadius);
+      // 앵그리버드 × 브롤스타즈 쫀득한 Squash & Stretch (당길수록 찌그러짐!)
+      if (act.container) {
+        act.container.setScale(1 + powerRatio * 0.22, 1 - powerRatio * 0.16);
+      }
+
       let vx = -dx / dist;
       let vy = -dy / dist;
       let x = act.x;
@@ -493,15 +697,15 @@
       const ar = CFG.viewport.arena;
       const r = act.radius;
 
-      // 뒤쪽 당김 화살표
-      g.lineStyle(4, 0xfacc15, 0.72);
+      // 뒤쪽 당김 고무줄 화살표
+      g.lineStyle(4.5, 0xfacc15, 0.8);
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + (dx / dist) * Math.min(dist, 72), y + (dy / dist) * Math.min(dist, 72));
       g.strokePath();
 
       // 전방 반사 궤적 점선!
-      const totalSteps = Math.round(14 + powerRatio * 14);
+      const totalSteps = Math.round(14 + powerRatio * 15);
       const stepDist = 18;
       const col = this.ssArmed ? 0xf97316 : act.cfg.ringHex;
       for (let i = 1; i <= totalSteps; i += 1) {
@@ -538,6 +742,7 @@
       this.phase = "striking";
       this.isDragging = false;
       this.comboCount = 0;
+      this.feverActive = false;
       this.trailPoints = [];
       this.strikeStartAt = this.time.now;
       this.heroes.forEach((h) => { h.bumpedThisTurn = false; });
@@ -545,18 +750,119 @@
       act.isUsingSS = usingSS;
       act.vx = (-pullDx / dist) * speed;
       act.vy = (-pullDy / dist) * speed;
+      if (act.container) act.container.setScale(1, 1);
 
       if (usingSS) {
         act.sp = 0;
         this.ssArmed = false;
-        this.spawnRingWave(act.x, act.y, 130, 0xfacc15);
+        this.spawnRingWave(act.x, act.y, 138, 0xfacc15);
         this.spawnFloatingText(act.x, act.y - 36, act.cfg.ssName, "#fef08a", 20);
         this.cameras.main.shake(170, 0.01);
+      } else {
+        this.spawnFloatingText(act.x, act.y - 34, act.cfg.shout, "#ffffff", 13);
       }
 
       SFX.launch(usingSS);
       this.emitHudUpdate();
       return true;
+    }
+
+    checkFeverTrigger(x, y) {
+      if (!this.feverActive && this.comboCount >= CFG.physics.feverThreshold) {
+        this.feverActive = true;
+        SFX.feverStart();
+        this.spawnRingWave(x, y, 160, 0xfacc15);
+        this.spawnFloatingText(480, 140, "🔥 피버 타임! 파워 1.4배!!", "#fef08a", 22);
+        this.cameras.main.shake(140, 0.008);
+      }
+    }
+
+    // ===== 💣 캔디 TNT 연쇄 폭발 (앵그리버드 핵심 쾌감!) =====
+    explodeTnt(g) {
+      if (g.broken) return;
+      g.broken = true;
+      this.gimmicksTriggered += 1;
+      SFX.tntBoom();
+      this.hitStopUntil = this.time.now + 55;
+      this.cameras.main.shake(220, 0.014);
+      this.spawnRingWave(g.x, g.y, CFG.physics.tntRadius, 0xf97316);
+      this.spawnRingWave(g.x, g.y, CFG.physics.tntRadius * 0.65, 0xfef08a);
+      this.spawnParticles(g.x, g.y, 0xf97316, 26);
+      this.spawnParticles(g.x, g.y, 0xfacc15, 18);
+      this.spawnFloatingText(g.x, g.y - 24, "💥 캔디 쾅!!", "#fef08a", 22);
+
+      if (g.container && g.container.active) g.container.destroy();
+
+      const act = this.getActiveHero();
+      const baseBlast = act ? Math.round(act.stats.atk * 2.15) : 185;
+
+      // 반경 내 모든 적 광역 피해 + 넉백!
+      this.enemies.forEach((e) => {
+        if (e.dead) return;
+        const d = Math.hypot(e.x - g.x, e.y - g.y);
+        if (d <= CFG.physics.tntRadius + e.radius) {
+          this.comboCount += 1;
+          this.checkFeverTrigger(e.x, e.y);
+          this.knockbackEnemy(e, e.x - g.x, e.y - g.y, 16);
+          this.damageEnemy(e, baseBlast, true, `💥쾅! ${baseBlast}`, "#fde047");
+        }
+      });
+
+      // 반경 내 쿠키 벽돌 파괴 + 다른 TNT 연쇄 폭발!!
+      this.gimmicks.forEach((other) => {
+        if (other.broken || other === g) return;
+        const d = Math.hypot(other.x - g.x, other.y - g.y);
+        if (d <= CFG.physics.tntRadius + other.radius) {
+          if (other.type === "candy_tnt") {
+            this.time.delayedCall(90, () => this.explodeTnt(other));
+          } else if (other.type === "cookie_block") {
+            this.hitCookieBlock(other, 2);
+          }
+        }
+      });
+    }
+
+    hitCookieBlock(g, dmg = 1) {
+      if (g.broken) return;
+      g.hp -= dmg;
+      this.gimmicksTriggered += 1;
+      if (g.hp <= 0) {
+        g.broken = true;
+        SFX.cookieBreak();
+        const coin = 14;
+        this.battleCoinsEarned += coin;
+        this.spawnParticles(g.x, g.y, 0xd97706, 18);
+        this.spawnParticles(g.x, g.y, 0xfef3c7, 10);
+        this.spawnFloatingText(g.x, g.y - 18, `🍪 와장창! +${coin}💰`, "#fde047", 15);
+        if (g.container && g.container.active) g.container.destroy();
+        this.emitHudUpdate();
+      } else {
+        SFX.cookieCrack();
+        this.redrawGimmick(g);
+        this.spawnParticles(g.x, g.y, 0xd97706, 8);
+        this.spawnFloatingText(g.x, g.y - 16, "🍪 바삭!", "#fef3c7", 13);
+        this.tweens.add({ targets: g.container, scaleX: 1.2, scaleY: 0.82, duration: 80, yoyo: true });
+      }
+    }
+
+    knockbackEnemy(e, dx, dy, mag = 12) {
+      if (!e.container || !e.container.active || e.dead) return;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      const ox = (dx / d) * mag;
+      const oy = (dy / d) * mag;
+      this.tweens.add({
+        targets: e.container,
+        x: e.homeX + ox,
+        y: e.homeY + oy,
+        duration: 75,
+        yoyo: true,
+        ease: "Quad.easeOut",
+        onComplete: () => {
+          if (e.container && e.container.active && !e.dead) {
+            e.container.setPosition(e.homeX, e.homeY);
+          }
+        },
+      });
     }
 
     // ===== 순수 결정론적 2D 원형 탄성 물리 (100% 멈춤 없음!) =====
@@ -565,12 +871,13 @@
       const subSteps = 4;
       const step = dtScale / subSteps;
       const r = act.radius;
+      const now = this.time.now;
 
       for (let s = 0; s < subSteps; s += 1) {
         act.x += act.vx * step;
         act.y += act.vy * step;
 
-        // 1) 사방 벽 탄성 반사 (터널링 0%)
+        // 1) 사방 벽 탄성 반사
         let wallHit = false;
         if (act.x < ar.left + r) { act.x = ar.left + r; act.vx = Math.abs(act.vx) * 0.96; wallHit = true; }
         else if (act.x > ar.right - r) { act.x = ar.right - r; act.vx = -Math.abs(act.vx) * 0.96; wallHit = true; }
@@ -581,7 +888,51 @@
           this.spawnParticles(act.x, act.y, 0xfacc15, 5);
         }
 
-        // 2) 적/보스 원형 탄성 충돌 + 타격!
+        // 2) 맵 기믹 충돌 (🍪 쿠키 벽돌 / 💣 캔디 TNT / 🌈 무지개 범퍼!)
+        for (const g of this.gimmicks) {
+          if (g.broken) continue;
+          const dx = act.x - g.x;
+          const dy = act.y - g.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = r + g.radius;
+          if (dist < minDist) {
+            const nx = dist > 0.001 ? dx / dist : 0;
+            const ny = dist > 0.001 ? dy / dist : 1;
+            const overlap = minDist - dist + 0.6;
+            act.x += nx * overlap;
+            act.y += ny * overlap;
+
+            const dot = act.vx * nx + act.vy * ny;
+            if (g.type === "candy_tnt") {
+              if (dot < 0) { act.vx -= 1.8 * dot * nx; act.vy -= 1.8 * dot * ny; }
+              this.explodeTnt(g);
+            } else if (g.type === "cookie_block") {
+              if (dot < 0) { act.vx = (act.vx - 2 * dot * nx) * 0.94; act.vy = (act.vy - 2 * dot * ny) * 0.94; }
+              if (now - g.lastHitAt > 110) {
+                g.lastHitAt = now;
+                this.hitCookieBlock(g, 1);
+              }
+            } else if (g.type === "bumper") {
+              const curSpd = Math.hypot(act.vx, act.vy);
+              const newSpd = Math.min(CFG.physics.maxLaunchSpeed * 1.35, Math.max(12, curSpd * CFG.physics.bumperBoost));
+              act.vx = nx * newSpd;
+              act.vy = ny * newSpd;
+              if (now - g.lastHitAt > 120) {
+                g.lastHitAt = now;
+                this.gimmicksTriggered += 1;
+                this.comboCount += 1;
+                this.checkFeverTrigger(g.x, g.y);
+                SFX.bumperBoing();
+                this.spawnRingWave(g.x, g.y, 70, 0x38bdf8);
+                this.spawnFloatingText(g.x, g.y - 20, "🌈 초가속 뿅!!", "#38bdf8", 15);
+                this.tweens.add({ targets: g.container, scale: 1.42, duration: 90, yoyo: true });
+                this.emitHudUpdate();
+              }
+            }
+          }
+        }
+
+        // 3) 적/보스 원형 탄성 충돌 + 타격 + 넉백!
         for (const e of this.enemies) {
           if (e.dead) continue;
           const dx = act.x - e.x;
@@ -600,11 +951,12 @@
               act.vx = (act.vx - 2 * dot * nx) * 0.95;
               act.vy = (act.vy - 2 * dot * ny) * 0.95;
             }
+            this.knockbackEnemy(e, -nx, -ny, e.isBoss ? 9 : 14);
             this.applyDirectHeroHit(act, e);
           }
         }
 
-        // 3) 아군 꼬룡이 부딪힘 -> 우정 합동기 폭발!!
+        // 4) 아군 꼬룡이 부딪힘 -> 우정 합동기 폭발!!
         for (const ally of this.heroes) {
           if (ally.id === act.id) continue;
           const dx = act.x - ally.x;
@@ -631,14 +983,19 @@
         }
       }
 
-      // 부드러운 마찰 감속
       const damp = Math.pow(CFG.physics.dampingPerFrame, dtScale);
       act.vx *= damp;
       act.vy *= damp;
 
-      // 아레나 경계 안전 클램프
       act.x = Phaser.Math.Clamp(act.x, ar.left + r, ar.right - r);
       act.y = Phaser.Math.Clamp(act.y, ar.top + r, ar.bottom - r);
+
+      // 속도 비례 Squash & Stretch (살아 움직이는 탄력!)
+      const spd = Math.hypot(act.vx, act.vy);
+      if (act.container) {
+        const stretch = Math.min(0.22, spd * 0.011);
+        act.container.setScale(1 + stretch, 1 - stretch * 0.65);
+      }
     }
 
     applyDirectHeroHit(act, enemy) {
@@ -647,10 +1004,12 @@
       enemy.lastHitAt = now;
 
       this.comboCount += 1;
-      act.sp = Math.min(100, act.sp + 15);
+      this.checkFeverTrigger(enemy.x, enemy.y);
+      act.sp = Math.min(100, act.sp + Math.round(16 * (act.stats.spGainMult || 1)));
 
       const { mult: elMult } = STORAGE.getElementMultiplier(act.cfg.element, enemy.cfg.element);
       const ssMult = act.isUsingSS ? 1.9 : 1.0;
+      const feverMult = this.feverActive ? (CFG.physics.feverMult + (act.stats.feverBonus || 0)) : 1.0;
       const comboBonus = 1 + (this.comboCount - 1) * CFG.physics.comboDmgStep;
 
       let isWeak = false;
@@ -662,12 +1021,15 @@
       const weakMult = isWeak ? CFG.physics.weakpointMult : 1.0;
       const bossMult = enemy.isBoss ? act.stats.bossBonusMult : 1.0;
 
-      const dmg = Math.max(20, Math.round(act.stats.atk * elMult * ssMult * comboBonus * weakMult * bossMult));
+      const dmg = Math.max(20, Math.round(act.stats.atk * elMult * ssMult * feverMult * comboBonus * weakMult * bossMult));
       const pop = CFG.comicPops[Math.floor(Math.random() * CFG.comicPops.length)];
-      const label = isWeak ? `⭐대박! ${dmg}` : `${pop} ${dmg}`;
-      const col = isWeak ? "#fde047" : "#ffffff";
+      const label = isWeak ? `⭐대박! ${dmg}` : this.feverActive ? `🔥피버! ${dmg}` : `${pop} ${dmg}`;
+      const col = isWeak ? "#fde047" : this.feverActive ? "#fb923c" : "#ffffff";
 
-      this.damageEnemy(enemy, dmg, isWeak, label, col);
+      if (isWeak || act.isUsingSS) {
+        this.hitStopUntil = now + 45; // 쫀득한 45ms 히트스톱!
+      }
+      this.damageEnemy(enemy, dmg, isWeak || act.isUsingSS, label, col);
     }
 
     triggerFriendshipCombo(ally, ssBoost) {
@@ -675,11 +1037,13 @@
       const ax = ally.x;
       const ay = ally.y;
       const st = ally.stats;
-      const baseDmg = st.atk * 0.9 * st.comboMult * ssBoost;
+      const feverMult = this.feverActive ? CFG.physics.feverMult : 1.0;
+      const baseDmg = st.atk * 0.9 * st.comboMult * ssBoost * feverMult;
 
-      this.spawnRingWave(ax, ay, 86, ally.cfg.ringHex);
+      this.spawnRingWave(ax, ay, 88, ally.cfg.ringHex);
       this.spawnFloatingText(ax, ay - 30, ally.cfg.comboName, "#fef08a", 16);
-      this.cameras.main.shake(120, 0.007);
+      this.cameras.main.shake(110, 0.006);
+      this.tweens.add({ targets: ally.container, scale: 1.28, duration: 95, yoyo: true });
 
       if (ally.cfg.comboId === "cross_laser") {
         const angles = st.isSuperEvo
@@ -694,8 +1058,10 @@
             const perp = Math.abs((e.x - ax) * (-sin) + (e.y - ay) * cos);
             if (perp <= e.radius + 22) {
               this.comboCount += 1;
+              this.checkFeverTrigger(e.x, e.y);
               const { mult } = STORAGE.getElementMultiplier(ally.cfg.element, e.cfg.element);
-              this.damageEnemy(e, Math.round(baseDmg * 1.15 * mult), false, `🔥${Math.round(baseDmg * 1.15 * mult)}`, "#fb923c");
+              const d = Math.round(baseDmg * 1.15 * mult);
+              this.damageEnemy(e, d, false, `🔥${d}`, "#fb923c");
             }
           });
         });
@@ -720,8 +1086,10 @@
           if (e.dead) return;
           if (Math.hypot(e.x - ax, e.y - ay) <= rad + e.radius) {
             this.comboCount += 1;
+            this.checkFeverTrigger(e.x, e.y);
             const { mult } = STORAGE.getElementMultiplier(ally.cfg.element, e.cfg.element);
-            this.damageEnemy(e, Math.round(baseDmg * 1.22 * mult), false, `🌿${Math.round(baseDmg * 1.22 * mult)}`, "#86efac");
+            const d = Math.round(baseDmg * 1.22 * mult);
+            this.damageEnemy(e, d, false, `🌿${d}`, "#86efac");
           }
         });
       } else if (ally.cfg.comboId === "donut_burst") {
@@ -750,20 +1118,21 @@
       if (isBig) this.cameras.main.shake(130, 0.008);
 
       const cont = enemy.container;
-      this.tweens.add({ targets: cont, scaleX: 1.24, scaleY: 0.78, duration: 80, yoyo: true });
+      this.tweens.add({ targets: cont, scaleX: 1.26, scaleY: 0.76, duration: 80, yoyo: true });
 
       if (enemy.hp <= 0) {
         enemy.dead = true;
         SFX.enemyKill();
-        const coin = enemy.isBoss ? 50 : 18;
+        const tb = STORAGE.getTreasureBonuses(this.saveState);
+        const coin = Math.round((enemy.isBoss ? 52 : 20) * (1 + tb.coins));
         this.battleCoinsEarned += coin;
-        this.spawnFloatingText(enemy.x, enemy.y - 8, `+${coin}💰`, "#facc15", 14);
-        this.spawnRingWave(enemy.x, enemy.y, enemy.isBoss ? 120 : 72, 0xfacc15);
-        this.spawnParticles(enemy.x, enemy.y, 0xfacc15, enemy.isBoss ? 24 : 14);
+        this.spawnFloatingText(enemy.x, enemy.y - 8, `+${coin}💰`, "#facc15", 15);
+        this.spawnRingWave(enemy.x, enemy.y, enemy.isBoss ? 128 : 74, 0xfacc15);
+        this.spawnParticles(enemy.x, enemy.y, 0xfacc15, enemy.isBoss ? 26 : 15);
 
         this.tweens.add({
           targets: cont,
-          scale: 1.45,
+          scale: 1.5,
           alpha: 0,
           duration: 280,
           onComplete: () => { if (cont && cont.active) cont.destroy(); },
@@ -776,6 +1145,7 @@
       this.emitHudUpdate();
     }
 
+    // ===== 플레이어 턴 종료 -> 진짜 눈에 보이는 [⚡ 악당 반격!] 페이즈 실행! =====
     finishPlayerStrike() {
       if (this.phase !== "striking") return;
       const act = this.getActiveHero();
@@ -783,6 +1153,7 @@
         act.vx = 0;
         act.vy = 0;
         act.isUsingSS = false;
+        if (act.container) act.container.setScale(1, 1);
       }
       this.trailPoints = [];
       this.trailGfx.clear();
@@ -790,7 +1161,8 @@
       if (this.enemies.every((e) => e.dead)) return;
 
       this.turnCount += 1;
-      let totalDmg = 0;
+      const attackers = [];
+
       this.enemies.forEach((e) => {
         if (e.dead) return;
         e.cd -= 1;
@@ -802,31 +1174,139 @@
         }
         if (e.cd <= 0) {
           e.cd = e.cfg.cd;
-          totalDmg += e.cfg.atk;
-          this.spawnRingWave(e.x, e.y, 72, 0xf43f5e);
-          this.spawnFloatingText(e.x, e.y - 30, `통! -${e.cfg.atk}`, "#fda4af", 15);
+          attackers.push(e);
         }
-        e.cdTxt.setText(`${e.cd}`);
+        this.refreshEnemyCdBadge(e);
       });
 
-      if (totalDmg > 0) {
-        SFX.enemyAttack();
-        this.partyHp = Math.max(0, this.partyHp - totalDmg);
-        this.cameras.main.shake(130, 0.008);
+      if (attackers.length > 0) {
+        this.runEnemyCounterTurn(attackers);
+      } else {
+        this.advanceToNextHeroTurn();
+      }
+    }
+
+    // ===== ⚡ 브롤스타즈식 박진감 악당 반격 연출 (젤리 발사 / 도넛 대왕 점프 쿵! / 케이크 크림 빔!) =====
+    runEnemyCounterTurn(attackers) {
+      this.phase = "enemy_turn";
+      this.enemyTurnStartAt = this.time.now;
+      this.enemyAttacksTriggered += attackers.length;
+      this.highlightActiveHero();
+      this.emitHudUpdate();
+
+      SFX.enemyWarn();
+      this.spawnFloatingText(480, 128, "⚡ 악당 반격!!", "#fda4af", 22);
+
+      attackers.forEach((e, idx) => {
+        const delay = 140 + idx * 170;
+        this.time.delayedCall(delay, () => {
+          if (this.phase !== "enemy_turn" || e.dead) return;
+          const kind = e.cfg.attackKind || "spit";
+          const target = this.getNearestHero(e.x, e.y);
+
+          if (kind === "slam") {
+            // 푸딩 도넛 대왕: 하늘로 붕~ 점프했다가 쿵! 충격파!
+            this.tweens.add({
+              targets: e.container,
+              y: e.homeY - 38,
+              scaleX: 1.25,
+              scaleY: 1.25,
+              duration: 180,
+              ease: "Quad.easeOut",
+              yoyo: true,
+              onYoyo: () => {
+                if (this.phase !== "enemy_turn" || e.dead) return;
+                SFX.enemyAttack();
+                this.spawnRingWave(e.x, e.y, 185, 0xef4444);
+                this.spawnParticles(e.x, e.y, 0xf97316, 18);
+                this.spawnFloatingText(e.x, e.y - 36, "🍩 도넛 쿵!!", "#fda4af", 17);
+                this.applyEnemyDamageToParty(e.cfg.atk, target);
+              },
+            });
+          } else if (kind === "beam") {
+            // 딸기 케이크 로봇: X자 휘핑크림 빔 발사!
+            SFX.enemyAttack();
+            this.tweens.add({ targets: e.container, scale: 1.22, duration: 110, yoyo: true });
+            [Math.PI * 0.25, Math.PI * 0.75].forEach((ang) => {
+              this.beams.push({ x: e.x, y: e.y, angle: ang, color: 0xf43f5e, life: 1, width: 20 });
+            });
+            this.spawnFloatingText(e.x, e.y - 38, "🎂 크림 빔!!", "#fda4af", 17);
+            this.applyEnemyDamageToParty(e.cfg.atk, target);
+          } else {
+            // 말랑 젤리: 앞으로 휙 돌진하며 보라색 젤리 탄환 퉤! 발사!
+            if (target) {
+              const dx = target.x - e.x;
+              const dy = target.y - e.y;
+              const d = Math.max(1, Math.hypot(dx, dy));
+              this.tweens.add({
+                targets: e.container,
+                x: e.homeX + (dx / d) * 18,
+                y: e.homeY + (dy / d) * 18,
+                duration: 110,
+                yoyo: true,
+              });
+              const gfx = this.add.circle(e.x, e.y, 11, 0xc026d3, 0.96).setStrokeStyle(3, 0xfef08a).setDepth(20);
+              this.enemyProjectiles.push({
+                gfx,
+                x: e.x,
+                y: e.y,
+                vx: (dx / d) * 14.5,
+                vy: (dy / d) * 14.5,
+                target,
+                dmg: e.cfg.atk,
+                life: 48,
+              });
+            }
+          }
+        });
+      });
+
+      // 안전 종료 타이머 (모든 반격 연출 후 100% 다음 턴 복귀!)
+      const totalWait = Math.min(CFG.physics.maxEnemyTurnMs - 200, 760 + attackers.length * 165);
+      this.enemyTurnTimer = this.time.delayedCall(totalWait, () => {
+        this.enemyTurnTimer = null;
+        if (this.phase === "enemy_turn") {
+          this.advanceToNextHeroTurn();
+        }
+      });
+    }
+
+    applyEnemyDamageToParty(dmg, targetHero) {
+      if (this.phase === "won" || this.phase === "lost") return;
+      SFX.enemyAttack();
+      this.partyHp = Math.max(0, this.partyHp - dmg);
+      this.cameras.main.shake(150, 0.009);
+
+      if (targetHero && targetHero.container && targetHero.container.active) {
+        this.spawnParticles(targetHero.x, targetHero.y, 0xef4444, 12);
+        const pop = CFG.hurtPops[Math.floor(Math.random() * CFG.hurtPops.length)];
+        this.spawnFloatingText(targetHero.x, targetHero.y - 32, `${pop} -${dmg}`, "#fca5a5", 16);
+        this.tweens.add({ targets: targetHero.container, scaleX: 1.25, scaleY: 0.78, duration: 90, yoyo: true });
+      }
+
+      this.emitHudUpdate();
+      if (this.partyHp <= 0) {
+        if (this.enemyTurnTimer) { this.enemyTurnTimer.remove(false); this.enemyTurnTimer = null; }
+        this.triggerDefeat();
+      }
+    }
+
+    advanceToNextHeroTurn() {
+      if (this.phase === "won" || this.phase === "lost") return;
+      if (this.partyHp <= 0) {
+        this.triggerDefeat();
+        return;
       }
 
       if (this.turnCount % 2 === 0 && this.hearts.length < 2) {
         this.spawnHeartOrb();
       }
 
-      if (this.partyHp <= 0) {
-        this.triggerDefeat();
-        return;
-      }
-
       this.turnIndex = (this.turnIndex + 1) % this.heroes.length;
       const nextAct = this.getActiveHero();
-      if (nextAct) nextAct.sp = Math.min(100, nextAct.sp + 22);
+      if (nextAct) {
+        nextAct.sp = Math.min(100, nextAct.sp + Math.round(22 * (nextAct.stats.spGainMult || 1)));
+      }
       this.phase = "idle";
       this.highlightActiveHero();
       this.emitHudUpdate();
@@ -838,36 +1318,53 @@
       const hy = ar.top + 80 + Math.random() * (ar.bottom - ar.top - 160);
       const cont = this.add.container(hx, hy).setDepth(10);
       cont.add(this.add.circle(0, 0, 16, 0xf43f5e, 0.25).setStrokeStyle(2.5, 0xffffff));
-      cont.add(this.add.text(0, 0, "❤️", { fontSize: "18px" }).setOrigin(0.5));
-      this.tweens.add({ targets: cont, scale: 1.15, duration: 520, yoyo: true, repeat: -1 });
+      cont.add(this.add.text(0, 0, "🍓", { fontSize: "18px" }).setOrigin(0.5));
+      this.tweens.add({ targets: cont, scale: 1.16, duration: 520, yoyo: true, repeat: -1 });
       this.hearts.push({ x: hx, y: hy, container: cont });
     }
 
     triggerVictory() {
       if (this.phase === "won" || this.phase === "lost") return;
       this.phase = "won";
+      if (this.enemyTurnTimer) { this.enemyTurnTimer.remove(false); this.enemyTurnTimer = null; }
+      this.telegraphGfx.clear();
       SFX.victory("legend");
 
       const cols = [0xfef08a, 0x34d399, 0x38bdf8, 0xf472b6, 0xc084fc, 0xf97316];
-      for (let i = 0; i < 70; i += 1) {
+      for (let i = 0; i < 80; i += 1) {
         this.confetti.push({
           x: Math.random() * CFG.viewport.width,
           y: -20 - Math.random() * 140,
-          vx: (Math.random() - 0.5) * 2.5,
-          vy: 2.2 + Math.random() * 3.8,
+          vx: (Math.random() - 0.5) * 2.8,
+          vy: 2.2 + Math.random() * 4.0,
           w: 7 + Math.random() * 5,
           h: 5 + Math.random() * 4,
           color: cols[i % cols.length],
         });
       }
 
+      const hpRatio = this.partyHp / Math.max(1, this.partyMaxHp);
+      const turnLimit = this.stageCfg.starTurnLimit || 7;
+      let earnedStars = 1;
+      if (hpRatio >= 0.5) earnedStars = 2;
+      if (hpRatio >= 0.5 && this.turnCount <= turnLimit) earnedStars = 3;
+
       const capStage = this.stageCfg;
       const capCoins = this.battleCoinsEarned;
-      this.endDelayTimer = this.time.delayedCall(780, () => {
+      const capTurns = this.turnCount;
+
+      this.endDelayTimer = this.time.delayedCall(760, () => {
         this.endDelayTimer = null;
         if (this.phase !== "won") return;
         if (typeof window.onStrikeBattleEnd === "function") {
-          window.onStrikeBattleEnd({ won: true, stage: capStage, battleCoins: capCoins });
+          window.onStrikeBattleEnd({
+            won: true,
+            stage: capStage,
+            battleCoins: capCoins,
+            turnCount: capTurns,
+            hpRatio,
+            earnedStars,
+          });
         }
       });
     }
@@ -875,10 +1372,11 @@
     triggerDefeat() {
       if (this.phase === "won" || this.phase === "lost") return;
       this.phase = "lost";
+      this.telegraphGfx.clear();
       SFX.defeat();
       const capStage = this.stageCfg;
       const capCoins = this.battleCoinsEarned;
-      this.endDelayTimer = this.time.delayedCall(450, () => {
+      this.endDelayTimer = this.time.delayedCall(480, () => {
         this.endDelayTimer = null;
         if (this.phase !== "lost") return;
         if (typeof window.onStrikeBattleEnd === "function") {
@@ -890,7 +1388,7 @@
     spawnParticles(x, y, hex, count) {
       for (let i = 0; i < count; i += 1) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 2 + Math.random() * 5;
+        const spd = 2 + Math.random() * 5.2;
         this.particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, size: 3.5 + Math.random() * 4.5, life: 1, color: hex });
       }
     }
@@ -903,7 +1401,7 @@
         targets: ring,
         radius: maxR,
         alpha: 0,
-        duration: 320,
+        duration: 340,
         ease: "Quad.easeOut",
         onUpdate: () => ring.setScale(ring.radius / 12),
         onComplete: () => { if (ring && ring.active) ring.destroy(); },
@@ -918,12 +1416,12 @@
         color,
         stroke: "#0f172a",
         strokeThickness: 4,
-      }).setOrigin(0.5).setDepth(25);
+      }).setOrigin(0.5).setDepth(26);
       this.tweens.add({
         targets: t,
-        y: y - 40,
+        y: y - 42,
         alpha: 0,
-        duration: 740,
+        duration: 780,
         ease: "Cubic.easeOut",
         onComplete: () => { if (t && t.active) t.destroy(); },
       });
@@ -939,6 +1437,7 @@
         activeSp: act ? act.sp : 0,
         ssArmed: this.ssArmed,
         comboCount: this.comboCount,
+        feverActive: this.feverActive,
         partyHp: this.partyHp,
         partyMaxHp: this.partyMaxHp,
         aliveEnemies: this.enemies.filter((e) => !e.dead).length,
@@ -947,25 +1446,39 @@
       });
     }
 
-    update(_time, delta) {
+    update(time, delta) {
       const dtScale = Math.min(2.2, Math.max(0.4, (delta || 16.67) / 16.67));
       const act = this.getActiveHero();
 
-      if (this.phase === "striking" && act) {
+      // 브롤스타즈식 빨간 예고 장판 실시간 갱신!
+      this.drawEnemyTelegraphs(time);
+
+      // 악당 반격 안전 타임아웃 가드 (절대 멈춤 0%!)
+      if (this.phase === "enemy_turn" && this.time.now - this.enemyTurnStartAt > CFG.physics.maxEnemyTurnMs) {
+        this.advanceToNextHeroTurn();
+      }
+
+      // 히트스톱 (45ms 딱 멈추는 묵직한 타격감!)
+      const inHitStop = this.time.now < this.hitStopUntil;
+
+      if (this.phase === "striking" && act && !inHitStop) {
         this.stepHeroPhysics(act, dtScale);
 
-        const trailCol = act.isUsingSS ? 0xfacc15 : (act.stats.auraHex || act.cfg.ringHex);
-        this.trailPoints.push({ x: act.x, y: act.y, color: trailCol, r: act.isUsingSS ? 11 : 7.5, life: 1 });
-        if (this.trailPoints.length > 30) this.trailPoints.shift();
+        const rainbowCols = [0xf97316, 0xfacc15, 0x34d399, 0x38bdf8, 0xc084fc, 0xf472b6];
+        const trailCol = this.feverActive
+          ? rainbowCols[Math.floor((time || 0) / 40) % rainbowCols.length]
+          : (act.isUsingSS ? 0xfacc15 : (act.stats.auraHex || act.cfg.ringHex));
+        this.trailPoints.push({ x: act.x, y: act.y, color: trailCol, r: this.feverActive || act.isUsingSS ? 11.5 : 7.5, life: 1 });
+        if (this.trailPoints.length > 32) this.trailPoints.shift();
 
-        // 회복 하트 획득 체크
+        // 회복 딸기 획득 체크
         for (let i = this.hearts.length - 1; i >= 0; i -= 1) {
           const ht = this.hearts[i];
           if (Math.hypot(act.x - ht.x, act.y - ht.y) <= act.radius + 20) {
             const healAmt = Math.round(this.partyMaxHp * 0.28);
             this.partyHp = Math.min(this.partyMaxHp, this.partyHp + healAmt);
             SFX.heal();
-            this.spawnFloatingText(ht.x, ht.y - 16, `❤️ +${healAmt}!`, "#fb7185", 16);
+            this.spawnFloatingText(ht.x, ht.y - 16, `🍓 회복 +${healAmt}!`, "#fb7185", 16);
             ht.container.destroy();
             this.hearts.splice(i, 1);
             this.emitHudUpdate();
@@ -990,8 +1503,27 @@
         const pt = this.trailPoints[i];
         pt.life -= 0.055 * dtScale;
         if (pt.life <= 0) { this.trailPoints.splice(i, 1); continue; }
-        this.trailGfx.fillStyle(pt.color, pt.life * 0.62);
+        this.trailGfx.fillStyle(pt.color, pt.life * 0.68);
         this.trailGfx.fillCircle(pt.x, pt.y, pt.r * pt.life);
+      }
+
+      // 악당 젤리 탄환 이동 & 우리 꼬룡이 명중!
+      for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
+        const ep = this.enemyProjectiles[i];
+        ep.life -= dtScale;
+        ep.x += ep.vx * dtScale;
+        ep.y += ep.vy * dtScale;
+        ep.gfx.setPosition(ep.x, ep.y);
+
+        let hit = false;
+        if (ep.target && Math.hypot(ep.target.x - ep.x, ep.target.y - ep.y) <= ep.target.radius + 14) {
+          this.applyEnemyDamageToParty(ep.dmg, ep.target);
+          hit = true;
+        }
+        if (hit || ep.life <= 0) {
+          ep.gfx.destroy();
+          this.enemyProjectiles.splice(i, 1);
+        }
       }
 
       // 우정 콤보 탄막(물방울 / 도넛) 이동 & 명중
@@ -1014,6 +1546,7 @@
           if (e.dead) continue;
           if (Math.hypot(e.x - sp.x, e.y - sp.y) <= e.radius + 12) {
             this.comboCount += 1;
+            this.checkFeverTrigger(e.x, e.y);
             const { mult } = STORAGE.getElementMultiplier(sp.element, e.cfg.element);
             const dmg = Math.round(sp.dmg * mult);
             this.damageEnemy(e, dmg, false, `${sp.kind === "homing" ? "💧" : "🍩"}${dmg}`, sp.kind === "homing" ? "#38bdf8" : "#f472b6");
@@ -1029,7 +1562,7 @@
         }
       }
 
-      // 십자 불꽃 빔 렌더링
+      // 빔 렌더링 (아군 불꽃 빔 & 보스 크림 빔)
       this.beamGfx.clear();
       for (let i = this.beams.length - 1; i >= 0; i -= 1) {
         const b = this.beams[i];

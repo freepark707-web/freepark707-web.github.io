@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>꼬룡이 스트라이크 · 온가족 핀볼 어드벤처!</title>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <title>꼬룡이 스트라이크 V3 · 황금 간식 대작전!</title>
+  <link rel="stylesheet" href="styles.css?v=3" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
@@ -28,14 +28,14 @@
         </svg>
         <div class="brand-text">
           <span class="brand-title">꼬룡이 스트라이크</span>
-          <span id="hud-stage-name" class="stage-sub">1. 젤리 도둑 소동!</span>
+          <span id="hud-stage-name" class="stage-sub">1. 황금 도넛을 되찾아라!</span>
         </div>
       </div>
 
       <div class="hp-hud-card">
         <div class="hp-hud-row">
           <span>❤️ 하트</span>
-          <b id="hud-hp-num">1160/1160</b>
+          <b id="hud-hp-num">1200/1200</b>
         </div>
         <div class="hp-track">
           <div id="hud-hp-fill" class="hp-fill" style="width:100%"></div>
@@ -45,6 +45,7 @@
 
     <div class="hud-right">
       <div class="res-strip">
+        <button id="btn-open-treasure" class="res-treasure-btn" type="button" title="되찾은 뚱룡이 간식 보물함">🏆 <b id="res-treasures">0/5</b></button>
         <span class="res-pill">💰 <b id="res-coins">100</b></span>
         <span class="res-pill">⭐ <b id="res-stars">2</b></span>
       </div>
@@ -53,9 +54,9 @@
           ⭐ 파워업!
           <span id="powerup-dot" class="notify-dot" hidden></span>
         </button>
-        <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️ 스테이지</button>
+        <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️ 모험</button>
         <button id="btn-retry" class="hud-btn btn-icon" type="button" title="다시하기">🔄</button>
-        <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="소리">🔊</button>
+        <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="소리/BGM">🔊</button>
       </div>
     </div>
   </header>
@@ -63,7 +64,17 @@
   <span id="hud-combo-badge" class="combo-badge" hidden>✨ 0 콤보!</span>
 
   <!-- ===== 상단 친절 안내 리본 ===== -->
-  <div id="hud-hint" class="hud-hint">🎯 화면 아무 곳이나 당겼다 놓아보세요! 친구 꼬룡이에 부딪히면 반짝 합동기 팡!</div>
+  <div id="hud-hint" class="hud-hint">💣 캔디 TNT 폭탄을 맞추면 쾅! 빨간 경고 뜬 악당이 곧 공격해요!</div>
+
+  <!-- ===== 3초 스토리 동기부여 말풍선 배너 (터치/드래그 시 즉시 닫힘!) ===== -->
+  <div id="story-banner" class="story-banner" hidden>
+    <div class="story-speaker" id="story-speaker">🩷 뚱룡이</div>
+    <div class="story-lines">
+      <div class="story-main" id="story-main">내 황금 도넛 돌려줘~!!</div>
+      <div class="story-villain" id="story-villain">🍮 푸딩 대왕: 메롱~ 빨간 원 뜨면 나도 반격할 거야!</div>
+    </div>
+    <button id="btn-story-ok" class="story-ok" type="button">출발! ▶</button>
+  </div>
 
   <!-- ===== 하단 꼬룡이 4형제 도크 & 필살기 버튼 ===== -->
   <footer class="hud-bottom">
@@ -89,36 +100,51 @@
     </div>
   </div>
 
-  <!-- ===== 🗺️ 스테이지 선택 모달 ===== -->
+  <!-- ===== 🗺️ 모험 지도 & 🏆 뚱룡이 보물함 모달 ===== -->
   <div id="map-modal" class="modal-backdrop" hidden>
-    <div class="modal-card modal-medium">
+    <div class="modal-card modal-wide">
       <div class="modal-head">
-        <h2>🗺️ 간식 왕국 모험 지도</h2>
+        <h2>🏆 뚱룡이 간식 보물함 & 🗺️ 모험 지도</h2>
         <button id="btn-close-map" class="modal-close" type="button">✕</button>
+      </div>
+      <div class="treasure-strip-wrap">
+        <div class="treasure-strip-title">🎯 목표: 젤리 악당에게 훔쳐간 <b>전설의 간식 5보물</b>을 되찾아 영구 파워업을 받자!</div>
+        <div id="treasure-shelf" class="treasure-shelf"></div>
       </div>
       <div id="map-stage-list" class="map-stage-list"></div>
       <div class="modal-foot">
-        <span class="foot-tip">💡 깬 스테이지를 또 놀면 코인과 별을 더 모을 수 있어요!</span>
+        <span class="foot-tip">💡 보물을 되찾을 때마다 꼬룡이 4형제 영구 버프가 자동 발동돼요!</span>
         <button id="btn-reset-save" class="btn-danger-sm" type="button">처음부터</button>
       </div>
     </div>
   </div>
 
-  <!-- ===== 🎉 클리어 / 다시도전 결과 모달 ===== -->
+  <!-- ===== 🎉 클리어 (🎁 별 캡슐 3회 톡! 까기!) / 다시도전 결과 모달 ===== -->
   <div id="result-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-result">
       <div id="result-badge" class="result-badge">🎉 스테이지 클리어!!</div>
+      <div id="result-stars" class="result-stars">⭐⭐⭐</div>
       <h2 id="result-title" class="result-title">간식을 되찾았어요!</h2>
       <p id="result-sub" class="result-sub"></p>
+
+      <!-- 브롤스타즈 스타드롭 감성! 별 캡슐 톡톡 까기 존 -->
+      <div id="capsule-zone" class="capsule-zone" hidden>
+        <button id="btn-capsule-tap" class="capsule-orb" type="button">
+          <span class="capsule-emoji" id="capsule-emoji">🎁</span>
+          <span class="capsule-tier" id="capsule-tier">⭐ 반짝 별 캡슐!</span>
+          <span class="capsule-prompt" id="capsule-prompt">손가락으로 3번 톡!톡! 터뜨려요! (0/3)</span>
+        </button>
+      </div>
+
       <div id="result-rewards" class="result-rewards"></div>
       <div id="result-actions" class="result-actions"></div>
     </div>
   </div>
 
-  <script src="src/config.js?v=2"></script>
-  <script src="src/storage.js?v=2"></script>
-  <script src="src/sfx.js?v=2"></script>
-  <script src="src/scene.js?v=2"></script>
-  <script src="src/ui.js?v=2"></script>
+  <script src="src/config.js?v=3"></script>
+  <script src="src/storage.js?v=3"></script>
+  <script src="src/sfx.js?v=3"></script>
+  <script src="src/scene.js?v=3"></script>
+  <script src="src/ui.js?v=3"></script>
 </body>
 </html>
