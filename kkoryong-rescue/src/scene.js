@@ -136,8 +136,7 @@
       this.slowMoTimer = null;
       this.confetti = [];
       this.debris = [];
-      this.flightTrail = [];         // 현재 샷 비행 궤적 점들
-      this.prevFlightTrail = [];     // 직전 샷 궤적 (다음 샷 조준 참고용!)
+      this.flightTrail = [];         // 현재 비행 중인 과일의 궤적 점들만 표시 (샷 종료 시 깨끗이 삭제!)
       this.cageGroup = null;
       this.dragonSprite = null;
       this.loadedFruitSprite = null;
@@ -402,7 +401,6 @@
       this.debris = [];
       this.confetti = [];
       this.flightTrail = [];
-      this.prevFlightTrail = [];
       this.fxGraphics.clear();
       this.trajectoryGfx.clear();
       if (this.trailGfx) this.trailGfx.clear();
@@ -565,6 +563,10 @@
     }
 
     loadNextFruit() {
+      // 다음 과일 장전 시 이전 비행 궤적 점선 깔끔하게 전부 제거!
+      this.flightTrail = [];
+      if (this.trailGfx) this.trailGfx.clear();
+
       if (this.loadedFruitSprite) {
         this.loadedFruitSprite.destroy();
         this.loadedFruitSprite = null;
@@ -694,10 +696,7 @@
         vx *= fCfg.rollBoostX || 1.15;
       }
 
-      // 직전 샷 궤적을 은은한 참고선으로 보관하고 새 비행 궤적 시작!
-      if (this.flightTrail.length > 0) {
-        this.prevFlightTrail = this.flightTrail.slice();
-      }
+      // 새 샷 시작 시 기존 점선 잔상 없이 현재 비행 궤적만 깔끔하게 시작!
       this.flightTrail = [{ x: spawnX, y: spawnY, r: 4.5, color: 0xffffff }];
       this.redrawFlightTrails();
 
@@ -744,17 +743,12 @@
       if (!this.trailGfx) return;
       const g = this.trailGfx;
       g.clear();
-      // 직전 샷 궤적 (연한 회색-흰색으로 남아 다음 샷 각도 조절 도움!)
-      for (const pt of this.prevFlightTrail) {
-        g.fillStyle(0xffffff, 0.30);
-        g.fillCircle(pt.x, pt.y, pt.r * 0.78);
-      }
-      // 현재 샷 비행 궤적 (선명한 흰색/과일빛 점선 꼬리!)
+      // 현재 비행 중인 과일 뒤에만 깔끔한 궤적 점선 표시 (이전 샷 잔상 0!)
       for (let i = 0; i < this.flightTrail.length; i += 1) {
         const pt = this.flightTrail[i];
-        g.fillStyle(pt.color || 0xffffff, 0.90);
+        g.fillStyle(pt.color || 0xffffff, 0.88);
         g.fillCircle(pt.x, pt.y, pt.r);
-        g.lineStyle(1.4, 0x064e3b, 0.45);
+        g.lineStyle(1.4, 0x064e3b, 0.42);
         g.strokeCircle(pt.x, pt.y, pt.r);
       }
     }

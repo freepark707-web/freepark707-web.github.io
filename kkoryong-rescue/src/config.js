@@ -11,24 +11,24 @@
       groundHeight: 90,
     },
 
-    // 물리 엔진 & 슬링샷 전역 파라미터 (V4: V3 대비 정확히 1.5배 경쾌한 속도 + 또렷한 비행 궤적!)
+    // 물리 엔진 & 슬링샷 전역 파라미터 (V5: 체공 시간 ~1.5~1.7초의 확실히 느긋하고 집중 잘되는 비행!)
     physics: {
-      gravityY: 0.72,            // 1.5x 속도 매칭 중력 (0.32 * 1.5^2 = 0.72, 동일 사거리·아치 유지!)
-      launchPowerScale: 0.225,   // 1.5x 속도 배율 (0.152 * 1.5 ≈ 0.225)
+      gravityY: 0.16,            // 여유로운 체공 중력 (사거리·아치 유지, 체공 시간 약 1.5초+!)
+      launchPowerScale: 0.108,   // 눈으로 또렷하게 쫓아가는 느긋한 비행 속도
       maxPullRadius: 96,         // 슬링샷 최대 당김 반경(px)
       minPullToFire: 18,         // 이 거리 미만으로 놓으면 발사 취소
       slingshotX: 156,           // 슬링샷 기준 X
       slingshotY: 378,           // 슬링샷 기준 Y
       groundFriction: 0.60,
       groundRestitution: 0.25,
-      damageSpeedThreshold: 1.75,// 1.5x 속도 기준 충돌 민감도
-      damageMultiplier: 6.2,     // 1.5x 속도 기준 파괴 타격감 보정
-      settleSpeedThreshold: 0.25,// 과일 정지 판정 속도
-      settleWaitMs: 900,         // 정지 후 다음 과일 장전 대기(ms)
-      maxFlightMs: 5800,         // 최대 비행 대기 시간(ms)
-      trajectoryDots: 22,        // 조준 점선 가이드 점 개수
-      trajectoryStepTicks: 3,    // 점 간격(물리 틱)
-      flightTrailSpacing: 22,    // 비행 중 하늘에 남는 궤적 점 간격(px)
+      damageSpeedThreshold: 0.85,// 저속 비행에 맞춘 충돌 데미지 임계치
+      damageMultiplier: 13.5,    // 느려진 속도만큼 파괴 손맛 보정!
+      settleSpeedThreshold: 0.16,// 과일 정지 판정 속도
+      settleWaitMs: 950,         // 정지 후 다음 과일 장전 대기(ms)
+      maxFlightMs: 8000,         // 여유로운 체공 시간에 맞춘 최대 비행 대기
+      trajectoryDots: 20,        // 조준 점선 가이드 점 개수
+      trajectoryStepTicks: 6,    // 점 간격(물리 틱)
+      flightTrailSpacing: 26,    // 현재 비행 중인 과일 뒤 점선 간격(px)
     },
 
     // 손맛(Juice) 연출 파라미터
