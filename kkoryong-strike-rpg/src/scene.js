@@ -74,6 +74,16 @@
       this.maxShots = 6;
       this.shotsUsed = 0;
 
+      // 브롤스타즈 슈퍼 링 + 콤보 + 앵그리버드 공중 탭 스킬!
+      this.superCharge = 0;       // 0 ~ 100
+      this.isSuperShot = false;
+      this.turnCombo = 0;
+      this.maxComboThisStage = 0;
+      this.airSkillUsed = false;
+      this.airSkillsUsedTotal = 0;
+      this.fireBoostActive = false;
+      this.giantActive = false;
+
       this.activeBall = null;
       this.queueNodes = [];
       this.cages = [];
@@ -88,7 +98,6 @@
       this.enemyActionsTriggered = 0;
       this.gimmicksTriggered = 0;
       this.cagesDamaged = 0;
-      this.abilityFiredThisTurn = false;
 
       this.isDragging = false;
       this.dragStart = { x: 0, y: 0 };
@@ -101,6 +110,8 @@
       this.arenaBgImg = null;
       this.arenaOverscanImg = null;
       this.launchPadGfx = null;
+      this.superRingGfx = null;
+      this.guideHint = null;
       this._boundWindowUp = null;
     }
 
@@ -117,14 +128,15 @@
     }
 
     create() {
-      this.bgFill = this.add.rectangle(480, 270, 3200, 3200, 0x38bdf8).setDepth(0);
-      this.arenaOverscanImg = this.add.image(480, 270, "arena_meadow").setDepth(0.5).setAlpha(0.55);
-      this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 2.2, CFG.viewport.height * 2.8);
+      this.bgFill = this.add.rectangle(480, 270, 3600, 3600, 0x0f766e).setDepth(0);
+      this.arenaOverscanImg = this.add.image(480, 270, "arena_meadow").setDepth(0.5).setAlpha(0.52);
+      this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 2.6, CFG.viewport.height * 3.4);
       this.arenaBgImg = this.add.image(480, 270, "arena_meadow").setDepth(1);
       this.arenaBgImg.setDisplaySize(CFG.viewport.width, CFG.viewport.height);
 
-      // 발사대 황금 패드 (앵그리버드 새총 자리 — 한눈에 "여기서 당겨 쏜다!" 직관!)
+      // 발사대 황금 새총 패드 + 브롤스타즈 슈퍼 링 그래픽스
       this.launchPadGfx = this.add.graphics().setDepth(5);
+      this.superRingGfx = this.add.graphics().setDepth(15);
       this.drawLaunchPad();
 
       this.telegraphGfx = this.add.graphics().setDepth(6);
@@ -158,11 +170,38 @@
       const { x, y } = CFG.launchSpot;
       g.clear();
       g.fillStyle(0xfef08a, 0.25);
-      g.fillCircle(x, y, 42);
-      g.lineStyle(3, 0xfacc15, 0.9);
-      g.strokeCircle(x, y, 36);
-      g.lineStyle(1.5, 0xffffff, 0.85);
-      g.strokeCircle(x, y, 30);
+      g.fillCircle(x, y, 44);
+      g.lineStyle(3, 0xfacc15, 0.92);
+      g.strokeCircle(x, y, 38);
+      g.lineStyle(1.5, 0xffffff, 0.88);
+      g.strokeCircle(x, y, 31);
+    }
+
+    drawSuperRing(timeNow) {
+      const g = this.superRingGfx;
+      g.clear();
+      const b = this.activeBall;
+      if (!b || this.phase === "won" || this.phase === "lost") return;
+
+      const ratio = Math.max(0, Math.min(1, this.superCharge / CFG.physics.superMax));
+      const cx = b.x;
+      const cy = b.y;
+      const rad = b.radius + 11;
+
+      if (ratio > 0) {
+        const startAng = -Math.PI * 0.5;
+        const endAng = startAng + Math.PI * 2 * ratio;
+        const isFull = ratio >= 1;
+        const pulse = isFull ? 0.8 + 0.2 * Math.sin((timeNow || 0) * 0.015) : 0.9;
+        g.lineStyle(isFull ? 5.5 : 4, isFull ? 0xfef08a : 0xfacc15, pulse);
+        g.beginPath();
+        g.arc(cx, cy, rad, startAng, endAng, false);
+        g.strokePath();
+        if (isFull) {
+          g.lineStyle(2.5, 0xf97316, pulse * 0.85);
+          g.strokeCircle(cx, cy, rad + 4 + Math.sin((timeNow || 0) * 0.014) * 2.5);
+        }
+      }
     }
 
     updateCameraFraming(viewW, viewH) {
@@ -173,14 +212,18 @@
       const cam = this.cameras.main;
       cam.setZoom(zoom);
       cam.centerOn(worldW * 0.5, worldH * 0.5);
+      // 가로·세로 모두 배경 Overscan 자연스럽게 풀 유지 (빈 파란 띠 제거!)
       if (this.arenaOverscanImg) {
-        this.arenaOverscanImg.setVisible(viewW >= viewH);
+        this.arenaOverscanImg.setVisible(true);
+        const isPortrait = viewH > viewW;
+        this.arenaOverscanImg.setAlpha(isPortrait ? 0.36 : 0.55);
       }
     }
 
     clearArena() {
       if (this.endDelayTimer) { this.endDelayTimer.remove(false); this.endDelayTimer = null; }
       if (this.enemyTurnTimer) { this.enemyTurnTimer.remove(false); this.enemyTurnTimer = null; }
+      if (this.guideHint) { this.guideHint.destroy(); this.guideHint = null; }
 
       if (this.activeBall && this.activeBall.container) this.activeBall.container.destroy();
       this.activeBall = null;
@@ -209,6 +252,7 @@
       this.telegraphGfx.clear();
       this.aimGfx.clear();
       this.trailGfx.clear();
+      this.superRingGfx.clear();
       this.fxGfx.clear();
     }
 
@@ -224,6 +268,14 @@
       this.shotsLeft = stCfg.shots;
       this.maxShots = stCfg.shots;
       this.shotsUsed = 0;
+      this.superCharge = 0;
+      this.isSuperShot = false;
+      this.turnCombo = 0;
+      this.maxComboThisStage = 0;
+      this.airSkillUsed = false;
+      this.airSkillsUsedTotal = 0;
+      this.fireBoostActive = false;
+      this.giantActive = false;
       this.enemyActionsTriggered = 0;
       this.gimmicksTriggered = 0;
       this.cagesDamaged = 0;
@@ -238,35 +290,42 @@
         this.arenaBgImg.setTexture(bgKey);
         this.arenaBgImg.setDisplaySize(CFG.viewport.width, CFG.viewport.height);
         this.arenaOverscanImg.setTexture(bgKey);
-        this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 2.2, CFG.viewport.height * 2.8);
+        this.arenaOverscanImg.setDisplaySize(CFG.viewport.width * 2.6, CFG.viewport.height * 3.4);
       }
 
-      // 1) 가장 중요한 핵심 목표: 갇힌 동생/황금알 젤리 감옥 배치!
       (stCfg.cages || []).forEach((cDef, idx) => this.spawnCage(cDef, idx));
-
-      // 2) 구조물/장난감 (TNT 폭탄 / 쿠키 벽돌 / 무지개 범퍼)
       (stCfg.gimmicks || []).forEach((gDef, idx) => this.spawnGimmick(gDef, idx));
-
-      // 3) 감옥을 지키는 장난꾸러기 젤리 & 보스들
       (stCfg.enemies || []).forEach((eDef, idx) => this.spawnEnemy(eDef, idx));
 
-      // 4) 발사대에 현재 차례 꼬룡이 + 대기 중인 형제들 배치!
       this.spawnActiveLauncher();
+
+      // 1탄 첫 발 직관 1초 가이드 (당기면 자동 소멸!)
+      if (stCfg.id === 1) {
+        const { x, y } = CFG.launchSpot;
+        this.guideHint = this.add.text(x, y - 58, "👇 당겨서 쏘고, 날아갈 때 화면 탭 = 🔥스킬!", {
+          fontFamily: "Pretendard, sans-serif",
+          fontSize: "12px",
+          fontStyle: "bold",
+          color: "#fef08a",
+          backgroundColor: "rgba(15,23,42,0.82)",
+          padding: { x: 10, y: 4 },
+        }).setOrigin(0.5).setDepth(22);
+        this.tweens.add({ targets: this.guideHint, y: y - 64, duration: 550, yoyo: true, repeat: -1 });
+      }
+
       this.emitHudUpdate();
       return true;
     }
 
-    // ===== 🥚 핵심 목표: 갇힌 동생/황금알 투명 젤리 감옥! =====
+    // ===== 🥚 핵심 목표: 갇힌 동생/황금알 투명 유리 감옥! =====
     spawnCage(cDef, idx) {
       const r = cDef.radius;
       const cont = this.add.container(cDef.x, cDef.y).setDepth(13);
 
-      // 황금 후광 (시선을 1초 만에 꽂히게!)
-      const halo = this.add.circle(0, 0, r + 12, 0xfef08a, 0.25).setStrokeStyle(2.5, 0xfacc15, 0.75);
+      const halo = this.add.circle(0, 0, r + 12, 0xfef08a, 0.25).setStrokeStyle(2.5, 0xfacc15, 0.78);
       cont.add(halo);
       this.tweens.add({ targets: halo, scale: 1.1, alpha: 0.45, duration: 700 + idx * 90, yoyo: true, repeat: -1 });
 
-      // 감옥 안의 실제 구출 대상 (오리지널 귀룡이/나룡이/뚱룡이 PNG 또는 황금알!)
       let captiveNode = null;
       if (cDef.targetType === "hero") {
         const key = `hero_raw_${cDef.targetId}`;
@@ -282,7 +341,6 @@
       }
       cont.add(captiveNode);
 
-      // 감옥 안에서 살려달라고 흔들흔들 떨리는 모션!
       this.tweens.add({
         targets: captiveNode,
         angle: 7,
@@ -293,11 +351,9 @@
         ease: "Sine.easeInOut",
       });
 
-      // 투명 유리/젤리 감옥 창살 + 금(Crack) 그래픽스
       const cageGfx = this.add.graphics();
       cont.add(cageGfx);
 
-      // 상단 자물쇠 & 남은 내구도 배지 (🔒 3)
       const lockPill = this.add.text(0, r + 13, `🔒 ${cDef.hp}`, {
         fontFamily: "Pretendard, sans-serif",
         fontSize: "12px",
@@ -308,7 +364,6 @@
       }).setOrigin(0.5);
       cont.add(lockPill);
 
-      // "살려줘~!" 귀여운 말풍선 (글자 1초 직관 동기부여!)
       const bubble = this.add.text(0, -r - 16, `💬 ${cDef.label}`, {
         fontFamily: "Pretendard, sans-serif",
         fontSize: "11.5px",
@@ -345,11 +400,9 @@
       g.clear();
       const r = c.radius;
 
-      // 반투명 젤리 유리 돔
       g.fillStyle(0xa855f7, 0.22);
       g.fillRoundedRect(-r, -r, r * 2, r * 2, 16);
 
-      // 세로 유리 감옥 창살 3줄
       g.lineStyle(3.5, 0xe9d5ff, 0.85);
       [-r * 0.45, 0, r * 0.45].forEach((bx) => {
         g.beginPath();
@@ -358,13 +411,11 @@
         g.strokePath();
       });
 
-      // 두꺼운 감옥 테두리
       g.lineStyle(4, 0x9333ea, 0.96);
       g.strokeRoundedRect(-r, -r, r * 2, r * 2, 16);
       g.lineStyle(1.8, 0xffffff, 0.88);
       g.strokeRoundedRect(-r + 3, -r + 3, (r - 3) * 2, (r - 3) * 2, 13);
 
-      // 손상될수록 유리 금(Crack) 쩍쩍 표시!
       const dmgRatio = 1 - c.hp / Math.max(1, c.maxHp);
       if (dmgRatio > 0.01) {
         g.lineStyle(2.8, 0xffffff, 0.95);
@@ -374,7 +425,7 @@
         g.lineTo(r * 0.55, -r * 0.35);
         g.strokePath();
       }
-      if (dmgRatio >= 0.5) {
+      if (dmgRatio >= 0.45) {
         g.lineStyle(3, 0xfef08a, 0.96);
         g.beginPath();
         g.moveTo(-4, 0);
@@ -387,33 +438,49 @@
       if (c.lockPill) c.lockPill.setText(`🔒 ${Math.max(0, c.hp)}`);
     }
 
+    addComboAndSuper(superGain, fxX, fxY) {
+      this.turnCombo += 1;
+      if (this.turnCombo > this.maxComboThisStage) this.maxComboThisStage = this.turnCombo;
+
+      const prevFull = this.superCharge >= CFG.physics.superMax;
+      this.superCharge = Math.min(CFG.physics.superMax, this.superCharge + superGain);
+      if (!prevFull && this.superCharge >= CFG.physics.superMax) {
+        SFX.superReady();
+        this.spawnFloatingText(CFG.launchSpot.x, CFG.launchSpot.y - 42, "⚡ SUPER 충전 완료!!", "#fef08a", 16);
+      }
+
+      if (this.turnCombo >= 3 && fxX !== undefined) {
+        this.spawnFloatingText(fxX, fxY - 42, `🔥 ${this.turnCombo} COMBO!`, "#facc15", 15);
+      }
+      this.emitHudUpdate();
+    }
+
     damageCage(c, dmg = 1) {
       if (c.freed) return;
       c.hp = Math.max(0, c.hp - dmg);
       this.cagesDamaged += 1;
       this.redrawCage(c);
+      this.addComboAndSuper(24, c.x, c.y);
 
-      this.tweens.add({ targets: c.container, scaleX: 1.18, scaleY: 0.86, duration: 85, yoyo: true });
-      this.spawnParticles(c.x, c.y, 0xe9d5ff, 12);
+      this.tweens.add({ targets: c.container, scaleX: 1.2, scaleY: 0.84, duration: 85, yoyo: true });
+      this.spawnParticles(c.x, c.y, 0xe9d5ff, 14);
 
       if (c.hp <= 0) {
-        // 🎉 감옥 와장창 파괴 -> 동생 구출 연출!!
         c.freed = true;
         SFX.cageBreak();
-        this.hitStopUntil = this.time.now + 60;
-        this.cameras.main.shake(220, 0.014);
-        this.spawnRingWave(c.x, c.y, 135, 0xfacc15);
-        this.spawnParticles(c.x, c.y, 0xe9d5ff, 26);
-        this.spawnParticles(c.x, c.y, 0xfacc15, 22);
+        this.hitStopUntil = this.time.now + 75;
+        this.cameras.main.shake(260, 0.016);
+        this.spawnRingWave(c.x, c.y, 145, 0xfacc15);
+        this.spawnParticles(c.x, c.y, 0xe9d5ff, 28);
+        this.spawnParticles(c.x, c.y, 0xfacc15, 24);
 
-        // 창살·자물쇠 제거하고 구출된 동생이 신나게 점프하며 환호!!
         c.cageGfx.clear();
         if (c.lockPill) c.lockPill.setVisible(false);
         if (c.bubble) c.bubble.setText("🎉 고마워!!");
         this.tweens.add({
           targets: c.captiveNode,
-          y: -26,
-          scale: 1.35,
+          y: -28,
+          scale: 1.38,
           duration: 280,
           yoyo: true,
           repeat: 3,
@@ -426,7 +493,9 @@
         }
       } else {
         SFX.cageCrack();
-        this.spawnFloatingText(c.x, c.y - 26, `쩍! -${dmg}`, "#fef08a", 16);
+        this.hitStopUntil = this.time.now + 32;
+        this.cameras.main.shake(95, 0.006);
+        this.spawnFloatingText(c.x, c.y - 26, `쩍! -${dmg}`, "#fef08a", 17);
       }
     }
 
@@ -511,7 +580,7 @@
       }
     }
 
-    // ===== 감옥을 지키는 귀여운 악당들 (단순 히트 카운트 + 직관적 방해 예고!) =====
+    // ===== 감옥 수비 악당 & 보스 (보스 회전 🎯 약점 포함!) =====
     spawnEnemy(eDef, idx) {
       const r = eDef.radius;
       const isBoss = eDef.type === "boss";
@@ -543,6 +612,12 @@
       cont.add(cdBg);
       cont.add(cdTxt);
 
+      let weakNode = null;
+      if (eDef.hasWeakpoint) {
+        weakNode = this.add.text(r, 0, "🎯", { fontSize: "18px" }).setOrigin(0.5);
+        cont.add(weakNode);
+      }
+
       const hpGfx = this.add.graphics();
       cont.add(hpGfx);
       const nameTxt = this.add.text(0, -r - 20, eDef.name, {
@@ -563,14 +638,14 @@
         isBoss,
         x: eDef.x,
         y: eDef.y,
-        homeX: eDef.x,
-        homeY: eDef.y,
         radius: r,
         hp: eDef.hp,
         maxHp: eDef.hp,
         cd: initCd,
         dead: false,
         lastHitAt: 0,
+        weakAngle: 0,
+        weakNode,
         container: cont,
         hpGfx,
         cdBg,
@@ -605,7 +680,6 @@
       e.cdTxt.setColor(danger ? "#ffffff" : "#ea580c");
     }
 
-    // ===== 발사대 위 현재 차례 꼬룡이 + 왼쪽 대기열 형제들 (앵그리버드 스타일!) =====
     getActiveHeroCfg() {
       return this.teamCfgs[this.turnIndex % Math.max(1, this.teamCfgs.length)] || CFG.heroes[0];
     }
@@ -646,11 +720,11 @@
         vx: 0,
         vy: 0,
         radius: r,
+        baseRadius: r,
         container: cont,
         activeRing,
       };
 
-      // 왼쪽 대기줄에 구출된 나머지 형제들 표시 (다음 차례 미리 보기!)
       for (let i = 1; i < this.teamCfgs.length; i += 1) {
         const nextCfg = this.teamCfgs[(this.turnIndex + i) % this.teamCfgs.length];
         const qx = x - 78 - (i - 1) * 48;
@@ -658,7 +732,7 @@
         const qCont = this.add.container(qx, qy).setDepth(12);
         const qKey = createCircularTokenTexture(this, `hero_raw_${nextCfg.id}`, `hero_res_${nextCfg.id}`, 96, nextCfg.ringHex, false);
         if (qKey) {
-          qCont.add(this.add.image(0, 0, qKey).setDisplaySize(38, 38).setAlpha(0.9));
+          qCont.add(this.add.image(0, 0, qKey).setDisplaySize(38, 38).setAlpha(0.92));
         }
         qCont.add(this.add.text(0, 23, nextCfg.name, {
           fontFamily: "Pretendard, sans-serif",
@@ -672,7 +746,6 @@
       }
     }
 
-    // ===== 직관적인 악당 방해 예고선 (감옥 수리 vs 샷 뺏기!) =====
     drawEnemyTelegraphs(timeNow) {
       const g = this.telegraphGfx;
       g.clear();
@@ -703,9 +776,108 @@
       }
     }
 
+    // ===== 🐦 앵그리버드식 공중 탭 액티브 스킬 발동! =====
+    activateAirSkill() {
+      if (this.phase !== "striking" || this.airSkillUsed || !this.activeBall) return false;
+      const b = this.activeBall;
+      const hid = b.cfg.id;
+      this.airSkillUsed = true;
+      this.airSkillsUsedTotal += 1;
+
+      SFX.airSkill(hid);
+      this.hitStopUntil = this.time.now + 45;
+      this.cameras.main.shake(140, 0.01);
+
+      if (hid === "kkoryong") {
+        // 🔥 화염 로켓 가속 돌진!
+        const spd = Math.hypot(b.vx, b.vy);
+        const nx = spd > 0.1 ? b.vx / spd : 0;
+        const ny = spd > 0.1 ? b.vy / spd : -1;
+        b.vx = nx * 24.5;
+        b.vy = ny * 24.5;
+        this.fireBoostActive = true;
+        this.spawnRingWave(b.x, b.y, 96, 0xf97316);
+        this.spawnParticles(b.x, b.y, 0xf97316, 22);
+        this.spawnFloatingText(b.x, b.y - 34, "🔥 화염 로켓 돌진!!", "#fef08a", 18);
+      } else if (hid === "gwiryeong") {
+        // 💧 3갈래 유도 물방울 분신!
+        this.spawnRingWave(b.x, b.y, 85, 0x38bdf8);
+        this.spawnParticles(b.x, b.y, 0x38bdf8, 18);
+        this.spawnFloatingText(b.x, b.y - 34, "💧 물방울 3갈래!!", "#bae6fd", 18);
+        const targets = [...this.cages.filter((c) => !c.freed), ...this.enemies.filter((e) => !e.dead)];
+        for (let i = 0; i < 3; i += 1) {
+          const ang = -Math.PI * 0.85 + i * 0.42;
+          const gfx = this.add.circle(b.x, b.y, 9, 0x38bdf8, 0.98).setStrokeStyle(2.5, 0xffffff).setDepth(18);
+          this.subProjectiles.push({
+            kind: "homing",
+            gfx,
+            x: b.x,
+            y: b.y,
+            vx: Math.cos(ang) * 9.5,
+            vy: Math.sin(ang) * 9.5,
+            target: targets.length ? targets[i % targets.length] : null,
+            dmg: 1,
+            life: 105,
+          });
+        }
+      } else if (hid === "naryong") {
+        // 🌿 꾸벅 중력 충격파! (원하는 자리에서 쾅!! 폭발)
+        b.vx *= 0.22;
+        b.vy *= 0.22;
+        this.spawnRingWave(b.x, b.y, 200, 0x22c55e);
+        this.spawnRingWave(b.x, b.y, 130, 0xfef08a);
+        this.spawnParticles(b.x, b.y, 0x22c55e, 26);
+        this.spawnFloatingText(b.x, b.y - 34, "🌿 꾸벅 중력 쿵!!", "#bbf7d0", 18);
+        this.cages.forEach((c) => {
+          if (!c.freed && Math.hypot(c.x - b.x, c.y - b.y) <= 200 + c.radius) this.damageCage(c, 2);
+        });
+        this.enemies.forEach((e) => {
+          if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 200 + e.radius) this.damageEnemy(e, 3);
+        });
+        this.gimmicks.forEach((g) => {
+          if (g.broken) return;
+          if (Math.hypot(g.x - b.x, g.y - b.y) <= 200 + g.radius) {
+            if (g.type === "candy_tnt") this.explodeTnt(g);
+            else if (g.type === "cookie_block") this.hitCookieBlock(g, 2);
+          }
+        });
+      } else if (hid === "ttungryong") {
+        // 🍩 자이언트 도넛 팽창 + 4방향 도넛 탄막!
+        this.giantActive = true;
+        b.radius = Math.round(b.baseRadius * 1.38);
+        if (b.container) b.container.setScale(1.38, 1.38);
+        this.spawnRingWave(b.x, b.y, 150, 0xf472b6);
+        this.spawnParticles(b.x, b.y, 0xf472b6, 24);
+        this.spawnFloatingText(b.x, b.y - 36, "🍩 자이언트 도넛 팡!!", "#fbcfe8", 18);
+        for (let i = 0; i < 4; i += 1) {
+          const ang = (Math.PI * 0.5) * i + Math.PI * 0.25;
+          const gfx = this.add.circle(b.x, b.y, 10, 0xf472b6, 0.98).setStrokeStyle(3, 0xfef08a).setDepth(18);
+          this.subProjectiles.push({
+            kind: "linear",
+            gfx,
+            x: b.x,
+            y: b.y,
+            vx: Math.cos(ang) * 12,
+            vy: Math.sin(ang) * 12,
+            dmg: 2,
+            life: 70,
+          });
+        }
+      }
+
+      this.emitHudUpdate();
+      return true;
+    }
+
     onPointerDown(pointer) {
       SFX.unlock();
+      // 날아가는 중 화면 탭 -> 앵그리버드식 공중 액티브 스킬 발동!!
+      if (this.phase === "striking") {
+        this.activateAirSkill();
+        return;
+      }
       if (this.phase !== "idle" || !this.activeBall) return;
+      if (this.guideHint) { this.guideHint.destroy(); this.guideHint = null; }
       this.isDragging = true;
       this.phase = "aiming";
       this.dragStart = { x: pointer.worldX, y: pointer.worldY };
@@ -756,16 +928,17 @@
       let y = b.y;
       const ar = CFG.viewport.arena;
       const r = b.radius;
+      const isSuper = this.superCharge >= CFG.physics.superMax;
 
       // 뒤쪽 새총 고무줄
-      g.lineStyle(5, 0xfacc15, 0.85);
+      g.lineStyle(isSuper ? 7 : 5, isSuper ? 0xf97316 : 0xfacc15, 0.9);
       g.beginPath();
       g.moveTo(x, y);
-      g.lineTo(x + (dx / dist) * Math.min(dist, 72), y + (dy / dist) * Math.min(dist, 72));
+      g.lineTo(x + (dx / dist) * Math.min(dist, 76), y + (dy / dist) * Math.min(dist, 76));
       g.strokePath();
 
-      // 전방 반사 점선
-      const steps = Math.round(15 + powerRatio * 15);
+      // 전방 벽 반사 포함 정밀 예측 점선
+      const steps = Math.round(18 + powerRatio * 18);
       for (let i = 1; i <= steps; i += 1) {
         x += vx * 18;
         y += vy * 18;
@@ -773,9 +946,9 @@
         if (x > ar.right - r) { x = ar.right - r; vx = -Math.abs(vx); }
         if (y < ar.top + r) { y = ar.top + r; vy = Math.abs(vy); }
         if (y > ar.bottom - r) { y = ar.bottom - r; vy = -Math.abs(vy); }
-        const a = Math.max(0.25, 0.96 - (i / steps) * 0.7);
-        const rad = Math.max(3.5, 6.8 - i * 0.14);
-        g.fillStyle(b.cfg.ringHex, a);
+        const a = Math.max(0.24, 0.98 - (i / steps) * 0.72);
+        const rad = Math.max(3.5, (isSuper ? 8 : 6.8) - i * 0.13);
+        g.fillStyle(isSuper ? 0xfef08a : b.cfg.ringHex, a);
         g.fillCircle(x, y, rad);
         g.lineStyle(1.6, 0xffffff, a);
         g.strokeCircle(x, y, rad);
@@ -786,68 +959,51 @@
       if ((this.phase !== "idle" && this.phase !== "aiming") || !this.activeBall) return false;
       const dist = Math.hypot(pullDx, pullDy);
       if (dist < 4) return false;
+      if (this.guideHint) { this.guideHint.destroy(); this.guideHint = null; }
 
       const clamped = Math.min(dist, CFG.physics.maxPullRadius);
-      const speed = Math.min(CFG.physics.maxLaunchSpeed, clamped * CFG.physics.launchSpeedScale);
+      const isSuper = this.superCharge >= CFG.physics.superMax;
+      this.isSuperShot = isSuper;
+      if (isSuper) {
+        this.superCharge = 0;
+      }
+
+      const baseSpd = Math.min(CFG.physics.maxLaunchSpeed, clamped * CFG.physics.launchSpeedScale);
+      const speed = isSuper ? Math.min(25, baseSpd * 1.18) : baseSpd;
 
       this.phase = "striking";
       this.isDragging = false;
       this.shotsLeft = Math.max(0, this.shotsLeft - 1);
       this.shotsUsed += 1;
-      this.abilityFiredThisTurn = false;
+      this.turnCombo = 0;
+      this.airSkillUsed = false;
+      this.fireBoostActive = false;
+      this.giantActive = false;
       this.trailPoints = [];
       this.strikeStartAt = this.time.now;
 
       this.activeBall.vx = (-pullDx / dist) * speed;
       this.activeBall.vy = (-pullDy / dist) * speed;
-      this.activeBall.container.setScale(1, 1);
+      this.activeBall.radius = isSuper ? Math.round(this.activeBall.baseRadius * 1.25) : this.activeBall.baseRadius;
+      this.activeBall.container.setScale(isSuper ? 1.25 : 1, isSuper ? 1.25 : 1);
 
-      SFX.launch(false);
+      if (isSuper) {
+        this.spawnRingWave(this.activeBall.x, this.activeBall.y, 120, 0xfacc15);
+        this.spawnFloatingText(this.activeBall.x, this.activeBall.y - 36, "⚡ SUPER 샷!!", "#fef08a", 20);
+      }
+      SFX.launch(isSuper);
       this.emitHudUpdate();
       return true;
     }
 
-    // 구출한 동생들의 자동 심플 고유 능력 (버튼 외울 필요 0!)
-    maybeFireHeroTrait(x, y) {
-      if (this.abilityFiredThisTurn || !this.activeBall) return;
-      const hid = this.activeBall.cfg.id;
-      if (hid === "gwiryeong") {
-        this.abilityFiredThisTurn = true;
-        SFX.friendshipCombo("homing_orbs");
-        const targets = [...this.cages.filter((c) => !c.freed), ...this.enemies.filter((e) => !e.dead)];
-        for (let i = 0; i < 3; i += 1) {
-          const ang = -Math.PI * 0.8 + i * 0.4;
-          const gfx = this.add.circle(x, y, 8, 0x38bdf8, 0.96).setStrokeStyle(2.5, 0xffffff).setDepth(18);
-          this.subProjectiles.push({
-            kind: "homing", gfx, x, y,
-            vx: Math.cos(ang) * 8, vy: Math.sin(ang) * 8,
-            target: targets.length ? targets[i % targets.length] : null,
-            life: 95,
-          });
-        }
-      } else if (hid === "ttungryong") {
-        this.abilityFiredThisTurn = true;
-        SFX.friendshipCombo("donut_burst");
-        for (let i = 0; i < 4; i += 1) {
-          const ang = (Math.PI * 0.5) * i + Math.PI * 0.25;
-          const gfx = this.add.circle(x, y, 9, 0xf472b6, 0.96).setStrokeStyle(2.5, 0xfef08a).setDepth(18);
-          this.subProjectiles.push({
-            kind: "linear", gfx, x, y,
-            vx: Math.cos(ang) * 11, vy: Math.sin(ang) * 11,
-            life: 65,
-          });
-        }
-      }
-    }
-
-    // ===== 💣 TNT 폭발 -> 감옥·쿠키벽돌·악당 한 방에 시원하게 날려버림! =====
     explodeTnt(g) {
       if (g.broken) return;
       g.broken = true;
       this.gimmicksTriggered += 1;
+      this.addComboAndSuper(20, g.x, g.y);
       SFX.tntBoom();
-      this.hitStopUntil = this.time.now + 55;
-      this.cameras.main.shake(220, 0.015);
+      this.hitStopUntil = this.time.now + 60;
+      this.cameras.main.shake(240, 0.016);
       this.spawnRingWave(g.x, g.y, CFG.physics.tntRadius, 0xf97316);
       this.spawnRingWave(g.x, g.y, CFG.physics.tntRadius * 0.65, 0xfef08a);
       this.spawnParticles(g.x, g.y, 0xf97316, 26);
@@ -878,9 +1034,11 @@
       if (g.broken) return;
       g.hp -= dmg;
       this.gimmicksTriggered += 1;
+      this.addComboAndSuper(16, g.x, g.y);
       if (g.hp <= 0) {
         g.broken = true;
         SFX.cookieBreak();
+        this.hitStopUntil = this.time.now + 28;
         this.spawnParticles(g.x, g.y, 0xd97706, 18);
         this.spawnParticles(g.x, g.y, 0xfef3c7, 10);
         if (g.container && g.container.active) g.container.destroy();
@@ -892,19 +1050,27 @@
       }
     }
 
-    damageEnemy(e, dmg = 1) {
+    damageEnemy(e, dmg = 1, isWeakHit = false) {
       if (e.dead) return;
-      e.hp = Math.max(0, e.hp - dmg);
+      const finalDmg = isWeakHit ? dmg + 2 : dmg;
+      e.hp = Math.max(0, e.hp - finalDmg);
       this.redrawEnemyHp(e);
-      SFX.hitEnemy(2, dmg >= 2, false);
-      this.spawnParticles(e.x, e.y, 0xf472b6, 10);
+      this.addComboAndSuper(isWeakHit ? 35 : 22, e.x, e.y);
+      SFX.hitEnemy(this.turnCombo, finalDmg >= 2, isWeakHit);
+      this.spawnParticles(e.x, e.y, isWeakHit ? 0xfacc15 : 0xf472b6, isWeakHit ? 18 : 10);
       this.tweens.add({ targets: e.container, scaleX: 1.24, scaleY: 0.78, duration: 80, yoyo: true });
+
+      if (isWeakHit) {
+        this.hitStopUntil = this.time.now + 55;
+        this.cameras.main.shake(150, 0.012);
+        this.spawnFloatingText(e.x, e.y - 34, `🎯 약점 치명타 -${finalDmg}!`, "#fef08a", 18);
+      }
 
       if (e.hp <= 0) {
         e.dead = true;
         SFX.enemyKill();
-        this.spawnRingWave(e.x, e.y, e.isBoss ? 110 : 68, 0xfacc15);
-        this.spawnParticles(e.x, e.y, 0xfacc15, 18);
+        this.spawnRingWave(e.x, e.y, e.isBoss ? 115 : 68, 0xfacc15);
+        this.spawnParticles(e.x, e.y, 0xfacc15, 20);
         this.tweens.add({
           targets: e.container,
           scale: 1.45,
@@ -922,6 +1088,7 @@
       const step = dtScale / subSteps;
       const r = b.radius;
       const now = this.time.now;
+      const superMult = this.isSuperShot ? 2 : 1;
 
       for (let s = 0; s < subSteps; s += 1) {
         b.x += b.vx * step;
@@ -937,7 +1104,7 @@
           this.spawnParticles(b.x, b.y, 0xfacc15, 4);
         }
 
-        // 1) 감옥 충돌! (핵심 구출 타격!)
+        // 1) 감옥 충돌!
         for (const c of this.cages) {
           if (c.freed) continue;
           const dx = b.x - c.x;
@@ -953,8 +1120,9 @@
             if (dot < 0) { b.vx = (b.vx - 2 * dot * nx) * 0.94; b.vy = (b.vy - 2 * dot * ny) * 0.94; }
             if (now - c.lastHitAt > 120) {
               c.lastHitAt = now;
-              this.damageCage(c, b.cfg.cageDmg || 1);
-              this.maybeFireHeroTrait(b.x, b.y);
+              const fireBonus = this.fireBoostActive ? 2 : 0;
+              this.fireBoostActive = false;
+              this.damageCage(c, (b.cfg.cageDmg || 1) * superMult + fireBonus);
             }
           }
         }
@@ -969,37 +1137,45 @@
           if (dist < minDist) {
             const nx = dist > 0.001 ? dx / dist : 0;
             const ny = dist > 0.001 ? dy / dist : 1;
-            b.x += nx * (minDist - dist + 0.6);
-            b.y += ny * (minDist - dist + 0.6);
             const dot = b.vx * nx + b.vy * ny;
 
             if (g.type === "candy_tnt") {
+              b.x += nx * (minDist - dist + 0.6);
+              b.y += ny * (minDist - dist + 0.6);
               if (dot < 0) { b.vx -= 1.8 * dot * nx; b.vy -= 1.8 * dot * ny; }
               this.explodeTnt(g);
-              this.maybeFireHeroTrait(b.x, b.y);
             } else if (g.type === "cookie_block") {
-              if (dot < 0) { b.vx = (b.vx - 2 * dot * nx) * 0.94; b.vy = (b.vy - 2 * dot * ny) * 0.94; }
-              if (now - g.lastHitAt > 110) {
+              // ⚡ 슈퍼 샷 또는 화염 부스트 중엔 쿠키 벽돌을 단번에 박살내며 관통!
+              const pierce = this.isSuperShot || this.fireBoostActive;
+              if (!pierce) {
+                b.x += nx * (minDist - dist + 0.6);
+                b.y += ny * (minDist - dist + 0.6);
+                if (dot < 0) { b.vx = (b.vx - 2 * dot * nx) * 0.94; b.vy = (b.vy - 2 * dot * ny) * 0.94; }
+              }
+              if (now - g.lastHitAt > 100) {
                 g.lastHitAt = now;
-                this.hitCookieBlock(g, b.cfg.cageDmg || 1);
-                this.maybeFireHeroTrait(b.x, b.y);
+                const dmg = pierce ? 4 : (b.cfg.cageDmg || 1);
+                this.hitCookieBlock(g, dmg);
               }
             } else if (g.type === "bumper") {
-              const newSpd = Math.min(CFG.physics.maxLaunchSpeed * 1.35, Math.max(13, Math.hypot(b.vx, b.vy) * CFG.physics.bumperBoost));
+              b.x += nx * (minDist - dist + 0.6);
+              b.y += ny * (minDist - dist + 0.6);
+              const newSpd = Math.min(CFG.physics.maxLaunchSpeed * 1.38, Math.max(13.5, Math.hypot(b.vx, b.vy) * CFG.physics.bumperBoost));
               b.vx = nx * newSpd;
               b.vy = ny * newSpd;
               if (now - g.lastHitAt > 120) {
                 g.lastHitAt = now;
                 this.gimmicksTriggered += 1;
+                this.addComboAndSuper(12, g.x, g.y);
                 SFX.bumperBoing();
-                this.spawnRingWave(g.x, g.y, 68, 0x38bdf8);
+                this.spawnRingWave(g.x, g.y, 70, 0x38bdf8);
                 this.tweens.add({ targets: g.container, scale: 1.4, duration: 90, yoyo: true });
               }
             }
           }
         }
 
-        // 3) 적 충돌
+        // 3) 적 & 보스 충돌 (보스 회전 약점 🎯 판정!)
         for (const e of this.enemies) {
           if (e.dead) continue;
           const dx = b.x - e.x;
@@ -1015,8 +1191,15 @@
             if (dot < 0) { b.vx = (b.vx - 2 * dot * nx) * 0.95; b.vy = (b.vy - 2 * dot * ny) * 0.95; }
             if (now - e.lastHitAt > 110) {
               e.lastHitAt = now;
-              this.damageEnemy(e, b.cfg.enemyDmg || 1);
-              this.maybeFireHeroTrait(b.x, b.y);
+              let weakHit = false;
+              if (e.cfg.hasWeakpoint) {
+                const wx = e.x + Math.cos(e.weakAngle) * e.radius;
+                const wy = e.y + Math.sin(e.weakAngle) * e.radius;
+                if (Math.hypot(b.x - wx, b.y - wy) <= r + 26) weakHit = true;
+              }
+              const fireBonus = this.fireBoostActive ? 2 : 0;
+              this.fireBoostActive = false;
+              this.damageEnemy(e, (b.cfg.enemyDmg || 1) * superMult + fireBonus, weakHit);
             }
           }
         }
@@ -1030,8 +1213,9 @@
 
       const spd = Math.hypot(b.vx, b.vy);
       if (b.container) {
+        const baseScale = this.giantActive ? 1.38 : this.isSuperShot ? 1.25 : 1;
         const stretch = Math.min(0.22, spd * 0.011);
-        b.container.setScale(1 + stretch, 1 - stretch * 0.65);
+        b.container.setScale(baseScale * (1 + stretch), baseScale * (1 - stretch * 0.65));
       }
     }
 
@@ -1041,29 +1225,17 @@
       if (b) {
         b.vx = 0;
         b.vy = 0;
+        b.radius = b.baseRadius;
         if (b.container) b.container.setScale(1, 1);
-
-        // 나룡이 고유 능력: 멈출 때 주변 쿵! 지진 충격파!
-        if (b.cfg.id === "naryong") {
-          SFX.friendshipCombo("quake_ring");
-          this.spawnRingWave(b.x, b.y, 185, 0x22c55e);
-          this.cages.forEach((c) => {
-            if (!c.freed && Math.hypot(c.x - b.x, c.y - b.y) <= 185 + c.radius) this.damageCage(c, 1);
-          });
-          this.enemies.forEach((e) => {
-            if (!e.dead && Math.hypot(e.x - b.x, e.y - b.y) <= 185 + e.radius) this.damageEnemy(e, 2);
-          });
-          this.gimmicks.forEach((g) => {
-            if (!g.broken && g.type === "cookie_block" && Math.hypot(g.x - b.x, g.y - b.y) <= 185 + g.radius) this.hitCookieBlock(g, 1);
-          });
-        }
       }
+      this.isSuperShot = false;
+      this.fireBoostActive = false;
+      this.giantActive = false;
       this.trailPoints = [];
       this.trailGfx.clear();
 
       if (this.cages.every((c) => c.freed)) return;
 
-      // 악당 방해 턴 체크!
       const actors = [];
       this.enemies.forEach((e) => {
         if (e.dead) return;
@@ -1082,7 +1254,6 @@
       }
     }
 
-    // ===== ⚡ 악당 방해 페이즈 (감옥 수리 +1🔒 또는 샷 뺏기 -1🎯!) =====
     runEnemySabotageTurn(actors) {
       this.phase = "enemy_turn";
       this.enemyTurnStartAt = this.time.now;
@@ -1097,7 +1268,6 @@
           const targetCage = this.cages.find((c) => !c.freed);
 
           if (isHeal && targetCage && targetCage.hp < targetCage.maxHp) {
-            // 감옥 수리 젤리 발사!
             const dx = targetCage.x - e.x;
             const dy = targetCage.y - e.y;
             const d = Math.max(1, Math.hypot(dx, dy));
@@ -1108,7 +1278,6 @@
               targetCage, life: 45,
             });
           } else {
-            // 발사대로 젤리 탄환 발사 -> 남은 샷 -1 방해!
             const tx = CFG.launchSpot.x;
             const ty = CFG.launchSpot.y;
             const dx = tx - e.x;
@@ -1143,6 +1312,7 @@
         return;
       }
       this.turnIndex = (this.turnIndex + 1) % Math.max(1, this.teamCfgs.length);
+      this.turnCombo = 0;
       this.phase = "idle";
       this.spawnActiveLauncher();
       this.emitHudUpdate();
@@ -1153,29 +1323,31 @@
       this.phase = "won";
       if (this.enemyTurnTimer) { this.enemyTurnTimer.remove(false); this.enemyTurnTimer = null; }
       this.telegraphGfx.clear();
+      this.superRingGfx.clear();
       SFX.victory("legend");
 
       const cols = [0xfef08a, 0x34d399, 0x38bdf8, 0xf472b6, 0xc084fc, 0xf97316];
-      for (let i = 0; i < 85; i += 1) {
+      for (let i = 0; i < 95; i += 1) {
         this.confetti.push({
           x: Math.random() * CFG.viewport.width,
           y: -20 - Math.random() * 140,
-          vx: (Math.random() - 0.5) * 2.8,
-          vy: 2.2 + Math.random() * 4,
+          vx: (Math.random() - 0.5) * 3,
+          vy: 2.2 + Math.random() * 4.2,
           w: 7 + Math.random() * 5,
           h: 5 + Math.random() * 4,
           color: cols[i % cols.length],
         });
       }
 
-      const stars = this.shotsLeft >= (this.stageCfg.star3Remain || 3) ? 3 : this.shotsLeft >= 1 ? 2 : 1;
+      const stars = this.shotsLeft >= (this.stageCfg.star3Remain || 2) ? 3 : this.shotsLeft >= 1 ? 2 : 1;
       const capStage = this.stageCfg;
       const capRemain = this.shotsLeft;
+      const capMaxCombo = this.maxComboThisStage;
       this.endDelayTimer = this.time.delayedCall(920, () => {
         this.endDelayTimer = null;
         if (this.phase !== "won") return;
         if (typeof window.onStrikeBattleEnd === "function") {
-          window.onStrikeBattleEnd({ won: true, stage: capStage, shotsLeft: capRemain, stars });
+          window.onStrikeBattleEnd({ won: true, stage: capStage, shotsLeft: capRemain, stars, maxCombo: capMaxCombo });
         }
       });
     }
@@ -1184,13 +1356,14 @@
       if (this.phase === "won" || this.phase === "lost") return;
       this.phase = "lost";
       this.telegraphGfx.clear();
+      this.superRingGfx.clear();
       SFX.defeat();
       const capStage = this.stageCfg;
       this.endDelayTimer = this.time.delayedCall(420, () => {
         this.endDelayTimer = null;
         if (this.phase !== "lost") return;
         if (typeof window.onStrikeBattleEnd === "function") {
-          window.onStrikeBattleEnd({ won: false, stage: capStage, shotsLeft: 0, stars: 0 });
+          window.onStrikeBattleEnd({ won: false, stage: capStage, shotsLeft: 0, stars: 0, maxCombo: this.maxComboThisStage });
         }
       });
     }
@@ -1229,9 +1402,9 @@
       }).setOrigin(0.5).setDepth(26);
       this.tweens.add({
         targets: t,
-        y: y - 40,
+        y: y - 42,
         alpha: 0,
-        duration: 740,
+        duration: 760,
         ease: "Cubic.easeOut",
         onComplete: () => { if (t && t.active) t.destroy(); },
       });
@@ -1248,12 +1421,25 @@
         maxShots: this.maxShots,
         cagesLeft: this.cages.filter((c) => !c.freed).length,
         cagesTotal: this.cages.length,
+        superCharge: this.superCharge,
+        superReady: this.superCharge >= CFG.physics.superMax,
+        turnCombo: this.turnCombo,
+        canTapAirSkill: this.phase === "striking" && !this.airSkillUsed,
       });
     }
 
     update(time, delta) {
       const dtScale = Math.min(2.2, Math.max(0.4, (delta || 16.67) / 16.67));
       this.drawEnemyTelegraphs(time);
+      this.drawSuperRing(time);
+
+      // 보스 회전 약점 업데이트
+      for (const e of this.enemies) {
+        if (!e.dead && e.weakNode) {
+          e.weakAngle = (e.weakAngle || 0) + 0.032 * dtScale;
+          e.weakNode.setPosition(Math.cos(e.weakAngle) * e.radius, Math.sin(e.weakAngle) * e.radius);
+        }
+      }
 
       if (this.phase === "enemy_turn" && this.time.now - this.enemyTurnStartAt > CFG.physics.maxEnemyTurnMs) {
         this.advanceToNextShot();
@@ -1264,8 +1450,10 @@
 
       if (this.phase === "striking" && b && !inHitStop) {
         this.stepBallPhysics(b, dtScale);
-        this.trailPoints.push({ x: b.x, y: b.y, color: b.cfg.ringHex, r: 8, life: 1 });
-        if (this.trailPoints.length > 26) this.trailPoints.shift();
+        const trailCol = this.isSuperShot ? 0xfef08a : this.fireBoostActive ? 0xf97316 : b.cfg.ringHex;
+        const trailR = this.isSuperShot ? 12 : this.fireBoostActive ? 11 : 8;
+        this.trailPoints.push({ x: b.x, y: b.y, color: trailCol, r: trailR, life: 1 });
+        if (this.trailPoints.length > 28) this.trailPoints.shift();
 
         const spd = Math.hypot(b.vx, b.vy);
         const elapsed = this.time.now - this.strikeStartAt;
@@ -1284,17 +1472,15 @@
         b.container.setPosition(b.x, b.y);
       }
 
-      // 궤적 렌더링
       this.trailGfx.clear();
       for (let i = this.trailPoints.length - 1; i >= 0; i -= 1) {
         const pt = this.trailPoints[i];
         pt.life -= 0.055 * dtScale;
         if (pt.life <= 0) { this.trailPoints.splice(i, 1); continue; }
-        this.trailGfx.fillStyle(pt.color, pt.life * 0.65);
+        this.trailGfx.fillStyle(pt.color, pt.life * 0.72);
         this.trailGfx.fillCircle(pt.x, pt.y, pt.r * pt.life);
       }
 
-      // 악당 방해 탄환 (감옥 수리 +1🔒 / 샷 뺏기 -1🎯)
       for (let i = this.enemyProjectiles.length - 1; i >= 0; i -= 1) {
         const ep = this.enemyProjectiles[i];
         ep.life -= dtScale;
@@ -1329,7 +1515,6 @@
         }
       }
 
-      // 구출 동생 자동 능력 탄막 (귀룡이 물방울 / 뚱룡이 도넛)
       for (let i = this.subProjectiles.length - 1; i >= 0; i -= 1) {
         const sp = this.subProjectiles[i];
         sp.life -= dtScale;
@@ -1337,25 +1522,36 @@
           const dx = sp.target.x - sp.x;
           const dy = sp.target.y - sp.y;
           const d = Math.max(1, Math.hypot(dx, dy));
-          sp.vx = sp.vx * 0.84 + (dx / d) * 3.2;
-          sp.vy = sp.vy * 0.84 + (dy / d) * 3.2;
+          sp.vx = sp.vx * 0.84 + (dx / d) * 3.5;
+          sp.vy = sp.vy * 0.84 + (dy / d) * 3.5;
         }
         sp.x += sp.vx * dtScale;
         sp.y += sp.vy * dtScale;
         sp.gfx.setPosition(sp.x, sp.y);
 
         let hit = false;
+        const dmg = sp.dmg || 1;
         for (const c of this.cages) {
-          if (!c.freed && Math.hypot(c.x - sp.x, c.y - sp.y) <= c.radius + 10) {
-            this.damageCage(c, 1);
+          if (!c.freed && Math.hypot(c.x - sp.x, c.y - sp.y) <= c.radius + 11) {
+            this.damageCage(c, dmg);
             hit = true;
             break;
           }
         }
         if (!hit) {
           for (const e of this.enemies) {
-            if (!e.dead && Math.hypot(e.x - sp.x, e.y - sp.y) <= e.radius + 10) {
-              this.damageEnemy(e, 1);
+            if (!e.dead && Math.hypot(e.x - sp.x, e.y - sp.y) <= e.radius + 11) {
+              this.damageEnemy(e, dmg);
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (!hit) {
+          for (const g of this.gimmicks) {
+            if (!g.broken && Math.hypot(g.x - sp.x, g.y - sp.y) <= g.radius + 10) {
+              if (g.type === "candy_tnt") this.explodeTnt(g);
+              else if (g.type === "cookie_block") this.hitCookieBlock(g, dmg);
               hit = true;
               break;
             }
@@ -1369,7 +1565,6 @@
         }
       }
 
-      // 파티클 & 색종이
       this.fxGfx.clear();
       for (let i = this.particles.length - 1; i >= 0; i -= 1) {
         const p = this.particles[i];

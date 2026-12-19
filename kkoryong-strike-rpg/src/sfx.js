@@ -107,6 +107,23 @@
       tone(isSS ? 340 : 240, 0.22, "sawtooth", isSS ? 0.28 : 0.2, 0, isSS ? 1040 : 620);
       noise(0.12, isSS ? 0.24 : 0.12, 0, 2200);
     },
+    airSkill(heroId) {
+      if (heroId === "kkoryong") {
+        tone(380, 0.24, "sawtooth", 0.28, 0, 1280);
+        noise(0.18, 0.26, 0, 2800);
+      } else if (heroId === "gwiryeong") {
+        [660, 880, 1174].forEach((f, i) => tone(f, 0.12, "sine", 0.22, i * 0.04, f * 1.3));
+      } else if (heroId === "naryong") {
+        tone(125, 0.34, "sawtooth", 0.3, 0, 40);
+        noise(0.28, 0.28, 0, 800);
+      } else {
+        tone(220, 0.2, "triangle", 0.28, 0, 680);
+        noise(0.2, 0.24, 0.04, 1800);
+      }
+    },
+    superReady() {
+      [523, 659, 784, 1046, 1568].forEach((f, i) => tone(f, 0.16, "triangle", 0.24, i * 0.05));
+    },
     wallBounce() {
       tone(380, 0.055, "triangle", 0.14, 0, 210);
     },

@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 구출 대작전!</title>
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
   <div id="game-stage"></div>
 
-  <!-- ===== 초미니멀 상단 HUD (딱 목표 + 남은 샷 + 버튼 3개!) ===== -->
+  <!-- ===== 초미니멀 상단 HUD (모바일 세로·가로 1줄 완벽!) ===== -->
   <header class="hud-top">
     <div class="hud-left">
       <div class="goal-pill">
@@ -20,21 +20,48 @@
     </div>
 
     <div class="hud-right">
-      <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️ 스테이지</button>
+      <button id="btn-open-agit" class="hud-btn btn-agit" type="button">🏠 아지트 <b id="hud-agit-count">0/5</b></button>
+      <button id="btn-open-map" class="hud-btn btn-map" type="button" title="스테이지 지도">🗺️</button>
       <button id="btn-retry" class="hud-btn btn-icon" type="button" title="다시하기">🔄</button>
       <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="소리/BGM">🔊</button>
     </div>
   </header>
 
   <div id="hud-alert" class="hud-alert" hidden>⚡ 악당 방해 중!</div>
+  <div id="hud-combo" class="hud-combo" hidden>🔥 2 COMBO!</div>
 
-  <!-- ===== 하단 초미니멀 차례 표시 (보드 94% 탁 트임!) ===== -->
+  <!-- ===== 하단 직관 차례 / 공중 탭 스킬 & 슈퍼 배지 ===== -->
   <footer class="hud-bottom">
-    <div class="turn-pill">
+    <button id="turn-pill" class="turn-pill" type="button">
       <img id="turn-hero-img" src="assets/kkoryong/kkoryong.png" alt="꼬룡이" />
-      <span id="turn-hero-text">꼬룡이 · 감옥·벽돌 2배 파괴!</span>
+      <span id="turn-hero-text">꼬룡이 · 날아갈 때 탭 👉 🔥화염 돌진!</span>
+    </button>
+    <div id="super-pill" class="super-pill">
+      <span id="super-pill-text">⚡ SUPER 0%</span>
     </div>
   </footer>
+
+  <!-- ===== 🏠 쿠키런 킹덤/로얄매치식 꼬룡이 4형제 아지트 파티룸 모달 ===== -->
+  <div id="agit-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-wide">
+      <div class="modal-head modal-head-agit">
+        <h2>🏠 꼬룡이 4형제 파티 아지트 (<span id="agit-progress-txt">0/5</span>)</h2>
+        <button id="btn-close-agit" class="modal-close" type="button">✕</button>
+      </div>
+      <div class="agit-stage-wrap">
+        <div class="agit-sky">
+          <div class="agit-stars-badge">⭐ 총 별 <b id="agit-total-stars">0</b>개</div>
+          <div id="agit-decor-row" class="agit-decor-row"></div>
+          <div id="agit-heroes-row" class="agit-heroes-row"></div>
+        </div>
+      </div>
+      <div id="agit-decor-list" class="agit-decor-list"></div>
+      <div class="modal-foot">
+        <span class="foot-tip">🥚 동생을 구출하고 별 상자를 열면 아지트 가구가 하나씩 완성돼요!</span>
+        <button id="btn-agit-play" class="btn-go-sm" type="button">🚀 구출하러 가기</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ===== 🗺️ 구출 현황 & 스테이지 선택 모달 ===== -->
   <div id="map-modal" class="modal-backdrop" hidden>
@@ -44,18 +71,18 @@
         <button id="btn-close-map" class="modal-close" type="button">✕</button>
       </div>
       <div class="roster-wrap">
-        <div class="roster-title">💖 구출한 꼬룡이 가족 (동생을 구출하면 다음 탄부터 내 편으로 합류!)</div>
+        <div class="roster-title">💖 구출한 꼬룡이 가족 (구출할수록 다음 판 팀에 합류!)</div>
         <div id="rescue-roster" class="rescue-roster"></div>
       </div>
       <div id="map-stage-list" class="map-stage-list"></div>
       <div class="modal-foot">
-        <span class="foot-tip">🎯 당겨서 튕겨 감옥을 와장창 깨면 동생을 구출해요!</span>
+        <span class="foot-tip">🎯 당겨서 쏘고, 날아갈 때 화면 탭 = 고유 스킬 발동!</span>
         <button id="btn-reset-save" class="btn-danger-sm" type="button">처음부터</button>
       </div>
     </div>
   </div>
 
-  <!-- ===== 🎉 구출 성공 / 다시도전 모달 ===== -->
+  <!-- ===== 🎉 구출 성공 + ⭐ 브롤스타즈식 3탭 별 상자 모달 ===== -->
   <div id="result-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-result">
       <div id="result-badge" class="result-badge">🎉 구출 성공!!</div>
@@ -63,14 +90,26 @@
       <div id="result-portrait-wrap" class="result-portrait-wrap"></div>
       <h2 id="result-title" class="result-title">귀룡이 구출 성공!!</h2>
       <p id="result-sub" class="result-sub"></p>
+
+      <!-- ⭐ 브롤스타즈식 3탭 별 상자 (톡! 톡! 톡! 등급업 팡!!) -->
+      <div id="chest-zone" class="chest-zone" hidden>
+        <button id="btn-tap-chest" class="chest-btn" type="button">
+          <span id="chest-emoji" class="chest-emoji">🎁</span>
+          <span id="chest-label" class="chest-label">⭐ 별 상자 3번 톡톡! (0/3)</span>
+        </button>
+      </div>
+
+      <!-- 상자 개봉 후 아지트 가구 설치 축하 배너 -->
+      <div id="decor-reward-box" class="decor-reward-box" hidden></div>
+
       <div id="result-actions" class="result-actions"></div>
     </div>
   </div>
 
-  <script src="src/config.js?v=6"></script>
-  <script src="src/storage.js?v=6"></script>
-  <script src="src/sfx.js?v=6"></script>
-  <script src="src/scene.js?v=6"></script>
-  <script src="src/ui.js?v=6"></script>
+  <script src="src/config.js?v=7"></script>
+  <script src="src/storage.js?v=7"></script>
+  <script src="src/sfx.js?v=7"></script>
+  <script src="src/scene.js?v=7"></script>
+  <script src="src/ui.js?v=7"></script>
 </body>
 </html>
