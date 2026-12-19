@@ -418,6 +418,7 @@ html, body {
   border-color: #fef08a;
   color: #ffffff;
 }
+.hud-hint[hidden] { display: none !important; }
 
 /* 3초 스토리 동기부여 말풍선 배너 */
 .story-banner {

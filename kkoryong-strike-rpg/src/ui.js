@@ -154,15 +154,14 @@
     }
 
     hudHint.classList.toggle("is-danger", info.phase === "enemy_turn");
-    const actCfg = CFG.heroes.find((h) => h.id === info.activeHeroId);
     if (info.phase === "enemy_turn") {
-      hudHint.textContent = "⚡ 악당 반격 중!! 젤리 탄환과 보스 공격을 조심해요!";
-    } else if (info.phase === "striking" && actCfg) {
-      hudHint.textContent = `🚀 ${actCfg.name} 슝~! 💣폭탄·🍪벽돌을 깨고 친구와 합동기 팡팡!`;
-    } else if (actCfg) {
-      hudHint.textContent = `${actCfg.name} 차례! 빨간 경고(!) 악당부터 튕겨서 혼내주세요!`;
+      hudHint.hidden = false;
+      hudHint.textContent = "⚡ 악당 반격 중!";
+    } else if (info.ssArmed) {
+      hudHint.hidden = false;
+      hudHint.textContent = "🔥 필살기 준비 완료! 당겨서 쏘세요!";
     } else {
-      hudHint.textContent = info.stage.hint;
+      hudHint.hidden = true;
     }
 
     btnStrikeShot.classList.remove("is-ready", "is-armed");
@@ -459,7 +458,7 @@
       card.innerHTML = `
         <div>
           <div class="pu-name">${unlocked ? `${tr ? tr.icon : ""} ${st.name}` : `🔒 ${st.name}`}</div>
-          <div class="pu-sub">보상: 💰${st.rewards.coins} + ⭐${st.rewards.stars} + 🎁캡슐</div>
+          <div class="pu-sub">${st.gimmickTag ? `<b>${st.gimmickTag}</b> · ` : ""}💰${st.rewards.coins} + ⭐${st.rewards.stars} + 🎁캡슐</div>
         </div>
         <span style="font-size:12px;font-weight:900;color:${bestStars > 0 ? "#d97706" : "#059669"}">
           ${bestStars > 0 ? "⭐".repeat(bestStars) + "☆".repeat(3 - bestStars) : unlocked ? "출발!" : "잠김"}

@@ -376,8 +376,7 @@
       }).setOrigin(0.5);
       cont.add(badgeTxt);
 
-      const elIcon = CFG.elements[hCfg.element].icon;
-      const nameTag = this.add.text(0, r + 11, `${elIcon}${hCfg.name}`, {
+      const nameTag = this.add.text(0, r + 11, hCfg.name, {
         fontFamily: "Pretendard, sans-serif",
         fontSize: "10.5px",
         fontStyle: "bold",
@@ -477,7 +476,7 @@
 
       const hpGfx = this.add.graphics();
       cont.add(hpGfx);
-      const nameTxt = this.add.text(0, -r - 22, `${elCfg.icon}${eDef.name}`, {
+      const nameTxt = this.add.text(0, -r - 22, eDef.name, {
         fontFamily: "Pretendard, sans-serif",
         fontSize: isBoss ? "11.5px" : "10px",
         fontStyle: "bold",
@@ -756,10 +755,8 @@
         act.sp = 0;
         this.ssArmed = false;
         this.spawnRingWave(act.x, act.y, 138, 0xfacc15);
-        this.spawnFloatingText(act.x, act.y - 36, act.cfg.ssName, "#fef08a", 20);
+        this.spawnFloatingText(act.x, act.y - 36, act.cfg.ssName, "#fef08a", 19);
         this.cameras.main.shake(170, 0.01);
-      } else {
-        this.spawnFloatingText(act.x, act.y - 34, act.cfg.shout, "#ffffff", 13);
       }
 
       SFX.launch(usingSS);
@@ -771,9 +768,7 @@
       if (!this.feverActive && this.comboCount >= CFG.physics.feverThreshold) {
         this.feverActive = true;
         SFX.feverStart();
-        this.spawnRingWave(x, y, 160, 0xfacc15);
-        this.spawnFloatingText(480, 140, "🔥 피버 타임! 파워 1.4배!!", "#fef08a", 22);
-        this.cameras.main.shake(140, 0.008);
+        this.spawnRingWave(x, y, 130, 0xfacc15);
       }
     }
 
@@ -1022,9 +1017,8 @@
       const bossMult = enemy.isBoss ? act.stats.bossBonusMult : 1.0;
 
       const dmg = Math.max(20, Math.round(act.stats.atk * elMult * ssMult * feverMult * comboBonus * weakMult * bossMult));
-      const pop = CFG.comicPops[Math.floor(Math.random() * CFG.comicPops.length)];
-      const label = isWeak ? `⭐대박! ${dmg}` : this.feverActive ? `🔥피버! ${dmg}` : `${pop} ${dmg}`;
-      const col = isWeak ? "#fde047" : this.feverActive ? "#fb923c" : "#ffffff";
+      const label = isWeak ? `⭐ ${dmg}` : `${dmg}`;
+      const col = isWeak ? "#fde047" : "#ffffff";
 
       if (isWeak || act.isUsingSS) {
         this.hitStopUntil = now + 45; // 쫀득한 45ms 히트스톱!
@@ -1113,9 +1107,13 @@
       this.redrawEnemyHp(enemy);
 
       SFX.hitEnemy(this.comboCount, isBig, isBig);
-      this.spawnParticles(enemy.x, enemy.y, isBig ? 0xfacc15 : 0xf472b6, isBig ? 16 : 9);
-      this.spawnFloatingText(enemy.x + (Math.random() - 0.5) * 24, enemy.y - 24, label, color, isBig ? 18 : 14);
-      if (isBig) this.cameras.main.shake(130, 0.008);
+      this.spawnParticles(enemy.x, enemy.y, isBig ? 0xfacc15 : 0xf472b6, isBig ? 14 : 7);
+      const nowPop = this.time.now;
+      if (isBig || !enemy.lastPopupAt || nowPop - enemy.lastPopupAt >= 150) {
+        enemy.lastPopupAt = nowPop;
+        this.spawnFloatingText(enemy.x + (Math.random() - 0.5) * 18, enemy.y - 24, label, color, isBig ? 18 : 14);
+      }
+      if (isBig) this.cameras.main.shake(120, 0.007);
 
       const cont = enemy.container;
       this.tweens.add({ targets: cont, scaleX: 1.26, scaleY: 0.76, duration: 80, yoyo: true });
@@ -1278,10 +1276,9 @@
       this.cameras.main.shake(150, 0.009);
 
       if (targetHero && targetHero.container && targetHero.container.active) {
-        this.spawnParticles(targetHero.x, targetHero.y, 0xef4444, 12);
-        const pop = CFG.hurtPops[Math.floor(Math.random() * CFG.hurtPops.length)];
-        this.spawnFloatingText(targetHero.x, targetHero.y - 32, `${pop} -${dmg}`, "#fca5a5", 16);
-        this.tweens.add({ targets: targetHero.container, scaleX: 1.25, scaleY: 0.78, duration: 90, yoyo: true });
+        this.spawnParticles(targetHero.x, targetHero.y, 0xef4444, 10);
+        this.spawnFloatingText(targetHero.x, targetHero.y - 30, `-${dmg}`, "#fca5a5", 17);
+        this.tweens.add({ targets: targetHero.container, scaleX: 1.24, scaleY: 0.78, duration: 90, yoyo: true });
       }
 
       this.emitHudUpdate();
