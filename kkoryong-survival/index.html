@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <canvas id="surv-canvas"></canvas>
+
+  <!-- ===== 🔫 Duck Survival 스타일 프로 HUD (플레이 중 표시) ===== -->
+  <div id="hud-layer" class="hud-layer" hidden>
+    <!-- 좌상단: 영웅 초상화 + Lv + ❤️ HP + ⚡ 에너지 바 -->
+    <div class="hud-hero-box">
+      <div class="hero-avatar-ring">
+        <img id="hud-hero-img" src="assets/kkoryong/kkoryong.png" alt="꼬룡이" />
+        <span id="hud-lv-badge" class="lv-badge">Lv.1</span>
+      </div>
+      <div class="hero-bars">
+        <div class="bar-row hp-row">
+          <span class="bar-ico">❤️</span>
+          <div class="bar-track">
+            <div id="hud-hp-fill" class="bar-fill hp-fill" style="width:100%"></div>
+            <span id="hud-hp-txt" class="bar-txt">4800 / 4800</span>
+          </div>
+        </div>
+        <div class="bar-row en-row">
+          <span class="bar-ico">⚡</span>
+          <div class="bar-track">
+            <div id="hud-en-fill" class="bar-fill en-fill" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="wave-mini">
+          <span id="hud-wave">WAVE 1</span> · ⏱️ <b id="hud-time">00:00</b> · 💀 <b id="hud-kills">0</b>
+        </div>
+      </div>
+    </div>
+
+    <!-- 우상단: 실시간 적 탐지 레이더 미니맵 + 소리 버튼 -->
+    <div class="hud-radar-box">
+      <div class="radar-wrap">
+        <span class="radar-n">N</span>
+        <canvas id="radar-canvas" width="92" height="92"></canvas>
+      </div>
+      <div class="radar-btns">
+        <button id="btn-sfx" class="mini-round-btn" type="button" title="소리/BGM">🔊</button>
+        <button id="btn-lobby-back" class="mini-round-btn" type="button" title="영웅 선택">🏠</button>
+      </div>
+    </div>
+
+    <!-- 좌하단: 360° 가상 조이스틱 -->
+    <div id="joystick-zone" class="joystick-zone">
+      <div id="joy-base" class="joy-base">
+        <span class="joy-arr arr-u">▲</span>
+        <span class="joy-arr arr-d">▼</span>
+        <span class="joy-arr arr-l">◀</span>
+        <span class="joy-arr arr-r">▶</span>
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+    </div>
+
+    <!-- 우하단: 🏃 대시 + 🎯 화염방사/사격 오버드라이브 버튼 -->
+    <div class="action-cluster">
+      <button id="btn-dash" class="act-btn act-dash" type="button">
+        <span>🏃</span>
+      </button>
+      <button id="btn-fire" class="act-btn act-fire" type="button">
+        <span>🎯</span>
+      </button>
+    </div>
+
+    <!-- 하단 중앙: 장착 스킬 3슬롯 + 세그먼트 노란 EXP 바 -->
+    <div class="bottom-exp-dock">
+      <div id="skill-slots" class="skill-slots"></div>
+      <div class="exp-bar-wrap">
+        <span class="exp-tag">EXP</span>
+        <div class="exp-track">
+          <div id="hud-exp-fill" class="exp-fill" style="width:0%"></div>
+        </div>
+        <span id="hud-exp-txt" class="exp-pct">Lv.1 (0%)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ❄️ 로비 / 영웅 선택 오버레이 ===== -->
+  <div id="lobby-modal" class="modal-backdrop">
+    <div class="modal-card lobby-card">
+      <div class="lobby-tag">❄️ 3D 쿼터뷰 실시간 로그라이크 서바이벌</div>
+      <h1 class="lobby-title">꼬룡이 서바이벌!</h1>
+      <div class="lobby-records">
+        <span>💀 최다 처치 <b id="rec-kills">0</b></span>
+        <span>⏱️ 최장 생존 <b id="rec-time">00:00</b></span>
+        <span>⭐ 최고 Lv.<b id="rec-lv">1</b></span>
+      </div>
+
+      <div id="hero-grid" class="hero-grid"></div>
+      <div id="hero-desc" class="hero-desc"></div>
+
+      <button id="btn-start" class="btn-start-big" type="button">🔥 서바이벌 출격!!</button>
+      <div class="ctrl-tip">🕹️ 이동: 좌측 조이스틱 (PC: WASD/방향키) · 🎯 꾹 누르면 화염 오버드라이브 · 🏃 대시(Shift)</div>
+    </div>
+  </div>
+
+  <!-- ===== ⚡ 레벨업 3택1 로그라이크 스킬 선택 모달 ===== -->
+  <div id="levelup-modal" class="modal-backdrop" hidden>
+    <div class="modal-card levelup-card">
+      <div class="lvup-badge">⚡ LEVEL UP!</div>
+      <h2 id="lvup-title" class="lvup-title">Lv.2 도달! 스킬을 고르세요!</h2>
+      <div id="lvup-choices" class="lvup-choices"></div>
+    </div>
+  </div>
+
+  <!-- ===== 💀 전투 종료 결과 모달 ===== -->
+  <div id="gameover-modal" class="modal-backdrop" hidden>
+    <div class="modal-card gameover-card">
+      <div id="go-best-badge" class="lvup-badge" hidden>🎉 NEW BEST RECORD!!</div>
+      <h2 class="go-title">❄️ 전투 결과</h2>
+      <div class="go-stats">
+        <div class="go-stat"><span>💀 처치 수</span><b id="go-kills">0</b></div>
+        <div class="go-stat"><span>⏱️ 생존 시간</span><b id="go-time">00:00</b></div>
+        <div class="go-stat"><span>⭐ 달성 레벨</span><b id="go-lv">Lv.1</b></div>
+        <div class="go-stat"><span>🌊 도달 웨이브</span><b id="go-wave">WAVE 1</b></div>
+      </div>
+      <div class="go-actions">
+        <button id="btn-retry" class="btn-start-big" type="button">🔄 바로 다시 출격!</button>
+        <button id="btn-change-hero" class="btn-sec" type="button">🐉 영웅 변경</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/config.js?v=1"></script>
+  <script src="src/storage.js?v=1"></script>
+  <script src="src/sfx.js?v=1"></script>
+  <script src="src/engine.js?v=1"></script>
+  <script src="src/ui.js?v=1"></script>
+</body>
+</html>
