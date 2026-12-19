@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>꼬룡이 구출대 RPG · 물리 손맛 × 성장 육성</title>
+  <link rel="stylesheet" href="styles.css?v=2" />
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body>
+  <div id="game-stage"></div>
+
+  <!-- ===== 상단 플로팅 HUD ===== -->
+  <header class="hud-top">
+    <div class="hud-left">
+      <div class="brand-pill">
+        <svg class="egg-crest" viewBox="0 0 32 32" aria-hidden="true">
+          <defs>
+            <linearGradient id="eggGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="55%" stop-color="#34d399"/>
+              <stop offset="100%" stop-color="#047857"/>
+            </linearGradient>
+          </defs>
+          <path d="M16 3 C23 3 27 12 27 20 C27 26.5 22.5 30 16 30 C9.5 30 5 26.5 5 20 C5 12 9 3 16 3 Z" fill="url(#eggGrad)" stroke="#facc15" stroke-width="2"/>
+          <circle cx="13" cy="14" r="3" fill="#fef9c3" opacity="0.85"/>
+          <circle cx="20" cy="21" r="2.2" fill="#fde047" opacity="0.8"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-title">꼬룡이 구출대 RPG</span>
+          <span id="hud-stage-name" class="stage-sub">1. 삼각 벌집 오두막</span>
+        </div>
+      </div>
+
+      <span id="hud-targets" class="target-pill">🔒 1개 남음</span>
+    </div>
+
+    <div class="hud-right">
+      <div class="res-strip">
+        <span class="res-pill" title="코인">💰 <b id="res-coins">120</b></span>
+        <span class="res-pill" title="별 재화">⭐ <b id="res-stars">2</b></span>
+        <span class="res-pill power-pill" title="총 파괴력">⚔️ <b id="res-power">120</b></span>
+      </div>
+      <div class="top-btn-group">
+        <button id="btn-open-growth" class="hud-btn btn-forge" type="button">
+          ⚔️ 성장·장착
+          <span id="growth-dot" class="notify-dot" hidden></span>
+        </button>
+        <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️ 맵</button>
+        <button id="btn-retry" class="hud-btn btn-icon" type="button" title="다시 도전">🔄</button>
+        <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="효과음">🔊</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 상단 힌트 리본 ===== -->
+  <div id="hud-hint" class="hud-hint">💡 과일을 골라 쏘고, 공중에서 필살기(포도 산탄 분열!)를 터뜨리세요!</div>
+
+  <!-- ===== 하단 과일 선택 도크 + 장착 꼬룡이 미니바 + 공중 필살기 버튼 ===== -->
+  <footer class="hud-bottom">
+    <div class="bottom-left-group">
+      <div id="ammo-dock" class="party-dock" aria-label="과일 탄약 선택"></div>
+      <button id="equip-mini-bar" class="equip-mini-bar" type="button" title="장착한 꼬룡이 변경">
+        <span class="equip-mini-title">장착 꼬룡이</span>
+        <span id="equip-mini-icons" class="equip-mini-icons"></span>
+      </button>
+    </div>
+
+    <div class="skill-dock">
+      <button id="btn-active-skill" class="skill-trigger-btn" type="button" disabled>
+        <span class="skill-btn-badge">공중 탭</span>
+        <span id="skill-btn-label" class="skill-btn-label">⚡ 발사 후 스킬 발동!</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ===== ⚔️ 리니지 메타 성장 & 꼬룡이 장착 허브 모달 ===== -->
+  <div id="growth-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div class="modal-title-row">
+          <h2>⚔️ 성장 · 과일 진화 · 꼬룡이 장착</h2>
+          <span class="modal-res-inline">💰 <b id="modal-coins">0</b> · ⭐ <b id="modal-stars">0</b> · 🪵 슬링샷 <b id="modal-sling">+0</b> · ⚔️ <b id="modal-power">0</b></span>
+        </div>
+        <button id="btn-close-growth" class="modal-close" type="button">✕</button>
+      </div>
+
+      <div class="forge-tabs">
+        <button class="forge-tab is-active" data-tab="dragons" type="button">🐉 꼬룡이 장착·진화 (장비)</button>
+        <button class="forge-tab" data-tab="fruits" type="button">🍎🍇🍩 과일 레벨업·진화</button>
+        <button class="forge-tab" data-tab="slingshot" type="button">🪵 슬링샷 강화 (+0~+10)</button>
+      </div>
+
+      <div id="growth-body" class="growth-body"></div>
+    </div>
+  </div>
+
+  <!-- ===== 🗺️ 스테이지 맵 모달 ===== -->
+  <div id="map-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-medium">
+      <div class="modal-head">
+        <h2>🗺️ 월드 1 · 구출 & 코인 파밍 스테이지</h2>
+        <button id="btn-close-map" class="modal-close" type="button">✕</button>
+      </div>
+      <div id="map-stage-list" class="map-stage-list"></div>
+      <div class="modal-foot">
+        <span class="foot-tip">💡 깬 스테이지를 다시 깨면 코인·별을 모아 과일·슬링샷을 더 세게 키울 수 있어요!</span>
+        <button id="btn-reset-save" class="btn-danger-sm" type="button">세이브 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 🎉 구출 결과 & 성장 재화 보상 모달 ===== -->
+  <div id="result-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-result">
+      <div id="result-badge" class="result-beam-badge">🎉 구출 성공!!</div>
+      <img id="result-dragon-img" class="result-dragon-img" src="" alt="" hidden />
+      <h2 id="result-title" class="result-title">꼬룡이 구출 완료!</h2>
+      <p id="result-sub" class="result-sub"></p>
+      <div id="result-rewards" class="result-rewards"></div>
+      <div id="result-actions" class="result-actions"></div>
+    </div>
+  </div>
+
+  <script src="src/config.js?v=2"></script>
+  <script src="src/storage.js?v=2"></script>
+  <script src="src/sfx.js?v=2"></script>
+  <script src="src/scene.js?v=2"></script>
+  <script src="src/ui.js?v=2"></script>
+</body>
+</html>
