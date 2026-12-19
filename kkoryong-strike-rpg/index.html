@@ -3,118 +3,74 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>꼬룡이 스트라이크 · 황금 간식 대작전!</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <title>꼬룡이 구출 대작전!</title>
+  <link rel="stylesheet" href="styles.css?v=6" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
   <div id="game-stage"></div>
 
-  <!-- ===== 진짜 다이어트된 초슬림 상단 HUD (모바일 세로·가로·PC 100% 안 깨짐!) ===== -->
+  <!-- ===== 초미니멀 상단 HUD (딱 목표 + 남은 샷 + 버튼 3개!) ===== -->
   <header class="hud-top">
     <div class="hud-left">
-      <div class="stage-hp-pill">
-        <span id="hud-stage-name" class="stage-tag">1탄</span>
-        <span class="hp-inline">❤️ <b id="hud-hp-num">1200</b></span>
-        <div class="hp-track"><div id="hud-hp-fill" class="hp-fill" style="width:100%"></div></div>
+      <div class="goal-pill">
+        <span id="hud-stage-name" class="stage-tag">1탄 · 귀룡이를 구출하라!</span>
+        <span class="shots-badge">🎯 <b id="hud-shots">6</b>발</span>
       </div>
     </div>
 
     <div class="hud-right">
-      <button id="btn-open-treasure" class="mini-pill treasure-pill" type="button" title="간식 보물함">🏆<b id="res-treasures">0/5</b></button>
-      <span class="mini-pill">💰<b id="res-coins">100</b></span>
-      <span class="mini-pill">⭐<b id="res-stars">2</b></span>
-      <button id="btn-open-powerup" class="hud-btn btn-powerup" type="button">
-        ⭐파워업
-        <span id="powerup-dot" class="notify-dot" hidden></span>
-      </button>
-      <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️지도</button>
+      <button id="btn-open-map" class="hud-btn btn-map" type="button">🗺️ 스테이지</button>
       <button id="btn-retry" class="hud-btn btn-icon" type="button" title="다시하기">🔄</button>
       <button id="btn-sfx" class="hud-btn btn-icon" type="button" title="소리/BGM">🔊</button>
     </div>
   </header>
 
-  <!-- 콤보 & 반격 알림 (필요할 때만 깔끔하게 1줄 등장!) -->
-  <span id="hud-combo-badge" class="combo-badge" hidden>✨ 0 콤보!</span>
-  <div id="hud-hint" class="hud-hint" hidden>⚡ 악당 반격 중!</div>
+  <div id="hud-alert" class="hud-alert" hidden>⚡ 악당 방해 중!</div>
 
-  <!-- 스테이지 시작 1줄 스토리 토스트 (보드를 절대 가리지 않음!) -->
-  <div id="story-banner" class="story-toast" hidden>
-    <span id="story-speaker" class="story-badge">🩷 뚱룡이</span>
-    <span id="story-main" class="story-text">💣폭탄을 맞혀 🍩황금 도넛을 되찾아줘!</span>
-    <button id="btn-story-ok" class="story-x" type="button" aria-label="닫기">✕</button>
-  </div>
-
-  <!-- ===== 하단 초미니멀 UI (거대 4장 카드 도크 전면 삭제 -> 보드 90% 탁 트임!) ===== -->
+  <!-- ===== 하단 초미니멀 차례 표시 (보드 94% 탁 트임!) ===== -->
   <footer class="hud-bottom">
-    <div id="turn-pill" class="turn-pill">
+    <div class="turn-pill">
       <img id="turn-hero-img" src="assets/kkoryong/kkoryong.png" alt="꼬룡이" />
-      <span id="turn-hero-name">꼬룡이 차례</span>
+      <span id="turn-hero-text">꼬룡이 · 감옥·벽돌 2배 파괴!</span>
     </div>
-    <button id="btn-strike-shot" class="ss-btn" type="button" disabled>
-      <span id="ss-btn-label" class="ss-label">✨ 필살기 55%</span>
-    </button>
   </footer>
 
-  <!-- ===== ⭐ 초단순 파워업 모달 (딱 2버튼: 코인 레벨업 + 별 진화!) ===== -->
-  <div id="powerup-modal" class="modal-backdrop" hidden>
-    <div class="modal-card modal-wide">
-      <div class="modal-head">
-        <div class="modal-title-row">
-          <h2>⭐ 꼬룡이 파워업 & 진화!</h2>
-          <span class="modal-res-inline">💰 <b id="pu-coins">0</b> · ⭐ <b id="pu-stars">0</b></span>
-        </div>
-        <button id="btn-close-powerup" class="modal-close" type="button">✕</button>
-      </div>
-      <div id="powerup-feedback" class="powerup-feedback">💰 코인으로 [레벨업!], ⭐ 별로 [진화!]를 눌러 꼬룡이를 강하게 키워요!</div>
-      <div id="powerup-grid" class="powerup-grid"></div>
-    </div>
-  </div>
-
-  <!-- ===== 🗺️ 모험 지도 & 🏆 뚱룡이 보물함 모달 ===== -->
+  <!-- ===== 🗺️ 구출 현황 & 스테이지 선택 모달 ===== -->
   <div id="map-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-wide">
       <div class="modal-head">
-        <h2>🏆 간식 보물함 & 🗺️ 모험 지도</h2>
+        <h2>🥚 꼬룡이 구출 대작전 지도</h2>
         <button id="btn-close-map" class="modal-close" type="button">✕</button>
       </div>
-      <div class="treasure-strip-wrap">
-        <div class="treasure-strip-title">🎯 훔쳐간 <b>전설의 간식 5보물</b>을 되찾으면 4형제 영구 파워업!</div>
-        <div id="treasure-shelf" class="treasure-shelf"></div>
+      <div class="roster-wrap">
+        <div class="roster-title">💖 구출한 꼬룡이 가족 (동생을 구출하면 다음 탄부터 내 편으로 합류!)</div>
+        <div id="rescue-roster" class="rescue-roster"></div>
       </div>
       <div id="map-stage-list" class="map-stage-list"></div>
       <div class="modal-foot">
-        <span class="foot-tip">💡 스테이지마다 새 장난감 기믹이 1개씩 열려요!</span>
+        <span class="foot-tip">🎯 당겨서 튕겨 감옥을 와장창 깨면 동생을 구출해요!</span>
         <button id="btn-reset-save" class="btn-danger-sm" type="button">처음부터</button>
       </div>
     </div>
   </div>
 
-  <!-- ===== 🎉 클리어 (🎁 별 캡슐 3회 톡! 까기!) / 다시도전 결과 모달 ===== -->
+  <!-- ===== 🎉 구출 성공 / 다시도전 모달 ===== -->
   <div id="result-modal" class="modal-backdrop" hidden>
     <div class="modal-card modal-result">
-      <div id="result-badge" class="result-badge">🎉 스테이지 클리어!!</div>
+      <div id="result-badge" class="result-badge">🎉 구출 성공!!</div>
       <div id="result-stars" class="result-stars">⭐⭐⭐</div>
-      <h2 id="result-title" class="result-title">간식을 되찾았어요!</h2>
+      <div id="result-portrait-wrap" class="result-portrait-wrap"></div>
+      <h2 id="result-title" class="result-title">귀룡이 구출 성공!!</h2>
       <p id="result-sub" class="result-sub"></p>
-
-      <div id="capsule-zone" class="capsule-zone" hidden>
-        <button id="btn-capsule-tap" class="capsule-orb" type="button">
-          <span class="capsule-emoji" id="capsule-emoji">🎁</span>
-          <span class="capsule-tier" id="capsule-tier">⭐ 반짝 별 캡슐!</span>
-          <span class="capsule-prompt" id="capsule-prompt">손가락으로 3번 톡!톡! 터뜨려요! (0/3)</span>
-        </button>
-      </div>
-
-      <div id="result-rewards" class="result-rewards"></div>
       <div id="result-actions" class="result-actions"></div>
     </div>
   </div>
 
-  <script src="src/config.js?v=5"></script>
-  <script src="src/storage.js?v=5"></script>
-  <script src="src/sfx.js?v=5"></script>
-  <script src="src/scene.js?v=5"></script>
-  <script src="src/ui.js?v=5"></script>
+  <script src="src/config.js?v=6"></script>
+  <script src="src/storage.js?v=6"></script>
+  <script src="src/sfx.js?v=6"></script>
+  <script src="src/scene.js?v=6"></script>
+  <script src="src/ui.js?v=6"></script>
 </body>
 </html>
