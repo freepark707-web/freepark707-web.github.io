@@ -394,12 +394,17 @@
     }
 
     if (info.arc && arcHud) {
-      arcHud.classList.toggle("is-boss", !!info.arc.stageBossSpawned && !info.arc.portalOpen);
-      arcHud.classList.toggle("is-portal", !!info.arc.portalOpen);
-      if (arcActBadge) arcActBadge.textContent = info.arc.actBadge;
-      if (arcDiffPill) arcDiffPill.textContent = `⚡난이도 ${info.arc.diffTier}`;
-      if (arcFill) arcFill.style.width = `${info.arc.progressPct}%`;
-      if (arcNextTxt) arcNextTxt.textContent = info.arc.nextLabel;
+      const hnUi = (CFG && CFG.hudNotices) || {};
+      const showArc = !hnUi.minimalMode || !!hnUi.showArcBarInGame;
+      arcHud.style.display = showArc ? "" : "none";
+      if (showArc) {
+        arcHud.classList.toggle("is-boss", !!info.arc.stageBossSpawned && !info.arc.portalOpen);
+        arcHud.classList.toggle("is-portal", !!info.arc.portalOpen);
+        if (arcActBadge) arcActBadge.textContent = info.arc.actBadge;
+        if (arcDiffPill) arcDiffPill.textContent = `⚡난이도 ${info.arc.diffTier}`;
+        if (arcFill) arcFill.style.width = `${info.arc.progressPct}%`;
+        if (arcNextTxt) arcNextTxt.textContent = info.arc.nextLabel;
+      }
       if (arcMarkers) {
         const sched = info.arc.miniBossScheduleSec || [];
         const spawned = info.arc.spawnedMiniBosses || [];

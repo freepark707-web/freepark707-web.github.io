@@ -7,10 +7,66 @@
   let bgmStep = 0;
   let gemIdx = 0;
   let lastGemAt = 0;
+  let lastHitSfxAt = 0;
+  let lastCritSfxAt = 0;
+  let lastKillSfxAt = 0;
+  let customLoadStarted = false;
+  const customBuffers = { hit: null, crit: null, kill: null };
 
   const GEM_NOTES = [587, 659, 740, 880, 988, 1175, 1319, 1480];
   const BASS = [146, 146, 220, 146, 174, 174, 196, 164];
   const LEAD = [587, 0, 698, 659, 587, 523, 587, 880];
+
+  function getJuiceSfxCfg() {
+    const j = (window.SURV_CONFIG && window.SURV_CONFIG.juice) || {};
+    const s = j.sfx || {};
+    return {
+      enabled: j.enabled !== false && s.enabled !== false,
+      volume: Math.max(0, Math.min(2.0, typeof s.volume === "number" ? s.volume : 1.0)),
+      pitchJitter: Math.max(0, Math.min(0.35, typeof s.pitchJitter === "number" ? s.pitchJitter : 0.12)),
+      minIntervalMs: Math.max(10, Number(s.minIntervalMs) || 36),
+      files: s.files || {},
+    };
+  }
+
+  function jitterMult(j) {
+    return 1 + (Math.random() * 2 - 1) * (j || 0.12);
+  }
+
+  function preloadCustomFiles() {
+    if (customLoadStarted) return;
+    const c = ensureCtx();
+    if (!c) return;
+    const cfg = getJuiceSfxCfg();
+    const files = cfg.files || {};
+    customLoadStarted = true;
+    ["hit", "crit", "kill"].forEach((key) => {
+      const url = files[key];
+      if (!url || typeof url !== "string") return;
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((ab) => (ab ? c.decodeAudioData(ab) : null))
+        .then((buf) => { if (buf) customBuffers[key] = buf; })
+        .catch(() => {});
+    });
+  }
+
+  function playCustomBuffer(key, volScale = 1.0, rate = 1.0) {
+    const buf = customBuffers[key];
+    const c = ensureCtx();
+    if (!buf || !c) return false;
+    const cfg = getJuiceSfxCfg();
+    if (!cfg.enabled || cfg.volume <= 0) return true;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.setValueAtTime(Math.max(0.5, Math.min(2.0, rate)), c.currentTime);
+    const g = c.createGain();
+    g.gain.setValueAtTime(Math.min(1.5, 0.55 * cfg.volume * volScale), c.currentTime);
+    src.connect(g);
+    g.connect(c.destination);
+    src.start(c.currentTime);
+    return true;
+  }
 
   function ensureCtx() {
     if (muted) return null;
@@ -82,22 +138,50 @@
   }
 
   window.SURV_SFX = {
-    unlock() { ensureCtx(); startBgm(); },
+    unlock() { ensureCtx(); preloadCustomFiles(); startBgm(); },
+    reloadCustomFiles() { customLoadStarted = false; preloadCustomFiles(); },
     toggleMute() { muted = !muted; if (muted) stopBgm(); else startBgm(); return muted; },
     flame() { noise(0.08, 0.09, 0, 1400); },
     shoot() { tone(520, 0.07, "triangle", 0.14, 0, 220); },
+    hitEnemy() {
+      const cfg = getJuiceSfxCfg();
+      if (!cfg.enabled || cfg.volume <= 0) return;
+      const now = performance.now();
+      if (now - lastHitSfxAt < cfg.minIntervalMs) return;
+      lastHitSfxAt = now;
+      const p = jitterMult(cfg.pitchJitter);
+      if (playCustomBuffer("hit", 0.85, p)) return;
+      // "퍽/탁!" 짧은 펀치감 타격음 (피치 랜덤으로 반복 지루함 0%)
+      tone(195 * p, 0.055, "triangle", 0.15 * cfg.volume, 0, 68 * p);
+      noise(0.038, 0.11 * cfg.volume, 0, 1850 * p);
+    },
     crit() {
+      const cfg = getJuiceSfxCfg();
+      if (!cfg.enabled || cfg.volume <= 0) return;
+      const now = performance.now();
+      if (now - lastCritSfxAt < cfg.minIntervalMs) return;
+      lastCritSfxAt = now;
+      const p = jitterMult(cfg.pitchJitter * 0.85);
+      if (playCustomBuffer("crit", 1.0, p)) return;
       // 묵직한 저음 펀치 + 쨍한 크리스탈 크리티컬 핑 이중 레이어!
-      tone(160, 0.085, "triangle", 0.22, 0, 48);
-      tone(1240, 0.10, "sawtooth", 0.15, 0, 1980);
-      noise(0.055, 0.14, 0, 2600);
+      tone(160 * p, 0.085, "triangle", 0.22 * cfg.volume, 0, 48 * p);
+      tone(1240 * p, 0.10, "sawtooth", 0.15 * cfg.volume, 0, 1980 * p);
+      noise(0.055, 0.14 * cfg.volume, 0, 2600 * p);
     },
     boom() { tone(140, 0.24, "sawtooth", 0.24, 0, 42); noise(0.22, 0.22, 0, 950); },
     killPop(combo = 1) {
+      const cfg = getJuiceSfxCfg();
+      if (!cfg.enabled || cfg.volume <= 0) return;
+      const now = performance.now();
+      if (now - lastKillSfxAt < Math.max(24, cfg.minIntervalMs * 0.8)) return;
+      lastKillSfxAt = now;
       const step = Math.min(14, Math.max(0, combo - 1));
-      const baseF = 430 + step * 42;
-      tone(baseF, 0.065, "triangle", 0.15, 0, baseF * 1.48);
-      tone(baseF * 1.5, 0.05, "sine", 0.08, 0.015, baseF * 2.0);
+      const p = jitterMult(cfg.pitchJitter * 0.65);
+      if (playCustomBuffer("kill", 1.0, (1 + step * 0.025) * p)) return;
+      const baseF = (430 + step * 40) * p;
+      tone(baseF, 0.068, "triangle", 0.16 * cfg.volume, 0, baseF * 1.5);
+      tone(baseF * 1.5, 0.05, "sine", 0.09 * cfg.volume, 0.015, baseF * 2.05);
+      noise(0.04, 0.09 * cfg.volume, 0, 2200 * p);
     },
     bossKill() {
       // 웅장한 슬로모 베이스 드롭 + 황금 팡파르!

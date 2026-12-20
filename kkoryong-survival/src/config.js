@@ -13,7 +13,211 @@
       dashCost: 35,
       ultCost: 100,
       energyRegen: 16,
-      pickupRadius: 118,
+      pickupRadius: 295,            // 코인/보석 자석 픽업 반경 (기존 118 → 2.5배 확대! 적 근처만 가도 넉넉히 흡입)
+    },
+
+    // ===== 💥 Game Juice (Phase 1 핵심 타격 임팩트) — 모든 강도·on/off·저사양·사운드 경로 100% Config 노출! =====
+    juice: {
+      enabled: true,
+      lowSpecMode: false,           // 저사양 토글: true 시 파티클/스파크/링 상한 45% 축소 + 흔들림 50% 축소
+
+      // 1) 히트 플래시 — 적이 맞으면 순백색으로 0.1초 번쩍
+      hitFlash: {
+        enabled: true,
+        durationSec: 0.10,
+        color: "#ffffff",
+      },
+
+      // 2) 히트스톱 — 타격 순간 짧은 정지 (★ "묵직함"의 핵심! 기본 0.04초)
+      hitStop: {
+        enabled: true,
+        hitSec: 0.018,              // 일반 강타/처치 시 미세 히트스톱
+        critSec: 0.04,              // 크리티컬·핵심 타격 기본 0.04초
+        bossKillSec: 0.085,         // 보스 처치 시 묵직한 정지
+        cooldownSec: 0.095,         // 다단히트 연쇄 끊김 방지 최소 쿨다운
+      },
+
+      // 3) 넉백 — 맞은 적이 공격 방향으로 밀림
+      knockback: {
+        enabled: true,
+        strength: 1.15,             // 세기 배율 (0 = 끄기, 1.0 = 기본, 1.5 = 강함)
+        minPushPx: 9.5,             // 공격 방향 최소 밀림 (px)
+        decayRate: 13.5,            // 부드러운 감속률
+        bossResistance: 0.22,       // 보스 넉백 저항
+      },
+
+      // 4) 적 처치 연출 — 찌그러졌다 "팟!" 터짐 + 풀링 파편
+      deathPop: {
+        enabled: true,
+        durationSec: 0.13,          // 스쿼시 → 팽창 → 팝 지속시간
+        squashX: 1.40,              // 납작 찌그러짐 가로 배율
+        squashY: 0.64,              // 납작 찌그러짐 세로 배율
+        burstParticles: 11,         // 일반 적 처치 파편 수
+        bossBurstParticles: 34,     // 보스 처치 파편 수
+        ringEnabled: true,          // 처치 시 충격파 링 표시
+      },
+
+      // 5) 보석/코인 분출 — 처치 시 톡 튀어나와 → 자석으로 빨려옴
+      gemPop: {
+        enabled: true,
+        popSpeedMin: 2.6,           // 수평 분출 최소 속도
+        popSpeedMax: 5.8,           // 수평 분출 최대 속도
+        popUpVel: 6.4,              // 수직 톡! 튀어오름 초기 속도
+        gravity: 22.0,              // 바운스 중력
+        popDurationSec: 0.34,       // 분출 연출 시간 (이후 자석으로 쫙 흡입!)
+        bonusCoinCount: 2,          // 처치 시 함께 분출되는 코인 알갱이 수 (보스 8개)
+        magnetAccel: 22.0,          // 자석 흡입 가속도 (넓어진 반경에서도 시원하게 쫙 빨려옴)
+      },
+
+      // 6) 데미지 숫자 팝업 — 튀어오름 + 크리티컬 크게·다른 색
+      damageNumbers: {
+        enabled: true,
+        scale: 1.0,                 // 전체 크기 배율 (0.7 ~ 1.5 조절 가능)
+        normalSizePx: 14,           // 일반 데미지 크기
+        critSizePx: 21,             // 크리티컬 데미지 크기
+        normalColor: "#ffffff",     // 일반 색
+        critColor: "#fde047",       // 크리티컬 색 (선명한 황금)
+        critStroke: "#991b1b",      // 크리티컬 외곽선 (진홍)
+        popBounceScale: 1.62,       // 초기 팝인 배율
+        upVel: 3.1,                 // 튀어오름 초기 속도
+        gravity: 7.5,               // 포물선 중력
+      },
+
+      // 7) 타격음 (WebAudio + 랜덤 피치 + ElevenLabs 오디오 파일 교체 경로!)
+      sfx: {
+        enabled: true,
+        volume: 1.0,                // 타격·처치·크리 볼륨 (0.0 ~ 1.5)
+        pitchJitter: 0.12,          // ±12% 랜덤 피치 (반복 지루함 방지)
+        minIntervalMs: 36,          // 다단히트 오디오 겹침 방지 최소 간격
+        // ★ ElevenLabs로 생성한 MP3/WAV 파일 경로를 넣으면 자동 교체 재생! (null = WebAudio 기본)
+        files: {
+          hit: null,                // 예: "assets/sfx/hit_punch.mp3"
+          crit: null,               // 예: "assets/sfx/crit_impact.mp3"
+          kill: null,               // 예: "assets/sfx/kill_pop.mp3"
+        },
+      },
+
+      // 8) 화면 흔들림 (차분한 순간 이벤트 전용 · 강도/지속시간 절반 이하 · 겹침 상한 & 빠른 감쇠 · 위험시 지속 흔들림 OFF!)
+      screenShake: {
+        enabled: true,
+        shakeIntensity: 0.24,       // 흔들림 세기 (기존 0.55 → 절반 이하로 차분하게! 0.0 ~ 2.0)
+        shakeDuration: 0.42,        // 흔들림 지속시간 배율 (기존의 절반 이하! 0.1 ~ 2.0)
+        maxDurationSec: 0.22,       // 흔들림 지속시간 상한 (초) — 여러 이벤트 겹쳐도 길어지지 않음
+        maxShake: 0.34,             // 흔들림 진폭 상한 (3D 유닛; 2D는 maxShake * 12px 상한)
+        cooldownSec: 0.14,          // 연속 흔들림 겹침 방지 쿨다운 (초)
+        decayRate: 14.0,            // 지수 감쇠 속도 (툭! 후 즉시 차분히 정지)
+        dangerShakeEnabled: false,  // 위험시 지속 흔들림 ON/OFF (기본 false: 흔들림은 순간 이벤트에만!)
+      },
+
+      // 9) 오브젝트 풀링 상한 (많은 적에서도 60fps 프레임 유지!)
+      pool: {
+        maxParticles: 110,
+        maxSparks: 56,
+        maxRings: 24,
+        maxDeathPops: 24,
+        maxFloatTexts: 32,
+      },
+    },
+
+    // ===== 🎥 카메라 설정 (부드러운 추적 · 회전 OFF · 높은 3/4 각도 · A/B 비교용 preset 지원!) =====
+    camera: {
+      preset: "smooth_3q",          // "smooth_3q" (신규 부드러운 3/4 고정각) | "legacy" (기존 카메라로 즉시 롤백 비교)
+      damping: 5.2,                 // 따라가기 부드러움 (낮을수록 느긋하게 지연 추적, 권장 3.5 ~ 8.0)
+      tiltDeg: 60,                  // 내려다보는 기울임 각도 (90 = 수직 탑다운, 58~64 = 높은 3/4 각도)
+      height: 31.5,                 // 데스크톱 카메라 높이 (높을수록 시야 넓음)
+      heightLandscape: 29.0,        // 모바일 가로화면 카메라 높이
+      heightPortrait: 35.5,         // 모바일 세로화면 카메라 높이
+      fov: 46,                      // 기본 시야각
+      fovLandscape: 49,             // 모바일 가로 시야각
+      fovPortrait: 50,              // 모바일 세로 시야각
+      zoom: 1.0,                    // 추가 줌 배율 (>1 넓게, <1 가깝게)
+      allowRotation: false,         // 카메라 회전 on/off (기본 false: 방향 고정, 진행방향으로 돌지 않음!)
+      fixedYawDeg: 0,               // 고정 바라보는 방향 (0 = 북쪽 정면 고정)
+      minVisibleRadiusPx: 255,      // ★ 사방 최소 가시 반경 보장 (상/하/좌/우 적이 닿기 전에 화면에 보임!)
+      crowdPullMax: 1.08,           // 적 밀집 시 자동 살짝 줌아웃 상한
+      bossPull: 1.10,               // 보스전 자동 살짝 줌아웃
+    },
+
+    // ===== 🏛️ 스테이지별 공공 랜드마크 배치 (귀여운 로우폴리 배경 장식 · 충돌 0% · 상단 HUD 가림 0% · 위치/크기 100% Config 제어!) =====
+    landmarks: {
+      enabled: true,
+      byStage: {
+        // 1-1 하노이 골드마크: 만다라 분수광장(기존) + 광장 좌측 연꽃 빛 정자
+        goldmark: [
+          { id: "gm_lotus_pavilion", type: "lotus_pavilion", label: "만다라 연꽃 빛 정자", x: 825, y: 535, scale: 1.05, rotY: 0.25, enabled: true },
+        ],
+        // 1-2 하노이: 호안끼엠 거북탑 + 서호 연꽃 정자·붉은 다리
+        hotungmau: [
+          { id: "hn_turtle_tower", type: "turtle_tower", label: "호안끼엠 거북탑", x: 800, y: 545, scale: 1.08, rotY: 0.28, enabled: true },
+          { id: "hn_west_lake", type: "west_lake_bridge", label: "서호·붉은 다리 정자", x: 1495, y: 550, scale: 1.04, rotY: -0.28, enabled: true },
+        ],
+        // 1-3 사파: 계단식 논 언덕 + 판시판 정상 봉우리
+        sapa: [
+          { id: "sp_terraces", type: "rice_terraces", label: "사파 계단식 논", x: 795, y: 545, scale: 1.10, rotY: 0.28, enabled: true },
+          { id: "sp_fansipan", type: "fansipan_peak", label: "판시판 정상 봉우리", x: 1495, y: 545, scale: 1.12, rotY: -0.22, enabled: true },
+        ],
+        // 1-4 달랏: 크레이지하우스풍 동화 나무집 + 수국 꽃밭 정원
+        dalat: [
+          { id: "dl_fairy_house", type: "fairy_house", label: "달랏 동화 나무집", x: 805, y: 545, scale: 1.10, rotY: 0.25, enabled: true },
+          { id: "dl_flower_garden", type: "flower_garden", label: "달랏 수국 꽃밭", x: 1485, y: 555, scale: 1.08, rotY: -0.22, enabled: true },
+        ],
+        // 1-5 냐짱: 회전 해변 대관람차 + 산호 해변 등대
+        nhatrang: [
+          { id: "nt_ferris", type: "ferris_wheel", label: "냐짱 해변 대관람차", x: 795, y: 550, scale: 1.12, rotY: 0.30, enabled: true },
+          { id: "nt_beach_lighthouse", type: "beach_lighthouse", label: "냐짱 산호 해변 등대", x: 1495, y: 550, scale: 1.08, rotY: -0.25, enabled: true },
+        ],
+        // 1-6 호치민: 벤탄시장 시계탑 + 노트르담 성당풍 쌍둥이 첨탑
+        hochiminh: [
+          { id: "hcm_benthan", type: "benthan_clock", label: "벤탄시장 시계탑", x: 800, y: 550, scale: 1.08, rotY: 0.25, enabled: true },
+          { id: "hcm_cathedral", type: "twin_cathedral", label: "붉은 벽돌 쌍둥이 첨탑 성당", x: 1495, y: 550, scale: 1.08, rotY: -0.25, enabled: true },
+        ],
+        // 1-7 푸꾸옥: 해상 케이블카 + 거대 진주 조개
+        phuquoc: [
+          { id: "pq_cable_car", type: "cable_car", label: "푸꾸옥 해상 케이블카", x: 795, y: 550, scale: 1.08, rotY: 0.22, enabled: true },
+          { id: "pq_giant_pearl", type: "giant_pearl", label: "푸꾸옥 거대 진주 조개", x: 1495, y: 555, scale: 1.10, rotY: -0.26, enabled: true },
+        ],
+        // SP 겨울 눈밭 마을: 눈사람 이글루 마을 + 반짝이는 겨울 트리
+        snow: [
+          { id: "sn_igloo", type: "snow_igloo", label: "겨울 눈마을 이글루", x: 805, y: 555, scale: 1.12, rotY: 0.30, enabled: true },
+          { id: "sn_winter_tree", type: "winter_tree", label: "반짝이는 겨울 트리", x: 1485, y: 545, scale: 1.12, rotY: -0.20, enabled: true },
+        ],
+      },
+    },
+
+    // ===== 🗺️ 맵 이동 가능 영역 & 스테이지별 녹지(정원) 충돌 Config (A안: 열기 기본 / B안: 울타리+막힘 즉시 비교!) =====
+    mapCollision: {
+      defaultGreenZoneCollision: false, // 기본 "열기": 잔디/정원/녹지 위 자유 이동! (시각 잔디·조경 나무는 유지)
+      byStage: {
+        goldmark:  { greenZoneCollision: false }, // 1-1 하노이 골드마크 (정원/녹지 자유 이동!)
+        hotungmau: { greenZoneCollision: false }, // 1-2 하노이 호뚱머우
+        sapa:      { greenZoneCollision: false }, // 1-3 사파
+        dalat:     { greenZoneCollision: false }, // 1-4 달랏
+        nhatrang:  { greenZoneCollision: false }, // 1-5 냐짱
+        hochiminh: { greenZoneCollision: false }, // 1-6 호치민
+        phuquoc:   { greenZoneCollision: false }, // 1-7 푸꾸옥
+        snow:      { greenZoneCollision: false }, // SP 눈밭 마을
+      },
+      // 보이는 3D 구조물과 실제 물리 충돌 박스 1:1 정합 (보이지 않는 투명 여백 벽 0%!)
+      shrinkRatio: {
+        building: { w: 0.84, h: 0.84 }, // 빌딩/건물 실제 외벽 정합
+        fence:    { w: 0.86, h: 0.48 }, // 화단/울타리 실제 두께 정합 (슬림화 — 갇힘 방지)
+        prop:     { w: 0.50, h: 0.46 }, // 분수대/파라솔/상자 실제 바닥 크기 정합
+        green:    { w: 0.72, h: 0.72 }, // (B안: greenZoneCollision=true일 때 적용되는 울타리 영역)
+      },
+      showGreenBoundaryWhenSolid: true, // B안(녹지 충돌 ON) 시 3D/2D 울타리 경계 자동 표시 (보이는 것 = 막힌 것 일치!)
+    },
+
+    // ===== 🔕 인게임 설명/알림 미니멀 모드 (화면 가리는 긴 설명 배너·말풍선 도배 차단! 전부 Config 조절 가능!) =====
+    hudNotices: {
+      minimalMode: true,             // true = 핵심 순간만 아주 짧게 표시 (설명 도배 전면 차단!)
+      maxBannerDurationSec: 1.65,    // 배너 최대 유지 시간 상한 (초)
+      showStartBanner: false,        // 출격 직후 긴 시작 설명 배너 OFF
+      showAutoSaveBanner: false,     // 자동저장 완료 배너 OFF
+      showRoutineEvents: false,      // 웨이브/Act/레벨마일스톤/황금오리/피버/무기설명/유물긴설명/미션긴설명 배너 OFF
+      showOrbitTooltip: false,       // 영웅 머리 위 회전무기 긴 알약 툴팁 OFF
+      showMissionWorldLabels: false, // 3D 전투장 한가운데 큰 미션 설명 말풍선 OFF (바닥 링·기둥·상단 1줄만 유지!)
+      showRearWarningBadge: false,   // 하단 "⚠️ 뒤에서 접근!" 텍스트 배지 OFF (엣지 글로우만 유지)
+      showArcBarInGame: false,       // 상단 2층 "기·탐색/난이도/미니보스" 바 숨김 → 시야 넓게 개방!
     },
 
     // ===== 📱 모바일 가로화면 시야/전체화면 & 영웅 가시성 설정 (100% Config 주도!) =====
@@ -34,21 +238,21 @@
       waypointRadiusCompact: 14,        // 모바일 가로 방향표시 크기
     },
 
-    // ===== 🎬 Phase B: 런 기승전결(Arc) & 시간 경과 난이도/미니보스/끝판보스 설정 (100% Config 주도!) =====
+    // ===== 🎬 Phase B: 런 기승전결(Arc) & 시간 경과 난이도/미니보스/끝판보스 설정 (아이도 신나게 깨는 완만한 커브!) =====
     runArc: {
       durationSec: 180,                  // 표준 런 길이 (초)
-      difficultyStepSec: 20,             // 20초마다 난이도 티어 +1 상승
-      hpScalePerStep: 0.16,              // 티어당 적 체력 +16%
-      dmgScalePerStep: 0.09,             // 티어당 적 공격력 +9%
-      spdScalePerStep: 0.04,             // 티어당 이동속도 +4%
-      spawnRateScalePerStep: 0.08,       // 티어당 스폰 속도 가속
-      maxAlivePerStep: 3,                // 티어당 동시 최대 적 +3마리
-      maxAliveCap: 60,                   // 성능 보호 상한선
+      difficultyStepSec: 22,             // 22초마다 난이도 티어 +1 상승
+      hpScalePerStep: 0.10,              // 티어당 적 체력 +10% (기존 16% -> 완만화)
+      dmgScalePerStep: 0.055,            // 티어당 적 공격력 +5.5% (기존 9% -> 완만화)
+      spdScalePerStep: 0.025,            // 티어당 이동속도 +2.5% (기존 4% -> 완만화)
+      spawnRateScalePerStep: 0.06,       // 티어당 스폰 속도 가속
+      maxAlivePerStep: 2,                // 티어당 동시 최대 적 +2마리
+      maxAliveCap: 54,                   // 성능·가독성 보호 상한선
       miniBossScheduleSec: [50, 105],    // 1차·2차 미니보스 출격 시각 (초)
       finalBossTimeSec: 165,             // 끝판 보스 강림 시각 (초) — 3미션+목표레벨 달성 시 조기 소환도 가능!
-      miniBossHpMult: 11.5,              // 일반 적 대비 미니보스 체력 배수
-      miniBossDmgMult: 1.55,             // 일반 적 대비 미니보스 공격력 배수
-      miniBossRewardGold: 110,           // 미니보스 격파 기본 골드
+      miniBossHpMult: 8.0,               // 일반 적 대비 미니보스 체력 배수 (기존 11.5 -> 8.0)
+      miniBossDmgMult: 1.25,             // 일반 적 대비 미니보스 공격력 배수 (기존 1.55 -> 1.25)
+      miniBossRewardGold: 120,           // 미니보스 격파 기본 골드
       acts: [
         { id: "act1", startSec: 0,   badge: "🌱 기 · 탐색",     title: "능력을 모으며 난이도 상승에 대비하세요!", color: "#38bdf8" },
         { id: "act2", startSec: 50,  badge: "⚔️ 승 · 미니보스", title: "1차 미니보스 출현! 격파하고 보물상자를 챙기세요!", color: "#f59e0b" },
@@ -57,14 +261,38 @@
       ],
     },
 
-    // ===== 🌍 월드맵 진출 목표 레벨 & 🐉 영웅 레벨 외형 진화 5단계 (오리지널 4형제 원형 100% 보존 + 3D/2D 오라·왕관·날개!) =====
+    // ===== 🪐 회전 무기 (Orbit Weapon — 회전 수호성! 진짜 공격·Lv.1~5 업그레이드·궤도 표시·XP보석과 100% 시각 차별화!) =====
+    orbitWeapon: {
+      enabled: true,
+      startLv: 1,                     // 출격 시 시작 레벨 (1 = 시작부터 회전 수호성 Lv.1 장착, 0 = 레벨업 획득 시 첫 등장)
+      shape: "star_blade",            // "star_blade" (4날 빛나는 회전 수리검) | "guardian_orb" (글로우 에너지 링 구체) | "mini_dragon" (미니 수호 친구)
+      showTrack: true,                // 공전 궤도(도는 길) 은은히 표시 ON/OFF
+      trackOpacity: 0.30,             // 공전 궤도 투명도
+      firstAppearLabel: "🪐 회전 수호성! 닿는 적 자동 공격!",
+      firstAppearDurationSec: 3.0,    // 첫 등장 라벨/툴팁 표시 시간 (초)
+      countByLv: [2, 3, 4, 5, 6],     // Lv.1~5 회전체 개수 (+1씩 증가)
+      rotSpeedByLv: [3.2, 3.7, 4.3, 4.9, 5.6], // Lv.1~5 회전 속도 (rad/s)
+      radiusByLv: [96, 104, 112, 120, 128],    // Lv.1~5 공전 반경 (px)
+      sizeByLv: [1.0, 1.12, 1.25, 1.38, 1.52], // Lv.1~5 회전체 크기 배율
+      damageByLv: [78, 115, 160, 215, 285],    // Lv.1~5 접촉 데미지
+      hitCooldownSec: 0.24,           // 적별 접촉 피격 쿨다운 (초)
+      // ★ XP 보석(파랑/초록 다이아)·황금코인(노랑 동전)과 색·모양을 완전히 구분한 영웅별 속성 무기 팔레트!
+      colorByHero: {
+        kkoryong:   { core: "#ff6b2b", glow: "#fde047", rim: "#ffffff", track: "#fb923c" }, // 파이어 오렌지 수호별
+        gwiryeong:  { core: "#06b6d4", glow: "#e0f2fe", rim: "#ffffff", track: "#22d3ee" }, // 크리스탈 아이스 블레이드
+        naryong:    { core: "#a855f7", glow: "#f5d0fe", rim: "#ffffff", track: "#c084fc" }, // 성운 바이올렛 수호성
+        ttungryong: { core: "#f43f5e", glow: "#ffe4e6", rim: "#ffffff", track: "#fb7185" }, // 로즈 마그마 수호별
+      },
+    },
+
+    // ===== 🌍 월드맵 진출 목표 레벨 & 🐉 영웅 레벨 외형 진화 5단계 (무기능 장식 구체 제거 → 진짜 공격하는 orbitWeapon으로 일원화!) =====
     worldMapGoalLv: 80,
     heroTiers: [
       { tier: 1, minLv: 1,  scale: 1.00, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8", name: { ko: "🌱 수습 탐험가", vi: "🌱 Thám Hiểm Nhí", en: "🌱 Novice Explorer" } },
-      { tier: 2, minLv: 10, scale: 1.08, crown: 0, wings: 0, orbs: 2, halo: false, color: "#4ade80", name: { ko: "⚡ 전사 각성",   vi: "⚡ Chiến Binh Thức Tỉnh", en: "⚡ Awakened Warrior" } },
-      { tier: 3, minLv: 25, scale: 1.16, crown: 1, wings: 1, orbs: 2, halo: false, color: "#f59e0b", name: { ko: "🔥 기사단장 진화", vi: "🔥 Đội Trưởng Rồng", en: "🔥 Dragon Captain" } },
-      { tier: 4, minLv: 45, scale: 1.24, crown: 2, wings: 2, orbs: 4, halo: false, color: "#c084fc", name: { ko: "👑 영웅 군주 진화", vi: "👑 Vua Rồng Anh Hùng", en: "👑 Heroic Sovereign" } },
-      { tier: 5, minLv: 70, scale: 1.32, crown: 2, wings: 2, orbs: 5, halo: true,  color: "#facc15", name: { ko: "🌟 신화 드래곤 로드", vi: "🌟 Thần Rồng Tối Thượng", en: "🌟 Mythic Dragon Lord" } },
+      { tier: 2, minLv: 10, scale: 1.08, crown: 0, wings: 0, orbs: 0, halo: false, color: "#4ade80", name: { ko: "⚡ 전사 각성",   vi: "⚡ Chiến Binh Thức Tỉnh", en: "⚡ Awakened Warrior" } },
+      { tier: 3, minLv: 25, scale: 1.16, crown: 1, wings: 1, orbs: 0, halo: false, color: "#f59e0b", name: { ko: "🔥 기사단장 진화", vi: "🔥 Đội Trưởng Rồng", en: "🔥 Dragon Captain" } },
+      { tier: 4, minLv: 45, scale: 1.24, crown: 2, wings: 2, orbs: 0, halo: false, color: "#c084fc", name: { ko: "👑 영웅 군주 진화", vi: "👑 Vua Rồng Anh Hùng", en: "👑 Heroic Sovereign" } },
+      { tier: 5, minLv: 70, scale: 1.32, crown: 2, wings: 2, orbs: 0, halo: true,  color: "#facc15", name: { ko: "🌟 신화 드래곤 로드", vi: "🌟 Thần Rồng Tối Thượng", en: "🌟 Mythic Dragon Lord" } },
     ],
 
     // ===== 🌐 3개 국어 다국어 사전 (한국어 / Tiếng Việt / English) =====
@@ -190,13 +418,13 @@
 
     // ===== 📈 우리 꼬룡이 레벨 연동 동적 적 강화 (고레벨에서도 긴장감 & 보상 상승!) =====
     levelScaling: {
-      hpPerHeroLv: 0.12,         // 꼬룡이 Lv +1당 적 체력 +12%
-      dmgPerHeroLv: 0.055,       // 꼬룡이 Lv +1당 적 공격력 +5.5%
-      spdPerHeroLv: 0.015,       // 꼬룡이 Lv +1당 적 이속 +1.5%
-      maxSpdBonus: 0.38,         // 이속 보너스 상한 (+38%)
-      expPerHeroLv: 0.04,        // 꼬룡이 Lv +1당 적 EXP 드롭 +4% (과도한 연속 팝업 방지)
-      goldPerHeroLv: 0.07,       // 꼬룡이 Lv +1당 적 골드 드롭 +7%
-      specialChancePerLv: 0.012, // 꼬룡이 Lv +1당 돌진/저격 변종 확률 +1.2%
+      hpPerHeroLv: 0.075,        // 꼬룡이 Lv +1당 적 체력 +7.5% (기존 12% -> 완만화)
+      dmgPerHeroLv: 0.035,       // 꼬룡이 Lv +1당 적 공격력 +3.5% (기존 5.5% -> 완만화)
+      spdPerHeroLv: 0.010,       // 꼬룡이 Lv +1당 적 이속 +1.0%
+      maxSpdBonus: 0.25,         // 이속 보너스 상한 (+25%)
+      expPerHeroLv: 0.045,       // 꼬룡이 Lv +1당 적 EXP 드롭 +4.5%
+      goldPerHeroLv: 0.08,       // 꼬룡이 Lv +1당 적 골드 드롭 +8%
+      specialChancePerLv: 0.008, // 꼬룡이 Lv +1당 돌진/저격 변종 확률 +0.8%
       milestones: [5, 10, 15, 20, 25, 30],
     },
 
@@ -288,8 +516,8 @@
         unlockLv: 11,
         levelBand: "Lv.11~20",
         bossReqLv: 14,
-        enemyHpMult: 1.45,
-        enemyDmgMult: 1.24,
+        enemyHpMult: 1.24,
+        enemyDmgMult: 1.10,
         clearExpBonus: 1400,
         country: "🇻🇳 베트남 북부 · 하노이",
         name: "호뚱머우 대로 & 메트로 3호선",
@@ -367,8 +595,8 @@
         unlockLv: 21,
         levelBand: "Lv.21~30",
         bossReqLv: 24,
-        enemyHpMult: 1.95,
-        enemyDmgMult: 1.48,
+        enemyHpMult: 1.48,
+        enemyDmgMult: 1.20,
         clearExpBonus: 2600,
         country: "🇻🇳 베트남 북부 고산 · 사파",
         name: "사파 판시판 & 구름 계단논",
@@ -447,8 +675,8 @@
         unlockLv: 31,
         levelBand: "Lv.31~40",
         bossReqLv: 34,
-        enemyHpMult: 2.55,
-        enemyDmgMult: 1.72,
+        enemyHpMult: 1.72,
+        enemyDmgMult: 1.28,
         clearExpBonus: 4200,
         country: "🇻🇳 베트남 중부 고원 · 달랏",
         name: "달랏 꽃의 정원 & 안개 소나무",
@@ -527,8 +755,8 @@
         unlockLv: 41,
         levelBand: "Lv.41~50",
         bossReqLv: 44,
-        enemyHpMult: 3.2,
-        enemyDmgMult: 1.98,
+        enemyHpMult: 1.98,
+        enemyDmgMult: 1.36,
         clearExpBonus: 6400,
         country: "🇻🇳 베트남 중남부 해변 · 냐짱",
         name: "냐짱 에메랄드 산호 해변",
@@ -607,8 +835,8 @@
         unlockLv: 51,
         levelBand: "Lv.51~60",
         bossReqLv: 54,
-        enemyHpMult: 3.95,
-        enemyDmgMult: 2.24,
+        enemyHpMult: 2.24,
+        enemyDmgMult: 1.44,
         clearExpBonus: 9200,
         country: "🇻🇳 베트남 남부 · 호치민",
         name: "호치민 랜드마크81 & 벤탄 야시장",
@@ -622,7 +850,7 @@
         mobImg: "assets/art/enemy_hochiminh_mob.png",
         bossImg: "assets/art/boss_hochiminh.png",
         mobName: "벤탄 네온 드론 냥이",
-        mobTrait: { hpBonus: 1.12, spdMult: 1.16, dashBonus: 0.14, sniperBonus: 0.14 },
+        mobTrait: { hpBonus: 1.04, spdMult: 1.05, dashBonus: 0.07, sniperBonus: 0.07 },
         theme3d: { clearHex: 0x130b29, fogHex: 0x26154a, fogDensity: 0.0042, groundTint: 0xe9e2f8, rimHex: 0x1e1b4b, hemiSky: 0xc4b5fd, hemiGround: 0x2e1065, dirHex: 0xfef08a, particleHex: 0x38bdf8, propStyle: "hochiminh" },
         hasSnow: false,
         foodDrops: [
@@ -687,8 +915,8 @@
         unlockLv: 61,
         levelBand: "Lv.61~70",
         bossReqLv: 64,
-        enemyHpMult: 4.8,
-        enemyDmgMult: 2.52,
+        enemyHpMult: 2.52,
+        enemyDmgMult: 1.54,
         clearExpBonus: 13000,
         country: "🇻🇳 베트남 최남단 진주섬 · 푸꾸옥",
         name: "푸꾸옥 선셋타운 & 키스브릿지",
@@ -702,7 +930,7 @@
         mobImg: "assets/art/enemy_phuquoc_mob.png",
         bossImg: "assets/art/boss_phuquoc.png",
         mobName: "진주 해적 불가사리",
-        mobTrait: { hpBonus: 1.16, spdMult: 1.14, dashBonus: 0.14, sniperBonus: 0.16 },
+        mobTrait: { hpBonus: 1.05, spdMult: 1.06, dashBonus: 0.08, sniperBonus: 0.08 },
         theme3d: { clearHex: 0x3b1734, fogHex: 0x6b2847, fogDensity: 0.0040, groundTint: 0xffe8d6, rimHex: 0x0e7490, hemiSky: 0xfde68a, hemiGround: 0x4c1d4b, dirHex: 0xffb380, particleHex: 0xfef08a, propStyle: "phuquoc" },
         hasSnow: false,
         foodDrops: [
@@ -767,8 +995,8 @@
         unlockLv: 71,
         levelBand: "Lv.71~80+",
         bossReqLv: 74,
-        enemyHpMult: 5.8,
-        enemyDmgMult: 2.85,
+        enemyHpMult: 2.85,
+        enemyDmgMult: 1.66,
         clearExpBonus: 18000,
         country: "❄️ 스페셜 설원",
         name: "겨울 눈밭 마을",
@@ -1121,16 +1349,17 @@
       {
         id: "orbit",
         category: "weapon",
-        icon: "🌪️",
-        name: "회오리 날개",
-        desc: "빙글빙글 회오리가 주변 적을 날려버려요!",
+        icon: "🪐",
+        name: "회전 수호성",
+        desc: "주위를 도는 회전 무기가 닿는 적을 공격! (개수+1·속도↑·크기↑·데미지↑)",
         maxLv: 5,
-        weight: 1.15,
-        valuesByLv: [72, 105, 145, 195, 255],
+        weight: 1.35,
+        valuesByLv: [78, 115, 160, 215, 285],
         countByLv: [2, 3, 4, 5, 6],
-        rotSpeedByLv: [3.4, 3.8, 4.2, 4.7, 5.2],
-        radiusByLv: [92, 96, 100, 105, 110],
-        valueLabels: ["2개·72", "3개·105", "4개·145", "5개·195", "6개·255"],
+        rotSpeedByLv: [3.2, 3.7, 4.3, 4.9, 5.6],
+        radiusByLv: [96, 104, 112, 120, 128],
+        sizeByLv: [1.0, 1.12, 1.25, 1.38, 1.52],
+        valueLabels: ["2개·78", "3개·속도↑·115", "4개·크기↑·160", "5개·크기↑·215", "6개·MAX·285"],
       },
       {
         id: "missile",
