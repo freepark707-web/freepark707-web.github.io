@@ -41,14 +41,18 @@
   const bossBarFill = document.getElementById("boss-bar-fill");
   const bossBarTxt = document.getElementById("boss-bar-txt");
 
+  const btnRotateHud = document.getElementById("btn-rotate-hud");
   const btnFullscreen = document.getElementById("btn-fullscreen");
   const btnCamMode = document.getElementById("btn-cam-mode");
   const btnQuickSave = document.getElementById("btn-quick-save");
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
+  const btnLobbyRotate = document.getElementById("btn-lobby-rotate");
   const btnLobbyFullscreen = document.getElementById("btn-lobby-fullscreen");
   const kakaoOpenBanner = document.getElementById("kakao-open-banner");
   const btnOpenExternal = document.getElementById("btn-open-external");
+  const zaloRotateBanner = document.getElementById("zalo-rotate-banner");
+  const btnZaloRotate = document.getElementById("btn-zalo-rotate");
   const stageGrid = document.getElementById("stage-grid");
   const stageDesc = document.getElementById("stage-desc");
   const camOptVamp = document.getElementById("cam-opt-vamp");
@@ -130,6 +134,23 @@
   const lvupChoices = document.getElementById("lvup-choices");
   const btnLvupAuto = document.getElementById("btn-lvup-auto");
 
+  const stageIntroModal = document.getElementById("stage-intro-modal");
+  const eduTag = document.getElementById("edu-tag");
+  const eduArenaImg = document.getElementById("edu-arena-img");
+  const eduBossImg = document.getElementById("edu-boss-img");
+  const eduTitleKo = document.getElementById("edu-title-ko");
+  const eduTitleVi = document.getElementById("edu-title-vi");
+  const eduFactKo = document.getElementById("edu-fact-ko");
+  const eduFactVi = document.getElementById("edu-fact-vi");
+  const eduWordLbl = document.getElementById("edu-word-lbl");
+  const eduViWord = document.getElementById("edu-vi-word");
+  const eduViPron = document.getElementById("edu-vi-pron");
+  const eduKoMean = document.getElementById("edu-ko-mean");
+  const btnEduSpeak = document.getElementById("btn-edu-speak");
+  const eduBossLbl = document.getElementById("edu-boss-lbl");
+  const eduBossHint = document.getElementById("edu-boss-hint");
+  const btnEduGo = document.getElementById("btn-edu-go");
+
   const gameoverModal = document.getElementById("gameover-modal");
   const goBestBadge = document.getElementById("go-best-badge");
   const goTitleTxt = document.getElementById("go-title-txt");
@@ -158,6 +179,9 @@
   let joyPointerId = null;
   let lookPointerId = null;
   let lookLastX = 0;
+  let lookLastY = 0;
+  let forcedLandscape = false;
+  let currentEduWord = "Xin chào";
 
   // 🛡️ 모달 오픈/클로즈 시 조이스틱 포인터캡처·입력 꼬임 100% 강제 해제 (화면 멈춤·터치 먹통 완전 차단!)
   function releaseAllInputs(modalOpen) {
@@ -268,6 +292,12 @@
     if (btnLobbyReset && !lobbyResetArmed) {
       btnLobbyReset.textContent = t("btnReset");
     }
+    if (eduTag) eduTag.textContent = t("eduTag");
+    if (eduWordLbl) eduWordLbl.textContent = t("eduWordLbl");
+    if (eduBossLbl) eduBossLbl.textContent = t("eduBossLbl");
+    if (btnEduGo) btnEduGo.textContent = t("eduStartBtn");
+    if (btnZaloRotate) btnZaloRotate.textContent = t("zaloRotateTip");
+    syncRotateUi();
     syncFullscreenUi();
   }
 
@@ -817,6 +847,37 @@
     return /KAKAOTALK/i.test(navigator.userAgent || "");
   }
 
+  function isZaloInApp() {
+    return /Zalo/i.test(navigator.userAgent || "");
+  }
+
+  function isIosDevice() {
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  }
+
+  function isRotatedLandscape() {
+    return document.documentElement.classList.contains("is-rotated-landscape");
+  }
+
+  function syncRotateUi() {
+    const active = !!forcedLandscape;
+    if (btnLobbyRotate) {
+      btnLobbyRotate.textContent = active ? t("btnRotateOn") : t("btnRotate");
+      btnLobbyRotate.classList.toggle("is-active", active);
+    }
+    if (btnRotateHud) {
+      btnRotateHud.classList.toggle("is-active", active);
+      btnRotateHud.textContent = active ? "📱" : "🔄";
+    }
+  }
+
+  function toggleRotateLandscape(forceVal) {
+    forcedLandscape = typeof forceVal === "boolean" ? forceVal : !forcedLandscape;
+    syncRotateUi();
+    syncViewportMetrics();
+    return forcedLandscape;
+  }
+
   function isTouchMobile() {
     return ("ontouchstart" in window) || (navigator.maxTouchPoints > 0) || window.innerWidth <= 960;
   }
@@ -896,16 +957,26 @@
 
   function syncViewportMetrics() {
     const vv = window.visualViewport;
-    const w = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
-    const h = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
+    const rawW = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
+    const rawH = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
+    const shouldRotate = forcedLandscape && rawH > rawW;
+    const w = shouldRotate ? rawH : rawW;
+    const h = shouldRotate ? rawW : rawH;
     const vpCfg = (CFG && CFG.viewport) || {};
     const maxCompactH = vpCfg.compactLandscapeMaxHeight || 520;
     const isCompactLandscape = w > h && h <= maxCompactH;
 
+    document.documentElement.style.setProperty("--raw-w", `${rawW}px`);
+    document.documentElement.style.setProperty("--raw-h", `${rawH}px`);
     document.documentElement.style.setProperty("--app-w", `${w}px`);
     document.documentElement.style.setProperty("--app-h", `${h}px`);
+    document.documentElement.classList.toggle("is-rotated-landscape", shouldRotate);
     document.documentElement.classList.toggle("is-compact-landscape", isCompactLandscape);
     document.documentElement.classList.toggle("is-fullscreen", !!getFullscreenElement());
+
+    if (zaloRotateBanner) {
+      zaloRotateBanner.hidden = !(rawH > rawW && !shouldRotate && (isZaloInApp() || isIosDevice()));
+    }
 
     if (typeof engine !== "undefined" && engine && engine.resize) {
       engine.resize();
@@ -918,6 +989,24 @@
   if (btnOpenExternal) {
     btnOpenExternal.addEventListener("click", () => {
       openInExternalBrowser();
+    });
+  }
+  if (btnZaloRotate) {
+    btnZaloRotate.addEventListener("click", () => {
+      SFX.unlock();
+      toggleRotateLandscape(true);
+    });
+  }
+  if (btnLobbyRotate) {
+    btnLobbyRotate.addEventListener("click", () => {
+      SFX.unlock();
+      toggleRotateLandscape();
+    });
+  }
+  if (btnRotateHud) {
+    btnRotateHud.addEventListener("click", () => {
+      SFX.unlock();
+      toggleRotateLandscape();
     });
   }
   if (btnFullscreen) {
@@ -941,12 +1030,13 @@
     window.visualViewport.addEventListener("scroll", syncViewportMetrics);
   }
 
-  function startBattle() {
+  function launchBattleNow() {
     releaseAllInputs(false);
     tryAutoFullscreen();
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
+    if (stageIntroModal) stageIntroModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
     if (questModal) questModal.hidden = true;
@@ -954,6 +1044,56 @@
     hudLayer.hidden = false;
     engine.startGame(saveState);
     syncViewportMetrics();
+  }
+
+  function openStageIntroModal() {
+    const stCfg = engine.getStageConfig ? engine.getStageConfig() : (CFG.stages && CFG.stages[0]);
+    const edu = stCfg && stCfg.eduIntro;
+    if (!stageIntroModal || !edu) {
+      launchBattleNow();
+      return;
+    }
+    releaseAllInputs(true);
+    lobbyModal.hidden = true;
+    gameoverModal.hidden = true;
+    if (stageclearModal) stageclearModal.hidden = true;
+    if (eduArenaImg && stCfg.arenaImg) eduArenaImg.src = stCfg.arenaImg;
+    if (eduBossImg && stCfg.bossImg) eduBossImg.src = stCfg.bossImg;
+    if (eduTitleKo) eduTitleKo.textContent = `${stCfg.icon || "🗺️"} ${edu.titleKo || stCfg.name}`;
+    if (eduTitleVi) eduTitleVi.textContent = edu.titleVi || "";
+    if (eduFactKo) eduFactKo.textContent = `🇰🇷 ${edu.ko || stCfg.postcard || ""}`;
+    if (eduFactVi) eduFactVi.textContent = `🇻🇳 ${edu.vi || ""}`;
+    currentEduWord = edu.viWord || "Xin chào";
+    if (eduViWord) eduViWord.textContent = currentEduWord;
+    if (eduViPron) eduViPron.textContent = edu.viPron ? `(${edu.viPron})` : "";
+    if (eduKoMean) eduKoMean.textContent = edu.koMeaning || "";
+    if (eduBossHint) eduBossHint.textContent = stCfg.bossPatternHint || stCfg.bossName || "";
+    stageIntroModal.hidden = false;
+  }
+
+  if (btnEduGo) {
+    bindModalTap(btnEduGo, () => {
+      SFX.unlock();
+      launchBattleNow();
+    }, 0);
+  }
+  if (btnEduSpeak) {
+    bindModalTap(btnEduSpeak, () => {
+      SFX.unlock();
+      try {
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(currentEduWord);
+          u.lang = "vi-VN";
+          u.rate = 0.88;
+          window.speechSynthesis.speak(u);
+        }
+      } catch (_e) {}
+    }, 0);
+  }
+
+  function startBattle() {
+    openStageIntroModal();
   }
 
   function resumeBattle() {
@@ -966,6 +1106,7 @@
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
+    if (stageIntroModal) stageIntroModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
     if (questModal) questModal.hidden = true;
@@ -986,6 +1127,7 @@
     hudLayer.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
+    if (stageIntroModal) stageIntroModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
     if (questModal) questModal.hidden = true;
@@ -1116,7 +1258,7 @@
       refreshLobby();
     });
   }
-  btnRetry.addEventListener("click", startBattle);
+  btnRetry.addEventListener("click", launchBattleNow);
   btnChangeHero.addEventListener("click", openLobby);
   btnLobbyBack.addEventListener("click", openLobby);
   if (btnQuickSave) {
@@ -1322,16 +1464,18 @@
     });
   }
 
-  // 3D 모드: 화면 드래그(스와이프)로 자유롭게 360° 시점 회전 + 마우스 휠로 줌 조절!
+  // 3D 모드: 화면 드래그(스와이프)로 자유롭게 360° 시점 회전 + 마우스 휠로 줌 조절! (90° 강제 가로모드 좌표 자동 보정!)
   survCanvas.addEventListener("pointerdown", (e) => {
     if (engine.mode !== "playing" || !engine.is3DMode()) return;
     lookPointerId = e.pointerId;
     lookLastX = e.clientX;
+    lookLastY = e.clientY;
   });
   window.addEventListener("pointermove", (e) => {
     if (e.pointerId !== lookPointerId) return;
-    const dx = e.clientX - lookLastX;
+    const dx = isRotatedLandscape() ? (e.clientY - lookLastY) : (e.clientX - lookLastX);
     lookLastX = e.clientX;
+    lookLastY = e.clientY;
     engine.rotateCamera(-dx * 0.0065);
   });
   const endLook = (e) => { if (e.pointerId === lookPointerId) lookPointerId = null; };
@@ -1342,14 +1486,16 @@
     engine.adjustZoom(e.deltaY > 0 ? 0.07 : -0.07);
   }, { passive: true });
 
-  // 360° 가상 조이스틱
+  // 360° 가상 조이스틱 (아이폰 Zalo 90° 강제 가로회전 시 터치 좌표 완벽 회전 보정!)
   function updateJoy(clientX, clientY) {
     const rect = joyZone.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
-    const maxR = rect.width * 0.36;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
+    const maxR = Math.min(rect.width, rect.height) * 0.36;
+    const sdx = clientX - cx;
+    const sdy = clientY - cy;
+    let dx = isRotatedLandscape() ? sdy : sdx;
+    let dy = isRotatedLandscape() ? -sdx : sdy;
     const d = Math.hypot(dx, dy);
     if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
     joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -1426,11 +1572,13 @@
   window.KKORYONG_SURVIVAL = {
     engine,
     startBattle,
+    launchBattleNow,
     resumeBattle,
     openLobby,
     openSaveModal,
     openQuestModal,
     toggleFullscreen,
+    toggleRotateLandscape,
     getViewportInfo: () => ({
       w: engine.vw,
       h: engine.vh,

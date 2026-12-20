@@ -9,9 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
+<div id="app-stage" class="app-stage">
   <canvas id="surv-3d-canvas"></canvas>
   <canvas id="surv-canvas"></canvas>
 
@@ -84,6 +85,7 @@
         <canvas id="radar-canvas" width="96" height="96"></canvas>
       </div>
       <div class="radar-btns">
+        <button id="btn-rotate-hud" class="mini-round-btn is-rot" type="button" title="아이폰/잘로 90° 가로화면 강제 회전">🔄</button>
         <button id="btn-fullscreen" class="mini-round-btn is-fs" type="button" title="전체화면 전환 (주소창 숨기기)">⛶</button>
         <button id="btn-cam-mode" class="mini-round-btn is-cam" type="button" title="시점 전환: 3D 걸어가기 ↔ 탑뷰 (V)">🎥</button>
         <button id="btn-quick-save" class="mini-round-btn is-save" type="button" title="현재 진행 즉시 저장 (자동저장 10초)">💾</button>
@@ -148,6 +150,11 @@
           🚀 주소창·하단바 없이 시원한 전체화면으로 열기 (크롬/기본브라우저)
         </button>
       </div>
+      <div id="zalo-rotate-banner" class="kakao-open-banner" hidden>
+        <button id="btn-zalo-rotate" class="btn-open-external is-zalo" type="button">
+          🔄 아이폰 Zalo 90° 가로화면 바로 켜기! (앱 안에서도 와이드 가로 플레이)
+        </button>
+      </div>
       <h1 id="lobby-title" class="lobby-title">꼬룡이 서바이벌!</h1>
       <div class="lobby-records">
         <span>⭐ <span id="lbl-rec-rank">탐험</span> <b id="rec-rank">Lv.1</b></span>
@@ -195,6 +202,7 @@
       <div class="save-bar">
         <span id="lobby-save-time" class="save-time-txt">💾 자동저장 ON</span>
         <div class="save-bar-btns">
+          <button id="btn-lobby-rotate" class="btn-rot-pill" type="button">🔄 가로회전</button>
           <button id="btn-lobby-fullscreen" class="btn-fs-pill" type="button">⛶ 전체화면</button>
           <button id="btn-open-quests" class="btn-quest-pill" type="button"><span id="btn-open-quests-txt">🎯 퀘스트</span> <span id="quest-badge" class="quest-badge" hidden>0</span></button>
           <button id="btn-open-save" class="btn-save-pill" type="button">💾 백업</button>
@@ -286,6 +294,39 @@
     </div>
   </div>
 
+  <!-- ===== 📚 한·베 이중언어 베트남 명소 교육 인트로 카드 (여행 + 교육!) ===== -->
+  <div id="stage-intro-modal" class="modal-backdrop" hidden>
+    <div class="modal-card edu-intro-card">
+      <div id="edu-tag" class="lvup-badge">📚 꼬룡이 베트남 여행 도감 · 한·베 이중언어</div>
+      <div class="edu-hero-row">
+        <div class="edu-thumb-wrap">
+          <img id="edu-arena-img" class="edu-arena-img" src="assets/art/goldmark_hanoi_arena.jpg" alt="명소 배경" />
+          <img id="edu-boss-img" class="edu-boss-img" src="assets/art/boss_goldmark.png" alt="지역 보스" />
+        </div>
+        <div class="edu-text-col">
+          <h2 id="edu-title-ko" class="edu-title-ko">하노이 골드마크시티</h2>
+          <div id="edu-title-vi" class="edu-title-vi">Hà Nội — Thủ Đô Ngàn Năm</div>
+          <div id="edu-fact-ko" class="edu-fact-box is-ko">🇰🇷 하노이는 베트남의 1,000년 수도예요!</div>
+          <div id="edu-fact-vi" class="edu-fact-box is-vi">🇻🇳 Hà Nội là thủ đô ngàn năm của Việt Nam!</div>
+        </div>
+      </div>
+      <div class="edu-bottom-grid">
+        <div class="edu-word-card">
+          <span id="edu-word-lbl" class="edu-mini-lbl">🗣️ 오늘의 베트남어</span>
+          <div class="edu-word-main">
+            <b id="edu-vi-word">Xin chào</b> <small id="edu-vi-pron">(씬 짜오)</small> = <span id="edu-ko-mean">안녕하세요!</span>
+            <button id="btn-edu-speak" class="btn-edu-speak" type="button" title="베트남어 발음 듣기">🔊</button>
+          </div>
+        </div>
+        <div class="edu-boss-card">
+          <span id="edu-boss-lbl" class="edu-mini-lbl">👑 이번 지역 보스 특기</span>
+          <div id="edu-boss-hint" class="edu-boss-hint">🦁 사자춤 3연속 점프 스매시!</div>
+        </div>
+      </div>
+      <button id="btn-edu-go" class="btn-start-big" type="button">🚀 신나게 탐험 출발!!</button>
+    </div>
+  </div>
+
   <!-- ===== 💀 전투 종료 결과 + 즉시 골드 강화 모달 ===== -->
   <div id="gameover-modal" class="modal-backdrop" hidden>
     <div class="modal-card gameover-card">
@@ -306,12 +347,13 @@
     </div>
   </div>
 
+</div>
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=20"></script>
-  <script src="src/storage.js?v=20"></script>
-  <script src="src/sfx.js?v=20"></script>
-  <script src="src/renderer3d.js?v=20"></script>
-  <script src="src/engine.js?v=20"></script>
-  <script src="src/ui.js?v=20"></script>
+  <script src="src/config.js?v=21"></script>
+  <script src="src/storage.js?v=21"></script>
+  <script src="src/sfx.js?v=21"></script>
+  <script src="src/renderer3d.js?v=21"></script>
+  <script src="src/engine.js?v=21"></script>
+  <script src="src/ui.js?v=21"></script>
 </body>
 </html>

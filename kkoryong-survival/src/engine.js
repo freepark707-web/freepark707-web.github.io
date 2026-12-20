@@ -240,8 +240,11 @@
     resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const vv = window.visualViewport;
-      this.vw = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
-      this.vh = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
+      const rawW = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
+      const rawH = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
+      const rotated = document.documentElement.classList.contains("is-rotated-landscape");
+      this.vw = rotated ? Math.max(rawW, rawH) : rawW;
+      this.vh = rotated ? Math.min(rawW, rawH) : rawH;
       this.dpr = dpr;
       this.canvas.width = Math.round(this.vw * dpr);
       this.canvas.height = Math.round(this.vh * dpr);
@@ -1652,6 +1655,7 @@
         kind,
         isBoss,
         bossTitle,
+        bossArchetype: isBoss ? (stCfg.bossArchetype || "yeti_avalanche") : null,
         radius,
         hp,
         maxHp: hp,
@@ -1661,10 +1665,14 @@
         slowTimer: 0,
         hurtFlash: 0,
         wobble: Math.random() * Math.PI * 2,
-        aiState: "chase", // chase | windup | charge
+        aiState: "chase", // chase | windup | charge | breath | whip | leap
         aiTimer: 1.5 + Math.random() * 1.4,
         chargeDir: { x: 1, y: 0 },
         bossPattern: 0,
+        bossSubTimer: 0,
+        bossTickCd: 0,
+        bossChargesLeft: 0,
+        bossBaseAngle: 0,
       });
     }
 
@@ -2829,41 +2837,240 @@
             }
           }
         } else if (e.isBoss) {
-          e.x += (dx / dist) * spd * dt60;
-          e.y += (dy / dist) * spd * dt60;
-          e.aiTimer -= dtSec;
-          if (e.aiTimer <= 0) {
-            e.aiTimer = 3.2;
-            e.bossPattern = (e.bossPattern + 1) % 3;
-            if (e.bossPattern === 0) {
-              // 보스 패턴 1: 플레이어 위치에 빨간 경고 링 -> 1.0초 후 얼음 충격파!
-              SFX.dashWarn();
-              this.telegraphs.push({ x: this.px, y: this.py, r: 108, timer: 1.05, maxTimer: 1.05, dmg: 480 });
-            } else if (e.bossPattern === 1) {
-              // 보스 패턴 2: 10방향 아이스 스파이크 원형 탄막!
-              SFX.snowball();
-              for (let k = 0; k < 10; k += 1) {
-                const a = (Math.PI * 2 * k) / 10 + this.elapsed * 0.5;
+          // 👑 명소별 진짜 다른 보스 시그니처 AI! (물소 돌진 / 크라켄 촉수 휘두르기 / 드래곤 브레스 등 8종 고유 패턴!)
+          const arch = e.bossArchetype || "yeti_avalanche";
+          const bDmg = Math.max(180, Math.round(e.damage * 0.72));
+
+          // 진행 중인 특수 상태 처리 (돌진 / 브레스 스위핑 / 촉수 휩쓸기 / 사자 점프)
+          if (e.aiState === "windup") {
+            e.bossSubTimer -= dtSec;
+            if (e.bossSubTimer <= 0) {
+              e.aiState = "charge";
+              e.bossSubTimer = (arch === "metro_rush") ? 0.68 : 0.48;
+              e.bossTickCd = 0;
+              SFX.dash();
+              this.spawnBurst(e.x, e.y, "#f97316", 14);
+            }
+          } else if (e.aiState === "charge") {
+            const cSpd = (arch === "metro_rush") ? 11.4 : 9.4;
+            e.x += e.chargeDir.x * cSpd * dt60;
+            e.y += e.chargeDir.y * cSpd * dt60;
+            e.bossSubTimer -= dtSec;
+            e.bossTickCd -= dtSec;
+            if (e.bossTickCd <= 0) {
+              e.bossTickCd = 0.14;
+              this.spawnBurst(e.x, e.y, arch === "metro_rush" ? "#38bdf8" : "#fde047", 4);
+              if (arch === "metro_rush") {
+                const perp = Math.atan2(e.chargeDir.y, e.chargeDir.x) + Math.PI * 0.5;
+                this.enemyBullets.push({ x: e.x, y: e.y - 10, vx: Math.cos(perp) * 3.6, vy: Math.sin(perp) * 3.6, r: 9, dmg: bDmg, color: "#38bdf8", life: 1.5 });
+                this.enemyBullets.push({ x: e.x, y: e.y - 10, vx: -Math.cos(perp) * 3.6, vy: -Math.sin(perp) * 3.6, r: 9, dmg: bDmg, color: "#38bdf8", life: 1.5 });
+              }
+            }
+            if (e.bossSubTimer <= 0) {
+              if ((e.bossChargesLeft || 0) > 1) {
+                e.bossChargesLeft -= 1;
+                e.aiState = "windup";
+                e.bossSubTimer = 0.45;
+                e.chargeDir = { x: dx / dist, y: dy / dist };
+                SFX.dashWarn();
+                this.telegraphs.push({ x: this.px, y: this.py, r: 66, timer: 0.45, maxTimer: 0.45, dmg: Math.round(bDmg * 0.8) });
+              } else {
+                e.aiState = "chase";
+                e.aiTimer = 2.4;
+              }
+            }
+          } else if (e.aiState === "breath") {
+            // 🐉 사이공 꼬마 황금 드래곤: 1.35초간 좌→우로 천천히 쓸어가는 별빛 네온 브레스!!
+            e.bossSubTimer -= dtSec;
+            e.bossTickCd -= dtSec;
+            const prog = 1 - Math.max(0, e.bossSubTimer / 1.35);
+            const sweepA = e.bossBaseAngle + (prog - 0.5) * 1.45;
+            if (e.bossTickCd <= 0) {
+              e.bossTickCd = 0.085;
+              SFX.flame();
+              for (let k = -1; k <= 1; k += 1) {
+                const a = sweepA + k * 0.07;
                 this.enemyBullets.push({
-                  x: e.x, y: e.y - 16,
-                  vx: Math.cos(a) * 5.6, vy: Math.sin(a) * 5.6,
-                  r: 11, dmg: 320, color: "#a855f7", life: 2.6,
+                  x: e.x + Math.cos(a) * 36, y: e.y - 14 + Math.sin(a) * 36,
+                  vx: Math.cos(a) * 7.6, vy: Math.sin(a) * 7.6,
+                  r: 11, dmg: bDmg, color: k === 0 ? "#fde047" : "#67e8f9", life: 1.4,
                 });
               }
-            } else {
-              // 보스 패턴 3: 3연속 운석 낙하 레드존 폭격! (대시 회피 손맛 극대화!)
-              SFX.dashWarn();
-              for (let k = 0; k < 3; k += 1) {
-                const ma = (Math.PI * 2 * k) / 3 + Math.random() * 0.6;
-                const md = k === 0 ? 15 : 105 + Math.random() * 55;
-                this.telegraphs.push({
-                  x: this.px + Math.cos(ma) * md,
-                  y: this.py + Math.sin(ma) * md,
-                  r: 86,
-                  timer: 1.15 + k * 0.18,
-                  maxTimer: 1.15 + k * 0.18,
-                  dmg: 420,
+              this.spawnBurst(e.x + Math.cos(sweepA) * 44, e.y + Math.sin(sweepA) * 44, "#fde047", 4);
+            }
+            if (e.bossSubTimer <= 0) {
+              e.aiState = "chase";
+              e.aiTimer = 2.6;
+            }
+          } else if (e.aiState === "whip") {
+            // 🐙 냐짱 베이비 크라켄: 120° 광역 촉수 휘두르기 채찍 파동!!
+            e.bossSubTimer -= dtSec;
+            e.bossTickCd -= dtSec;
+            const prog = 1 - Math.max(0, e.bossSubTimer / 0.85);
+            const whipA = e.bossBaseAngle + (prog - 0.5) * 2.15;
+            if (e.bossTickCd <= 0) {
+              e.bossTickCd = 0.09;
+              SFX.snowball();
+              for (let seg = 1; seg <= 3; seg += 1) {
+                const spdB = 4.2 + seg * 1.5;
+                this.enemyBullets.push({
+                  x: e.x + Math.cos(whipA) * (28 * seg), y: e.y - 12 + Math.sin(whipA) * (28 * seg),
+                  vx: Math.cos(whipA) * spdB, vy: Math.sin(whipA) * spdB,
+                  r: 12 - seg, dmg: bDmg, color: seg === 1 ? "#f472b6" : "#a855f7", life: 1.15,
                 });
+              }
+            }
+            if (e.bossSubTimer <= 0) {
+              e.aiState = "chase";
+              e.aiTimer = 2.5;
+            }
+          } else {
+            // 기본 추격 + 고유 시그니처 패턴 발동!
+            e.x += (dx / dist) * spd * dt60;
+            e.y += (dy / dist) * spd * dt60;
+            e.aiTimer -= dtSec;
+            if (e.aiTimer <= 0) {
+              e.bossPattern = (e.bossPattern + 1) % 2;
+              const aimA = Math.atan2(dy, dx);
+
+              if (arch === "buffalo_charge") {
+                if (e.bossPattern === 0) {
+                  e.aiState = "windup";
+                  e.bossSubTimer = 0.58;
+                  e.bossChargesLeft = 3;
+                  e.chargeDir = { x: dx / dist, y: dy / dist };
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🐃 물소 3연속 돌진!!", color: "#fde047", life: 1.4, big: true });
+                  this.telegraphs.push({ x: this.px, y: this.py, r: 72, timer: 0.58, maxTimer: 0.58, dmg: bDmg });
+                } else {
+                  e.aiTimer = 2.7;
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🪨 계단논 바위 낙하!", color: "#fb923c", life: 1.3, big: true });
+                  for (let k = 0; k < 3; k += 1) {
+                    const a = (Math.PI * 2 * k) / 3 + Math.random() * 0.5;
+                    const md = k === 0 ? 12 : 95 + Math.random() * 45;
+                    this.telegraphs.push({ x: this.px + Math.cos(a) * md, y: this.py + Math.sin(a) * md, r: 82, timer: 1.0 + k * 0.16, maxTimer: 1.0 + k * 0.16, dmg: bDmg });
+                  }
+                }
+              } else if (arch === "kraken_whip") {
+                if (e.bossPattern === 0) {
+                  e.aiState = "whip";
+                  e.bossSubTimer = 0.85;
+                  e.bossTickCd = 0;
+                  e.bossBaseAngle = aimA;
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🐙 크라켄 촉수 휘두르기!!", color: "#f472b6", life: 1.4, big: true });
+                } else {
+                  e.aiTimer = 2.7;
+                  SFX.snowball();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🫧 산호 거품 소용돌이!", color: "#67e8f9", life: 1.3, big: true });
+                  for (let k = 0; k < 12; k += 1) {
+                    const a = (Math.PI * 2 * k) / 12 + this.elapsed;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 14, vx: Math.cos(a) * 5.0, vy: Math.sin(a) * 5.0, r: 11, dmg: bDmg, color: k % 2 ? "#67e8f9" : "#f472b6", life: 2.5 });
+                  }
+                }
+              } else if (arch === "dragon_breath") {
+                if (e.bossPattern === 0) {
+                  e.aiState = "breath";
+                  e.bossSubTimer = 1.35;
+                  e.bossTickCd = 0;
+                  e.bossBaseAngle = aimA;
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🐉 황금 별빛 브레스!!", color: "#fde047", life: 1.5, big: true });
+                } else {
+                  e.aiTimer = 2.6;
+                  SFX.snowball();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "⭐ 사이공 네온 별탄막!", color: "#67e8f9", life: 1.3, big: true });
+                  for (let k = 0; k < 10; k += 1) {
+                    const a = aimA + (Math.PI * 2 * k) / 10;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 16, vx: Math.cos(a) * 5.8, vy: Math.sin(a) * 5.8, r: 10, dmg: bDmg, color: k % 2 ? "#fde047" : "#f472b6", life: 2.4 });
+                  }
+                }
+              } else if (arch === "metro_rush") {
+                if (e.bossPattern === 0) {
+                  e.aiState = "windup";
+                  e.bossSubTimer = 0.55;
+                  e.bossChargesLeft = 2;
+                  e.chargeDir = { x: dx / dist, y: dy / dist };
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🚆 메트로 초고속 돌진!!", color: "#38bdf8", life: 1.4, big: true });
+                  this.telegraphs.push({ x: this.px, y: this.py, r: 78, timer: 0.55, maxTimer: 0.55, dmg: bDmg });
+                } else {
+                  e.aiTimer = 2.6;
+                  SFX.snowball();
+                  for (let k = -3; k <= 3; k += 1) {
+                    const a = aimA + k * 0.18;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 14, vx: Math.cos(a) * 6.0, vy: Math.sin(a) * 6.0, r: 10, dmg: bDmg, color: "#38bdf8", life: 2.2 });
+                  }
+                }
+              } else if (arch === "petal_spiral") {
+                e.aiTimer = 2.5;
+                if (e.bossPattern === 0) {
+                  SFX.snowball();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🌸 꽃잎 이중 회오리!!", color: "#f9a8d4", life: 1.4, big: true });
+                  for (let k = 0; k < 14; k += 1) {
+                    const a = (Math.PI * 2 * k) / 14 + this.elapsed * 1.2;
+                    const s2 = 4.2 + (k % 2) * 1.8;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 14, vx: Math.cos(a) * s2, vy: Math.sin(a) * s2, r: 10, dmg: bDmg, color: k % 2 ? "#f472b6" : "#c084fc", life: 2.7 });
+                  }
+                } else {
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "💐 수국 꽃가루 폭발!", color: "#c084fc", life: 1.3, big: true });
+                  this.telegraphs.push({ x: this.px, y: this.py, r: 106, timer: 1.0, maxTimer: 1.0, dmg: bDmg });
+                }
+              } else if (arch === "pearl_barrage") {
+                e.aiTimer = 2.6;
+                if (e.bossPattern === 0) {
+                  SFX.boom();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🦪 황금 진주 대포알 포격!!", color: "#fde047", life: 1.4, big: true });
+                  for (let k = -2; k <= 2; k += 1) {
+                    const a = aimA + k * 0.22;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 16, vx: Math.cos(a) * 6.5, vy: Math.sin(a) * 6.5, r: 14, dmg: bDmg, color: "#fef08a", life: 2.5 });
+                  }
+                } else {
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🌅 선셋 파도 링!", color: "#fb923c", life: 1.3, big: true });
+                  for (let k = 0; k < 2; k += 1) {
+                    this.telegraphs.push({ x: this.px + (k === 0 ? -50 : 50), y: this.py, r: 88, timer: 1.0 + k * 0.25, maxTimer: 1.0 + k * 0.25, dmg: bDmg });
+                  }
+                }
+              } else if (arch === "lion_leap") {
+                if (e.bossPattern === 0) {
+                  e.aiState = "windup";
+                  e.bossSubTimer = 0.5;
+                  e.bossChargesLeft = 2;
+                  e.chargeDir = { x: dx / dist, y: dy / dist };
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🦁 사자춤 점프 스매시!!", color: "#fde047", life: 1.4, big: true });
+                  this.telegraphs.push({ x: this.px, y: this.py, r: 86, timer: 0.5, maxTimer: 0.5, dmg: bDmg });
+                } else {
+                  e.aiTimer = 2.7;
+                  SFX.boom();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🧨 축제 폭죽 탄막!", color: "#f97316", life: 1.3, big: true });
+                  for (let k = 0; k < 8; k += 1) {
+                    const a = (Math.PI * 2 * k) / 8 + this.elapsed;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 14, vx: Math.cos(a) * 5.2, vy: Math.sin(a) * 5.2, r: 10, dmg: bDmg, color: "#facc15", life: 2.3 });
+                  }
+                }
+              } else {
+                // ❄️ yeti_avalanche (솜사탕 캔디 예티): 거대 눈덩이 3방향 + 4연속 고드름 낙하!
+                e.aiTimer = 2.8;
+                if (e.bossPattern === 0) {
+                  SFX.snowball();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "❄️ 거대 눈덩이 굴리기!!", color: "#bae6fd", life: 1.4, big: true });
+                  for (let k = -1; k <= 1; k += 1) {
+                    const a = aimA + k * 0.34;
+                    this.enemyBullets.push({ x: e.x, y: e.y - 16, vx: Math.cos(a) * 5.4, vy: Math.sin(a) * 5.4, r: 16, dmg: bDmg, color: "#bae6fd", life: 2.8 });
+                  }
+                } else {
+                  SFX.dashWarn();
+                  this.floatTexts.push({ x: e.x, y: e.y - 74, text: "🍬 캔디 고드름 폭격!", color: "#f9a8d4", life: 1.3, big: true });
+                  for (let k = 0; k < 4; k += 1) {
+                    const ma = (Math.PI * 2 * k) / 4 + Math.random() * 0.5;
+                    const md = k === 0 ? 12 : 98 + Math.random() * 48;
+                    this.telegraphs.push({ x: this.px + Math.cos(ma) * md, y: this.py + Math.sin(ma) * md, r: 80, timer: 1.05 + k * 0.16, maxTimer: 1.05 + k * 0.16, dmg: bDmg });
+                  }
+                }
               }
             }
           }
