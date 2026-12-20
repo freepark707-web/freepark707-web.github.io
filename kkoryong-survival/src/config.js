@@ -16,16 +16,18 @@
       pickupRadius: 118,
     },
 
-    // ===== 📱 모바일 가로화면 시야/전체화면 반응형 설정 (100% Config 주도!) =====
+    // ===== 📱 모바일 가로화면 시야/전체화면 & 영웅 가시성 설정 (100% Config 주도!) =====
     viewport: {
       compactLandscapeMaxHeight: 520,   // 모바일 가로화면 판정 최대 세로 픽셀
-      vamp3dLandscapeFov: 54,           // 모바일 가로 3D 뱀서뷰 광각 시야 (기본 45 → 54)
-      vamp3dLandscapeDistMult: 1.18,    // 모바일 가로 3D 뱀서뷰 카메라 거리 확장
-      vamp3dLandscapeHeightMult: 1.20,  // 모바일 가로 3D 뱀서뷰 카메라 높이 확장
-      tps3dLandscapeFov: 58,            // 모바일 가로 3D 백뷰 광각 시야
-      tps3dLandscapeDistMult: 1.12,
-      tps3dLandscapeHeightMult: 1.12,
-      topViewLandscapeScale: 0.82,      // 모바일 가로 2D 탑뷰 줌아웃 배율 (시야 22% 넓힘)
+      vamp3dLandscapeFov: 44,           // 모바일 가로 3D 뱀서뷰: 적정 근접 화각 (캐릭터 크게 & 또렷하게!)
+      vamp3dLandscapeDistMult: 0.88,    // 모바일 가로 3D 뱀서뷰 카메라 근접 배율
+      vamp3dLandscapeHeightMult: 0.86,  // 모바일 가로 3D 뱀서뷰 카메라 높이 근접 배율
+      tps3dLandscapeFov: 50,            // 모바일 가로 3D 백뷰 화각
+      tps3dLandscapeDistMult: 0.90,
+      tps3dLandscapeHeightMult: 0.92,
+      landscapeHeroScale: 1.48,         // 모바일 가로 3D 우리 캐릭터 크기 강조 배율!
+      landscapeHero2dScale: 1.24,       // 모바일 가로 2D 우리 캐릭터 크기 강조 배율!
+      topViewLandscapeScale: 1.04,      // 모바일 가로 2D 탑뷰 배율 (캐릭터 작아짐 방지!)
       autoFullscreenOnStart: true,      // 터치 기기 출격 시 전체화면 자동 시도
       bannerTopCompact: 52,             // 모바일 가로 배너 Y 위치 (중앙 캐릭터 가림 방지)
       streakTopCompact: 80,             // 모바일 가로 킬스트릭 Y 위치
@@ -174,7 +176,7 @@
       dmgPerHeroLv: 0.055,       // 꼬룡이 Lv +1당 적 공격력 +5.5%
       spdPerHeroLv: 0.015,       // 꼬룡이 Lv +1당 적 이속 +1.5%
       maxSpdBonus: 0.38,         // 이속 보너스 상한 (+38%)
-      expPerHeroLv: 0.08,        // 꼬룡이 Lv +1당 적 EXP 드롭 +8%
+      expPerHeroLv: 0.04,        // 꼬룡이 Lv +1당 적 EXP 드롭 +4% (과도한 연속 팝업 방지)
       goldPerHeroLv: 0.07,       // 꼬룡이 Lv +1당 적 골드 드롭 +7%
       specialChancePerLv: 0.012, // 꼬룡이 Lv +1당 돌진/저격 변종 확률 +1.2%
       milestones: [5, 10, 15, 20, 25, 30],
@@ -802,9 +804,15 @@
     // ===== ⚡ Phase A: 레벨업 능력 선택 시스템 설정 (100% Config 주도 · 하드코딩 금지) =====
     levelUp: {
       cardCount: 3,                     // 레벨업 시 제시되는 능력 카드 수 (기본 3장)
+      initialExpNeed: 165,              // 첫 레벨업 필요 EXP (너무 초반부터 잦은 팝업 방지)
+      expGrowthMult: 1.35,              // 레벨업당 필요 EXP 증가 배수
+      expGrowthFlat: 65,                // 레벨업당 추가 EXP
+      baseMobExpNormal: 18,             // 일반 적 EXP 드롭량
+      baseMobExpSpecial: 26,            // 특수 적 EXP 드롭량
+      minModalIntervalSec: 15.0,        // 강화 스킬 팝업 최소 간격(초) — 전투 흐름 끊김 0%!
       evolutionPriority: true,          // 진화 조건 충족 시 최우선 등장 여부
       maxEvolutionCardsPerRoll: 1,      // 한 번의 레벨업에 등장할 최대 슈퍼 진화 카드 수
-      categoryWeights: {                // 무기 vs 패시브 기본 등장 가중치
+      categoryWeights: {                // 무기 vs 패시브 기본 등장치
         weapon: 1.15,
         passive: 1.0,
       },

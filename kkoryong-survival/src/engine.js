@@ -125,7 +125,10 @@
       this.maxEnergy = 100;
       this.level = 1;
       this.exp = 0;
-      this.expNeed = 85;
+      const luInit = CFG.levelUp || {};
+      this.expNeed = Math.max(85, Number(luInit.initialExpNeed) || 165);
+      this.levelUpModalCd = 0;
+      this.pendingRelic = false;
       this.kills = 0;
       this.runGold = 0;
       this.elapsed = 0;
@@ -430,13 +433,26 @@
     openRelicChoices() {
       const pool = CFG.relics || [];
       if (!pool.length) return;
+      // 이미 레벨업/클리어/다른 모달이 열려 있으면 충돌 방지용 큐에 안전하게 예약!
+      if (this.mode !== "playing") {
+        this.pendingRelic = true;
+        return;
+      }
+      this.pendingRelic = false;
       const unowned = pool.filter((r) => !this.hasRelic(r.id));
       const src = unowned.length >= 3 ? unowned : pool;
       const picks = [...src].sort(() => Math.random() - 0.5).slice(0, 3);
+      if (!picks.length) return;
       this.mode = "relic";
+      this.moveVec = { x: 0, y: 0 };
+      this.fireHeld = false;
       this.emitHud();
       if (typeof this.cb.onRelicPick === "function") {
-        this.cb.onRelicPick(picks);
+        try {
+          this.cb.onRelicPick(picks);
+        } catch (_err) {
+          this.applyRelicChoice(picks[0].id);
+        }
       } else {
         this.applyRelicChoice(picks[0].id);
       }
@@ -456,6 +472,8 @@
       this.mode = "playing";
       this.lastAt = performance.now();
       this.invulnTimer = Math.max(this.invulnTimer, 1.1);
+      // 유물 직후 스킬 팝업이 1초 만에 또 뜨지 않도록 최소 4초 여유 보장!
+      this.levelUpModalCd = Math.max(this.levelUpModalCd || 0, 4.0);
       this.saveCurrentRun(false);
       this.emitHud();
     }
@@ -856,8 +874,8 @@
         window.SURV_STORAGE.addStat(this.saveState, "totalMissions", 1);
       }
       this.addFever(25);
-      this.grantExp(Math.round(this.expNeed * 0.62));
-      this.awardAccountExp(Math.round(65 * mult));
+      this.grantExp(Math.round(this.expNeed * 0.35));
+      this.awardAccountExp(Math.round(80 * mult));
 
       // 3개 미션 모두 해결 + 목표 전투 레벨 달성 시 -> 지역 수호 보스 소환!!
       this.trySpawnStageBoss();
@@ -1111,7 +1129,10 @@
       this.energy = 100;
       this.level = 1;
       this.exp = 0;
-      this.expNeed = 85;
+      const luInit = CFG.levelUp || {};
+      this.expNeed = Math.max(85, Number(luInit.initialExpNeed) || 165);
+      this.levelUpModalCd = 0;
+      this.pendingRelic = false;
       this.kills = 0;
       this.runGold = 0;
       this.elapsed = 0;
@@ -1322,7 +1343,9 @@
       this.energy = Math.max(0, Math.min(100, run.energy || 0));
       this.level = Math.max(1, run.level || 1);
       this.exp = Math.max(0, run.exp || 0);
-      this.expNeed = Math.max(85, run.expNeed || 85);
+      this.expNeed = Math.max(120, run.expNeed || (CFG.levelUp && CFG.levelUp.initialExpNeed) || 165);
+      this.levelUpModalCd = 0;
+      this.pendingRelic = false;
       this.kills = Math.max(0, run.kills || 0);
       this.runGold = Math.max(0, run.runGold || 0);
       this.elapsed = Math.max(0, run.elapsed || 0);
@@ -1763,7 +1786,10 @@
           }
         } else {
           const lvScale = this.getLevelScaling();
-          const expBase = e.kind === "normal" ? 26 : 38;
+          const luMob = CFG.levelUp || {};
+          const expBase = e.kind === "normal"
+            ? (Number(luMob.baseMobExpNormal) || 18)
+            : (Number(luMob.baseMobExpSpecial) || 26);
           this.gems.push({ kind: "exp", x: e.x, y: e.y, val: Math.round(expBase * lvScale.expMult) });
           if (Math.random() < 0.065) {
             this.gems.push({ kind: "medkit", x: e.x, y: e.y, val: Math.round(this.maxHp * 0.22) });
@@ -1792,26 +1818,39 @@
       }
     }
 
-    grantExp(amount) {
-      const feverExpMult = this.feverTimer > 0 ? 1.75 : 1.0;
+    grantExp(amount, bypassCooldown = false) {
+      const feverExpMult = this.feverTimer > 0 ? 1.45 : 1.0;
       this.exp += Math.round(amount * feverExpMult);
-      if (this.exp >= this.expNeed) {
-        this.exp -= this.expNeed;
-        this.level += 1;
-        this.expNeed = Math.round(this.expNeed * 1.24 + 32);
-        const ls = CFG.levelScaling || {};
-        if (Array.isArray(ls.milestones) && ls.milestones.includes(this.level)) {
-          const stCfg = this.getStageConfig();
-          const mobLabel = stCfg.mobName || "적 군단";
-          this.showBanner(`📈 꼬룡이 Lv.${this.level} 달성! ${mobLabel}도 더 강해지고 보상도 UP!!`, 3.2);
-        }
-        SFX.levelUp();
-        this.openLevelUpChoices();
+      this.tryTriggerPendingLevelUp(bypassCooldown);
+    }
+
+    tryTriggerPendingLevelUp(bypassCooldown = false) {
+      if (this.mode !== "playing") return false;
+      if (!bypassCooldown && (this.levelUpModalCd || 0) > 0) return false;
+      if (this.exp < this.expNeed) return false;
+
+      const luCfg = CFG.levelUp || {};
+      const mult = Number(luCfg.expGrowthMult) || 1.35;
+      const flat = Number(luCfg.expGrowthFlat) || 65;
+      this.exp -= this.expNeed;
+      this.level += 1;
+      this.expNeed = Math.round(this.expNeed * mult + flat);
+      const ls = CFG.levelScaling || {};
+      if (Array.isArray(ls.milestones) && ls.milestones.includes(this.level)) {
+        const stCfg = this.getStageConfig();
+        const mobLabel = stCfg.mobName || "적 군단";
+        this.showBanner(`📈 꼬룡이 Lv.${this.level} 달성! ${mobLabel}도 더 강해지고 보상도 UP!!`, 3.2);
       }
+      SFX.levelUp();
+      this.openLevelUpChoices();
+      return true;
     }
 
     openLevelUpChoices() {
+      if (this.mode !== "playing") return;
       this.mode = "levelup";
+      this.moveVec = { x: 0, y: 0 };
+      this.fireHeld = false;
       const luCfg = CFG.levelUp || {};
       const cardCount = Math.max(1, Number(luCfg.cardCount) || 3);
       const maxEvoCards = Math.max(1, Number(luCfg.maxEvolutionCardsPerRoll) || 1);
@@ -1910,7 +1949,13 @@
       this.lastLevelUpPicks = picks;
       this.emitHud();
       if (typeof this.cb.onLevelUp === "function") {
-        this.cb.onLevelUp(this.level, picks);
+        try {
+          this.cb.onLevelUp(this.level, picks);
+        } catch (_err) {
+          this.applySkillChoice(picks[0].id);
+        }
+      } else {
+        this.applySkillChoice(picks[0].id);
       }
     }
 
@@ -1980,7 +2025,8 @@
       }
       this.mode = "playing";
       this.lastAt = performance.now();
-      this.invulnTimer = Math.max(this.invulnTimer, 0.7);
+      this.invulnTimer = Math.max(this.invulnTimer, 0.9);
+      this.levelUpModalCd = Math.max(0, Number(luCfg.minModalIntervalSec) || 15.0);
       this.awardAccountExp(25);
       this.trySpawnStageBoss();
       this.saveCurrentRun(false);
@@ -2027,6 +2073,14 @@
       if (performance.now() < this.hitStopUntil) return;
 
       this.elapsed += dtSec;
+      if (this.levelUpModalCd > 0) this.levelUpModalCd = Math.max(0, this.levelUpModalCd - dtSec);
+      if (this.pendingRelic) {
+        this.openRelicChoices();
+        if (this.mode !== "playing") return;
+      }
+      if (this.levelUpModalCd <= 0 && this.exp >= this.expNeed) {
+        if (this.tryTriggerPendingLevelUp(false)) return;
+      }
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dtSec);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dtSec);
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dtSec * 2.2);
@@ -3071,7 +3125,7 @@
 
       const vpCfg = CFG.viewport || {};
       const isCompactLandscape = vw > vh && vh <= (vpCfg.compactLandscapeMaxHeight || 520);
-      const viewScale = isCompactLandscape ? (vpCfg.topViewLandscapeScale || 0.82) : 1.0;
+      const viewScale = isCompactLandscape ? (vpCfg.topViewLandscapeScale || 1.04) : 1.0;
       const effW = vw / viewScale;
       const effH = vh / viewScale;
       const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * 10 : 0;
@@ -3385,27 +3439,51 @@
           ctx.restore();
         }
 
-        // ===== 🚨 LAYER 2: 적 머리 위 돌진/기습 붉은 경고 배지 (!) 투영! =====
+        // ===== 🌟 우리 꼬룡이 위치 하이라이트 마커 (가로화면 난전에서도 0.1초 만에 내 캐릭터 확인!) =====
+        const isCompactLs = vw > vh && vh <= ((CFG.viewport && CFG.viewport.compactLandscapeMaxHeight) || 520);
+        if (isCompactLs) {
+          let headPt = { x: heroPt.x, y: heroPt.y - 82 };
+          if (this.is3DMode()) {
+            const hp3 = this.renderer3d.projectToScreen(this.px, this.py, 7.2);
+            if (hp3) headPt = hp3;
+          }
+          const bobM = Math.sin(now * 6) * 3;
+          ctx.save();
+          ctx.translate(headPt.x, Math.max(46, headPt.y - 8 + bobM));
+          ctx.fillStyle = "#4ade80";
+          ctx.strokeStyle = "#052e16";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(0, 7);
+          ctx.lineTo(-7, -4);
+          ctx.lineTo(7, -4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // ===== 🚨 LAYER 2: 돌진/보스 위험 경고 배지 (!)만 선별 표시 (일반 몹으로 영웅 가림 방지!) =====
         for (const th of this.closeThreats) {
-          if (th.dist > 275 && !th.isDashing) continue;
+          const isImportantThreat = th.isDashing || th.e.isBoss || th.e.isMiniBoss;
+          if (!isImportantThreat) continue;
           let ep = null;
           if (this.is3DMode()) {
-            ep = this.renderer3d.projectToScreen(th.e.x, th.e.y, th.e.isBoss ? 6.6 : 3.2);
+            ep = this.renderer3d.projectToScreen(th.e.x, th.e.y, th.e.isBoss ? 6.6 : 3.4);
           } else {
             ep = { x: th.e.x - this.px + vw * 0.5, y: th.e.y - this.py + vh * 0.5 - (th.e.isBoss ? 112 : 66) };
           }
           if (!ep || ep.x < 16 || ep.x > vw - 16 || ep.y < 16 || ep.y > vh - 16) continue;
           const hop = Math.abs(Math.sin(now * 16 + th.e.wobble)) * 5.5;
-          const isCrit = th.dist < 170 || th.isDashing;
           ctx.save();
-          ctx.fillStyle = isCrit ? "#dc2626" : "rgba(220, 38, 38, 0.9)";
+          ctx.fillStyle = "#dc2626";
           ctx.strokeStyle = "#fef08a";
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = 2.0;
           ctx.beginPath();
-          ctx.arc(ep.x, ep.y - hop, isCrit ? 12 : 10, 0, Math.PI * 2);
+          ctx.arc(ep.x, ep.y - hop, 10, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.font = isCrit ? "900 15px Pretendard, sans-serif" : "900 13px Pretendard, sans-serif";
+          ctx.font = "900 13px Pretendard, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillStyle = "#ffffff";
@@ -3866,7 +3944,9 @@
       ctx.translate(this.px, this.py - 26 * tScale - bob);
       if (flipX) ctx.scale(-1, 1);
       ctx.rotate(Math.sin(this.walkPhase) * 0.09);
-      const drawSz = Math.round(76 * tScale);
+      const vpCfg2d = CFG.viewport || {};
+      const isCompactLs2d = this.vw > this.vh && this.vh <= (vpCfg2d.compactLandscapeMaxHeight || 520);
+      const drawSz = Math.round(76 * tScale * (isCompactLs2d ? (vpCfg2d.landscapeHero2dScale || 1.24) : 1.0));
       if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
         ctx.drawImage(heroImg, -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz);
       } else {

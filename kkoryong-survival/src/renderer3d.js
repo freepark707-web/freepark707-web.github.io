@@ -1740,7 +1740,15 @@
       this.heroHalo.renderOrder = 0;
       this.heroHalo.visible = false;
       this.heroGroup.add(this.heroHalo);
-      if (this.heroSprite) this.heroSprite.renderOrder = 4;
+      if (this.heroSprite) this.heroSprite.renderOrder = 10;
+
+      // 🌟 가로화면·난전 시인성 극대화용 고대비 아군 스포트라이트 링!
+      const spotGeo = new THREE.RingGeometry(1.18, 1.52, 28);
+      spotGeo.rotateX(-Math.PI / 2);
+      this.heroSpotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.86, side: THREE.DoubleSide, depthWrite: false });
+      this.heroSpotRing = new THREE.Mesh(spotGeo, this.heroSpotMat);
+      this.heroSpotRing.position.y = 0.085;
+      this.heroGroup.add(this.heroSpotRing);
 
       // 공전 원소 보주 5개 (Tier 2+)
       this.heroEvoOrbs = [];
@@ -1992,23 +2000,23 @@
 
       let baseDist, baseH, lookAhead, lookY, baseFov;
       if (isVamp) {
-        // ⚔️ Survivor.io 스타일 58° 하이앵글 3D 뱀서뷰! 모바일 가로화면에서는 광각·원거리 시야 확장!
-        const lsDist = isCompactLandscape ? (vpCfg.vamp3dLandscapeDistMult || 1.18) : 1.0;
-        const lsH = isCompactLandscape ? (vpCfg.vamp3dLandscapeHeightMult || 1.20) : 1.0;
+        // ⚔️ Survivor.io 스타일 58° 하이앵글 3D 뱀서뷰! 모바일 가로화면에서는 캐릭터가 큼직하고 선명하게 보이도록 근접 화각 적용!
+        const lsDist = isCompactLandscape ? (vpCfg.vamp3dLandscapeDistMult || 0.88) : 1.0;
+        const lsH = isCompactLandscape ? (vpCfg.vamp3dLandscapeHeightMult || 0.86) : 1.0;
         baseDist = (isPortrait ? 18.2 : 16.2) * zMult * lsDist;
         baseH = (isPortrait ? 30.2 : 26.8) * zMult * lsH;
         lookAhead = 0.0;
         lookY = 0.0;
-        baseFov = isPortrait ? 48 : (isCompactLandscape ? (vpCfg.vamp3dLandscapeFov || 54) : 45);
+        baseFov = isPortrait ? 48 : (isCompactLandscape ? (vpCfg.vamp3dLandscapeFov || 44) : 45);
       } else {
         // 🚶 로우앵글 몰입 백뷰 (~28°): 하늘·보름달·통나무집을 정면으로 보며 걸어가기!
-        const lsDist = isCompactLandscape ? (vpCfg.tps3dLandscapeDistMult || 1.12) : 1.0;
-        const lsH = isCompactLandscape ? (vpCfg.tps3dLandscapeHeightMult || 1.12) : 1.0;
+        const lsDist = isCompactLandscape ? (vpCfg.tps3dLandscapeDistMult || 0.90) : 1.0;
+        const lsH = isCompactLandscape ? (vpCfg.tps3dLandscapeHeightMult || 0.92) : 1.0;
         baseDist = (isPortrait ? 14.2 : 11.8) * zMult * lsDist;
         baseH = (isPortrait ? 8.4 : 6.8) * zMult * lsH;
         lookAhead = 4.6;
         lookY = 1.4;
-        baseFov = isCompactLandscape ? (vpCfg.tps3dLandscapeFov || 58) : 54;
+        baseFov = isCompactLandscape ? (vpCfg.tps3dLandscapeFov || 50) : 54;
       }
 
       const targetCamX = hx - forwardX * baseDist;
@@ -2066,7 +2074,8 @@
 
       const tierCfg = (engine.getHeroTier && engine.getHeroTier()) || { tier: 1, scale: 1.0, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8" };
       const tierScale = tierCfg.scale || 1.0;
-      const spScale = (isVamp ? 1.18 : 1.0) * tierScale;
+      const lsHeroBoost = isCompactLandscape ? (vpCfg.landscapeHeroScale || 1.48) : 1.0;
+      const spScale = (isVamp ? 1.22 : 1.05) * tierScale * lsHeroBoost;
       const isSide = hDir === "left" || hDir === "right";
       const baseW = isSide ? 3.05 : 2.9;
       this.heroGroup.position.set(hx, 0, hz);
@@ -2074,6 +2083,12 @@
       this.heroSprite.scale.set((baseW * spScale) / squash, 3.25 * spScale * squash, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
+
+      if (this.heroSpotRing) {
+        const sPulse = (1.0 + Math.sin(now * 5.5) * 0.06) * tierScale * (isCompactLandscape ? 1.28 : 1.0);
+        this.heroSpotRing.scale.setScalar(sPulse);
+        this.heroSpotMat.color.set(engine.ultTimer > 0 ? 0xfacc15 : engine.weaponEvolved ? 0xc084fc : 0x38bdf8);
+      }
 
       // 🌟 레벨 외형 진화 3D 파츠 실시간 업데이트 (오리지널 꼬룡이 원형 + 성장 체감!)
       const tierHex = new THREE.Color(tierCfg.color || "#facc15");

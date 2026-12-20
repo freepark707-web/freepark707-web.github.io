@@ -98,6 +98,7 @@
 
   const relicModal = document.getElementById("relic-modal");
   const relicChoices = document.getElementById("relic-choices");
+  const btnRelicAuto = document.getElementById("btn-relic-auto");
 
   const saveModal = document.getElementById("save-modal");
   const saveSummary = document.getElementById("save-summary");
@@ -127,6 +128,7 @@
   const levelupModal = document.getElementById("levelup-modal");
   const lvupTitle = document.getElementById("lvup-title");
   const lvupChoices = document.getElementById("lvup-choices");
+  const btnLvupAuto = document.getElementById("btn-lvup-auto");
 
   const gameoverModal = document.getElementById("gameover-modal");
   const goBestBadge = document.getElementById("go-best-badge");
@@ -153,6 +155,56 @@
   let lastArcMarkersSig = "";
   let lobbyResetArmed = false;
   let lobbyResetTimer = null;
+  let joyPointerId = null;
+  let lookPointerId = null;
+  let lookLastX = 0;
+
+  // 🛡️ 모달 오픈/클로즈 시 조이스틱 포인터캡처·입력 꼬임 100% 강제 해제 (화면 멈춤·터치 먹통 완전 차단!)
+  function releaseAllInputs(modalOpen) {
+    if (joyPointerId !== null && joyZone) {
+      try { joyZone.releasePointerCapture(joyPointerId); } catch (_e) {}
+    }
+    joyPointerId = null;
+    lookPointerId = null;
+    if (joyKnob) joyKnob.style.transform = "translate(0px, 0px)";
+    if (btnFire) btnFire.classList.remove("is-pressed");
+    if (btnDash) btnDash.classList.remove("is-pressed");
+    if (btnUlt) btnUlt.classList.remove("is-pressed");
+    if (typeof engine !== "undefined" && engine) {
+      engine.moveVec = { x: 0, y: 0 };
+      engine.fireHeld = false;
+      engine.keys = {};
+    }
+    if (typeof modalOpen === "boolean") {
+      document.body.classList.toggle("is-modal-open", modalOpen);
+    }
+  }
+
+  // 📱 모바일 웹뷰/크롬에서 합성 click이 씹혀도 pointerup으로 100% 즉시 반응하는 안전 탭 바인더!
+  function bindModalTap(el, onSelect, openedAt) {
+    if (!el) return;
+    let downX = 0;
+    let downY = 0;
+    let moved = false;
+    el.addEventListener("pointerdown", (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+      moved = false;
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 22) moved = true;
+    });
+    el.addEventListener("pointerup", (e) => {
+      if (moved) return;
+      if (performance.now() - openedAt < 140) return;
+      e.preventDefault();
+      onSelect();
+    });
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      onSelect();
+    });
+  }
 
   // ===== 🌐 3개 국어 다국어 헬퍼 (한국어 / Tiếng Việt / English) =====
   function getLang() {
@@ -357,15 +409,37 @@
     }
   }
 
+  let lvupAutoAction = null;
+  let relicAutoAction = null;
+  if (btnLvupAuto) {
+    bindModalTap(btnLvupAuto, () => { if (lvupAutoAction) lvupAutoAction(); }, 0);
+  }
+  if (btnRelicAuto) {
+    bindModalTap(btnRelicAuto, () => { if (relicAutoAction) relicAutoAction(); }, 0);
+  }
+
   function onLevelUp(level, picks) {
+    releaseAllInputs(true);
+    if (relicModal) relicModal.hidden = true;
     lvupTitle.textContent = t("lvupTitle", { lv: level });
     lvupChoices.innerHTML = "";
+    const openedAt = performance.now();
+    let chosen = false;
+    const chooseSkill = (pk) => {
+      if (chosen) return;
+      chosen = true;
+      SFX.unlock();
+      if (!pk.isEvo && !pk.isSynergy) SFX.upgrade();
+      levelupModal.hidden = true;
+      releaseAllInputs(false);
+      engine.applySkillChoice(pk.id);
+    };
     picks.forEach((pk, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       const catClass = pk.category === "evolution" ? " is-evo is-super-evo" : pk.isEvo ? " is-evo" : pk.category === "weapon" ? " is-weapon" : " is-passive";
       btn.className = "lvup-choice" + catClass;
-      btn.style.animationDelay = `${idx * 70}ms`;
+      btn.style.animationDelay = `${idx * 45}ms`;
       const catTag = pk.category === "evolution"
         ? "🌟 슈퍼 진화!"
         : pk.category === "weapon"
@@ -392,21 +466,28 @@
           ${hintHtml}
         </div>
       `;
-      btn.addEventListener("click", () => {
-        SFX.unlock();
-        if (!pk.isEvo && !pk.isSynergy) SFX.upgrade();
-        levelupModal.hidden = true;
-        engine.applySkillChoice(pk.id);
-      });
+      bindModalTap(btn, () => chooseSkill(pk), openedAt);
       lvupChoices.appendChild(btn);
     });
+    lvupAutoAction = picks.length > 0 ? () => chooseSkill(picks[0]) : null;
     levelupModal.hidden = false;
   }
 
   function onRelicPick(picks) {
     if (!relicModal || !relicChoices) return;
+    releaseAllInputs(true);
     levelupModal.hidden = true;
     relicChoices.innerHTML = "";
+    const openedAt = performance.now();
+    let chosen = false;
+    const chooseRelic = (rk) => {
+      if (chosen) return;
+      chosen = true;
+      SFX.unlock();
+      relicModal.hidden = true;
+      releaseAllInputs(false);
+      engine.applyRelicChoice(rk.id);
+    };
     picks.forEach((rk) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -418,20 +499,20 @@
           <div class="lvup-desc">${rk.desc}</div>
         </div>
       `;
-      btn.addEventListener("click", () => {
-        relicModal.hidden = true;
-        engine.applyRelicChoice(rk.id);
-      });
+      bindModalTap(btn, () => chooseRelic(rk), openedAt);
       relicChoices.appendChild(btn);
     });
+    relicAutoAction = picks.length > 0 ? () => chooseRelic(picks[0]) : null;
     relicModal.hidden = false;
   }
 
   let nextStageToLaunch = "hotungmau";
 
   function onStageClear(res) {
+    releaseAllInputs(true);
     saveState = res.saveState;
     levelupModal.hidden = true;
+    if (relicModal) relicModal.hidden = true;
     const st = res.stage || {};
     nextStageToLaunch = st.nextStageId || "goldmark";
     const nextCfg = (CFG.stages || []).find((x) => x.id === nextStageToLaunch);
@@ -462,9 +543,11 @@
   }
 
   function onGameOver(res) {
+    releaseAllInputs(true);
     saveState = res.saveState;
     hudLayer.hidden = true;
     levelupModal.hidden = true;
+    if (relicModal) relicModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     goBestBadge.hidden = !res.isNewBest;
     goKills.textContent = `${res.kills}마리`;
@@ -859,6 +942,7 @@
   }
 
   function startBattle() {
+    releaseAllInputs(false);
     tryAutoFullscreen();
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
@@ -877,6 +961,7 @@
       startBattle();
       return;
     }
+    releaseAllInputs(false);
     tryAutoFullscreen();
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
@@ -892,6 +977,7 @@
   }
 
   function openLobby() {
+    releaseAllInputs(true);
     // 전투 중 로비로 돌아갈 때는 진행 상황을 안전하게 자동 저장!
     if (engine.mode === "playing" || engine.mode === "levelup" || engine.mode === "relic") {
       engine.saveCurrentRun(false);
@@ -1197,6 +1283,7 @@
     btnEndless.addEventListener("click", () => {
       SFX.unlock();
       if (stageclearModal) stageclearModal.hidden = true;
+      releaseAllInputs(false);
       engine.continueEndless();
     });
   }
@@ -1236,8 +1323,6 @@
   }
 
   // 3D 모드: 화면 드래그(스와이프)로 자유롭게 360° 시점 회전 + 마우스 휠로 줌 조절!
-  let lookPointerId = null;
-  let lookLastX = 0;
   survCanvas.addEventListener("pointerdown", (e) => {
     if (engine.mode !== "playing" || !engine.is3DMode()) return;
     lookPointerId = e.pointerId;
@@ -1258,7 +1343,6 @@
   }, { passive: true });
 
   // 360° 가상 조이스틱
-  let joyPointerId = null;
   function updateJoy(clientX, clientY) {
     const rect = joyZone.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
@@ -1273,10 +1357,11 @@
   }
 
   joyZone.addEventListener("pointerdown", (e) => {
+    if (engine.mode !== "playing") return;
     e.preventDefault();
     SFX.unlock();
     joyPointerId = e.pointerId;
-    joyZone.setPointerCapture(e.pointerId);
+    try { joyZone.setPointerCapture(e.pointerId); } catch (_err) {}
     updateJoy(e.clientX, e.clientY);
   });
   joyZone.addEventListener("pointermove", (e) => {
@@ -1365,7 +1450,7 @@
     },
     dash: () => engine.triggerDash(),
     ultimate: () => engine.triggerUltimate(),
-    grantExp: (n) => engine.grantExp(n),
+    grantExp: (n, bypassCd = true) => engine.grantExp(n, bypassCd),
     spawnEnemy: (kind) => engine.spawnWaveEnemy(kind),
     spawnBoss: () => engine.spawnWaveEnemy("boss", "👑 프로스트 예티 킹"),
     evolveMain: () => { engine.skillLevels.main_up = 4; engine.applySkillChoice("main_up"); },

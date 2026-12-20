@@ -455,20 +455,27 @@ html, body {
 .exp-fill { height: 100%; background: repeating-linear-gradient(90deg, #facc15 0 14px, #ca8a04 14px 16px); border-radius: 999px; transition: width 0.1s linear; }
 .exp-pct { font-size: 10px; font-weight: 900; color: #f8fafc; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* ===== 로비 / 레벨업 / 게임오버 모달 ===== */
+/* ===== 로비 / 레벨업 / 게임오버 모달 (모바일 터치 100% 먹통 방지!) ===== */
+body.is-modal-open #hud-layer,
+body.is-modal-open #hud-layer * {
+  pointer-events: none !important;
+}
+
 .modal-backdrop {
   position: fixed;
   top: 0;
   left: 0;
   width: var(--app-w, 100vw);
   height: var(--app-h, 100dvh);
-  z-index: 30;
-  background: rgba(15, 23, 42, 0.65);
+  z-index: 40;
+  background: rgba(15, 23, 42, 0.68);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 10px;
+  touch-action: manipulation;
+  pointer-events: auto;
 }
 
 .modal-card {
@@ -480,10 +487,30 @@ html, body {
   width: min(460px, 95vw);
   max-height: calc(var(--app-h, 100dvh) - 18px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.modal-card button,
+.lvup-choice {
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+
+.btn-modal-auto {
+  align-self: center;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(74, 222, 128, 0.72);
+  background: rgba(22, 163, 74, 0.24);
+  color: #bbf7d0;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
 }
 
 .lobby-top-bar {
@@ -1437,28 +1464,29 @@ html, body {
   .btn-start-big { padding: 8px; font-size: 13.5px; }
   .ctrl-tip { display: none; }
 
-  /* 레벨업 & 유물 3카드: 가로 3열 나란히 표시 (스크롤 0%!) */
-  .levelup-card { width: min(720px, 94vw); padding: 9px 12px; gap: 6px; }
-  .lvup-title { font-size: 14px; }
+  /* 레벨업 & 유물 3카드: 가로 3열 나란히 표시 (초저높이 가로화면에서도 스크롤·잘림 0%!) */
+  .levelup-card { width: min(720px, 95vw); padding: 7px 10px; gap: 4px; }
+  .lvup-title { font-size: 13px; }
   .lvup-choices {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 7px;
+    gap: 6px;
   }
   .lvup-choice {
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
     text-align: center;
-    min-height: 112px;
-    padding: 8px 8px;
-    gap: 5px;
-    border-radius: 13px;
+    min-height: 88px;
+    padding: 6px 6px;
+    gap: 4px;
+    border-radius: 12px;
   }
-  .lvup-ico { width: 38px; height: 38px; font-size: 25px; border-radius: 10px; }
+  .lvup-ico { width: 32px; height: 32px; font-size: 21px; border-radius: 9px; }
   .lvup-body { align-items: center; }
-  .lvup-head-row { justify-content: center; gap: 4px; }
-  .lvup-name { font-size: 12px; }
-  .lvup-desc { font-size: 10px; line-height: 1.25; }
-  .lvup-evo-hint { font-size: 8.5px; }
+  .lvup-head-row { justify-content: center; gap: 3px; }
+  .lvup-name { font-size: 11.5px; }
+  .lvup-desc { font-size: 9.5px; line-height: 1.22; }
+  .lvup-evo-hint { font-size: 8px; }
+  .btn-modal-auto { padding: 4px 12px; font-size: 10px; }
 }
