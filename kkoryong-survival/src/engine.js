@@ -63,7 +63,8 @@
 
       this.saveState = window.SURV_STORAGE.load();
       const savedStage = this.saveState && this.saveState.stageId;
-      this.stageId = (savedStage === "snow" || savedStage === "hotungmau") ? savedStage : "goldmark";
+      const validStageIds = (CFG.stages || []).map((s) => s.id);
+      this.stageId = validStageIds.includes(savedStage) ? savedStage : "goldmark";
       this.renderer3d = (window.Kkoryong3DRenderer && canvas3d)
         ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders, this.stageId)
         : null;
@@ -83,22 +84,28 @@
       this.rearDanger = false;
       this.justDodgeCount = 0;
 
-      // 🧭 탐험·수색·현장 해결 미션 & 3D 이동 포탈 상태
+      // 🧭 탐험·수색·현장 해결 미션 & 3D 이동 포탈 & 🎬 Phase B 런 기승전결(Arc) 상태
       this.missions = [];
-      this.stagePhase = "explore"; // explore | boss | portal | endless
+      this.stagePhase = "explore"; // explore | levelwait | boss | portal | endless
       this.stageBossSpawned = false;
       this.stageClearedThisRun = false;
+      this.spawnedMiniBosses = [];
+      this.miniBossKills = 0;
+      this.lastActId = "act1";
+      this.lastDiffTier = 1;
       this.exitPortal = { open: false, x: 0, y: 0, radius: 92, holdSec: 0 };
       if (this.canvas3d) {
         this.canvas3d.style.display = this.is3DMode() ? "block" : "none";
       }
 
       this.imgs = {};
-      this.loadImage("arena_snow", "assets/art/snow_village_arena.jpg");
-      this.loadImage("arena_goldmark", "assets/art/goldmark_hanoi_arena.jpg");
-      this.loadImage("arena_hotungmau", "assets/art/hotungmau_road_arena.jpg");
       this.loadImage("duck", "assets/art/enemy_snow_duck.png");
       this.loadImage("boss", "assets/art/enemy_frost_boss.png");
+      (CFG.stages || []).forEach((st) => {
+        if (st.arenaImg) this.loadImage(`arena_${st.id}`, st.arenaImg);
+        if (st.mobImg) this.loadImage(`mob_${st.id}`, st.mobImg);
+        if (st.bossImg) this.loadImage(`boss_${st.id}`, st.bossImg);
+      });
       CFG.heroes.forEach((h) => {
         this.loadImage(`hero_${h.id}`, h.imagePath);
         if (h.backImagePath) this.loadImage(`hero_back_${h.id}`, h.backImagePath);
@@ -124,6 +131,10 @@
       this.elapsed = 0;
       this.waveIdx = 0;
       this.bossSpawnedWave = {};
+      this.spawnedMiniBosses = [];
+      this.miniBossKills = 0;
+      this.lastActId = "act1";
+      this.lastDiffTier = 1;
 
       // 조작 & 전투 상태
       this.moveVec = { x: 0, y: 0 };
@@ -155,6 +166,11 @@
       this.buddyTickCd = 0;
       this.buddyHero = null;
       this.flameMines = [];
+      this.iceRingCd = 1.4;
+      this.iceWaves = [];
+      this.regenTickCd = 1.5;
+      this.evoFlashTimer = 0;
+      this.evoFlashColor = "#facc15";
       this.hitStopUntil = 0;
 
       // 스킬 & 쿨타임
@@ -201,6 +217,10 @@
 
       this.resize();
       window.addEventListener("resize", () => this.resize());
+      window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 120));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", () => this.resize());
+      }
       this.lastAt = performance.now();
       this.hudAccum = 0;
       this.autoSaveCd = 10.0;
@@ -216,8 +236,9 @@
 
     resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      this.vw = window.innerWidth || 420;
-      this.vh = window.innerHeight || 840;
+      const vv = window.visualViewport;
+      this.vw = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
+      this.vh = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
       this.dpr = dpr;
       this.canvas.width = Math.round(this.vw * dpr);
       this.canvas.height = Math.round(this.vh * dpr);
@@ -294,6 +315,54 @@
 
     hasSynergy(id) {
       return Array.isArray(this.synergies) && this.synergies.includes(id);
+    }
+
+    hasEvolution(id) {
+      return this.hasSynergy(id);
+    }
+
+    getSkillCfg(id) {
+      return (CFG.skills || []).find((s) => s.id === id) || null;
+    }
+
+    getSkillVal(id, arrKey = "valuesByLv", fallback = 0) {
+      const lv = (this.skillLevels && this.skillLevels[id]) || 0;
+      if (lv <= 0) return fallback;
+      const cfg = this.getSkillCfg(id);
+      if (!cfg || !Array.isArray(cfg[arrKey]) || !cfg[arrKey].length) return fallback;
+      const idx = Math.max(0, Math.min(cfg[arrKey].length - 1, lv - 1));
+      return cfg[arrKey][idx];
+    }
+
+    getEvolutionCfg(id) {
+      return (CFG.evolutions || []).find((e) => e.id === id) || null;
+    }
+
+    findEvolutionHint(skillId) {
+      const evo = (CFG.evolutions || []).find((e) => e.weaponId === skillId || e.passiveId === skillId);
+      if (!evo || this.hasEvolution(evo.id)) return "";
+      const partnerId = evo.weaponId === skillId ? evo.passiveId : evo.weaponId;
+      const partnerCfg = this.getSkillCfg(partnerId);
+      if (!partnerCfg) return "";
+      const partnerLv = this.skillLevels[partnerId] || 0;
+      const partnerMax = evo.weaponId === skillId ? evo.passiveLv : evo.weaponLv;
+      const status = partnerLv >= partnerMax ? "✅MAX" : `Lv.${partnerLv}/${partnerMax}`;
+      return `🔗 진화 짝꿍: ${partnerCfg.icon}${partnerCfg.name}(${status}) → ${evo.icon}${evo.name}`;
+    }
+
+    getBuildStats() {
+      return {
+        atkMult: 1 + this.getSkillVal("atk_power", "valuesByLv", 0),
+        atkSpdMult: 1 + this.getSkillVal("atk_speed", "valuesByLv", 0),
+        moveSpdMult: 1 + this.getSkillVal("haste", "valuesByLv", 0),
+        energyRegenMult: 1 + this.getSkillVal("haste", "energyMultByLv", 0),
+        regenPerSec: this.getSkillVal("regen", "valuesByLv", 0),
+        magnetBonus: this.getSkillVal("magnet_up", "valuesByLv", 0),
+        critBonus: this.getSkillVal("crit_up", "valuesByLv", 0),
+        projSizeMult: 1 + this.getSkillVal("proj_size", "valuesByLv", 0),
+        extraProj: this.getSkillVal("extra_proj", "valuesByLv", 0),
+        extraPierce: this.getSkillVal("pierce_up", "valuesByLv", 0),
+      };
     }
 
     addFever(amount) {
@@ -402,7 +471,8 @@
     }
 
     setStage(stageId, force = false) {
-      const target = (stageId === "snow" || stageId === "hotungmau") ? stageId : "goldmark";
+      const validIds = (CFG.stages || []).map((s) => s.id);
+      const target = validIds.includes(stageId) ? stageId : "goldmark";
       if (!force && window.SURV_STORAGE && !window.SURV_STORAGE.isStageUnlocked(this.saveState, target)) {
         return this.stageId;
       }
@@ -431,6 +501,234 @@
       return prog;
     }
 
+    getArcConfig() {
+      return CFG.runArc || {
+        durationSec: 180,
+        difficultyStepSec: 20,
+        hpScalePerStep: 0.16,
+        dmgScalePerStep: 0.09,
+        spdScalePerStep: 0.04,
+        spawnRateScalePerStep: 0.08,
+        maxAlivePerStep: 3,
+        maxAliveCap: 60,
+        miniBossScheduleSec: [50, 105],
+        finalBossTimeSec: 165,
+        miniBossHpMult: 11.5,
+        miniBossDmgMult: 1.55,
+        miniBossRewardGold: 110,
+        acts: [],
+      };
+    }
+
+    getHeroTier() {
+      const accLv = (window.SURV_STORAGE && window.SURV_STORAGE.getEffectiveLevel)
+        ? window.SURV_STORAGE.getEffectiveLevel(this.saveState)
+        : 1;
+      const powerLv = Math.max(this.level || 1, accLv);
+      if (window.SURV_STORAGE && window.SURV_STORAGE.getHeroTier) {
+        return window.SURV_STORAGE.getHeroTier(powerLv);
+      }
+      return { tier: 1, minLv: 1, scale: 1.0, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8", name: { ko: "🌱 수습 탐험가" } };
+    }
+
+    getLevelScaling() {
+      const ls = CFG.levelScaling || {};
+      const lvDelta = Math.max(0, (this.level || 1) - 1);
+      const hpMult = 1 + lvDelta * (Number(ls.hpPerHeroLv) || 0.12);
+      const dmgMult = 1 + lvDelta * (Number(ls.dmgPerHeroLv) || 0.055);
+      const spdBonus = Math.min(Number(ls.maxSpdBonus) || 0.38, lvDelta * (Number(ls.spdPerHeroLv) || 0.015));
+      const expMult = 1 + lvDelta * (Number(ls.expPerHeroLv) || 0.08);
+      const goldMult = 1 + lvDelta * (Number(ls.goldPerHeroLv) || 0.07);
+      const specialBonus = Math.min(0.42, lvDelta * (Number(ls.specialChancePerLv) || 0.012));
+      return {
+        level: this.level || 1,
+        hpMult: Number(hpMult.toFixed(3)),
+        dmgMult: Number(dmgMult.toFixed(3)),
+        spdMult: Number((1 + spdBonus).toFixed(3)),
+        expMult: Number(expMult.toFixed(3)),
+        goldMult: Number(goldMult.toFixed(3)),
+        specialBonus: Number(specialBonus.toFixed(3)),
+      };
+    }
+
+    getArcDifficulty() {
+      const arc = this.getArcConfig();
+      const stepSec = Math.max(5, Number(arc.difficultyStepSec) || 20);
+      const tier = 1 + Math.floor(Math.max(0, this.elapsed || 0) / stepSec);
+      const delta = tier - 1;
+      return {
+        tier,
+        hpMult: 1 + delta * (Number(arc.hpScalePerStep) || 0.16),
+        dmgMult: 1 + delta * (Number(arc.dmgScalePerStep) || 0.09),
+        spdMult: 1 + delta * (Number(arc.spdScalePerStep) || 0.04),
+        spawnIntervalMult: 1 / (1 + delta * (Number(arc.spawnRateScalePerStep) || 0.08)),
+        maxAliveBonus: delta * (Number(arc.maxAlivePerStep) || 3),
+        maxAliveCap: Number(arc.maxAliveCap) || 60,
+      };
+    }
+
+    getCurrentAct() {
+      const arc = this.getArcConfig();
+      const acts = arc.acts || [];
+      if (!acts.length) return { id: "act1", badge: "🌱 기 · 탐색", title: "", color: "#38bdf8" };
+      if (this.stageBossSpawned || this.stagePhase === "boss" || this.stagePhase === "portal") {
+        return acts[acts.length - 1];
+      }
+      let cur = acts[0];
+      for (const a of acts) {
+        if (this.elapsed >= a.startSec) cur = a;
+      }
+      return cur;
+    }
+
+    getArcSummary() {
+      const arc = this.getArcConfig();
+      const diff = this.getArcDifficulty();
+      const act = this.getCurrentAct();
+      const finalSec = Math.max(30, Number(arc.finalBossTimeSec) || 165);
+      const sched = Array.isArray(arc.miniBossScheduleSec) ? arc.miniBossScheduleSec : [50, 105];
+      const progressPct = (this.stageBossSpawned || this.stageClearedThisRun)
+        ? 100
+        : Math.max(0, Math.min(100, (this.elapsed / finalSec) * 100));
+
+      let nextLabel = "";
+      if (this.stagePhase === "endless") {
+        nextLabel = `🔥 무한모드 · 난이도 Lv.${diff.tier}`;
+      } else if (this.exitPortal && this.exitPortal.open) {
+        nextLabel = "🚪 게이트 진입 시 클리어!";
+      } else if (this.stageBossSpawned) {
+        nextLabel = "👑 끝판 보스 결전 중!";
+      } else {
+        const nextMbSec = sched.find((sec, idx) => !this.spawnedMiniBosses.includes(idx) && sec > this.elapsed);
+        if (typeof nextMbSec === "number") {
+          const rem = Math.max(0, Math.ceil(nextMbSec - this.elapsed));
+          nextLabel = `🛡️ 미니보스 ${rem}초`;
+        } else {
+          const rem = Math.max(0, Math.ceil(finalSec - this.elapsed));
+          nextLabel = `👑 끝판보스 ${rem}초`;
+        }
+      }
+
+      return {
+        actId: act.id,
+        actBadge: act.badge,
+        actColor: act.color || "#38bdf8",
+        diffTier: diff.tier,
+        hpMult: Number(diff.hpMult.toFixed(2)),
+        progressPct: Number(progressPct.toFixed(1)),
+        nextLabel,
+        finalBossTimeSec: finalSec,
+        miniBossScheduleSec: sched,
+        spawnedMiniBosses: [...this.spawnedMiniBosses],
+        miniBossKills: this.miniBossKills,
+        stageBossSpawned: !!this.stageBossSpawned,
+        portalOpen: !!(this.exitPortal && this.exitPortal.open),
+      };
+    }
+
+    spawnMiniBoss(idx) {
+      if (this.spawnedMiniBosses.includes(idx)) return null;
+      this.spawnedMiniBosses.push(idx);
+      const stCfg = this.getStageConfig();
+      const arc = this.getArcConfig();
+      const diff = this.getArcDifficulty();
+      const names = Array.isArray(stCfg.miniBosses) && stCfg.miniBosses.length
+        ? stCfg.miniBosses
+        : ["🛡️ 지역 정예 미니보스", "🛡️ 2차 정예 미니보스"];
+      const title = names[idx % names.length];
+      const pt = this.findOpenPoint(this.px + (idx % 2 === 0 ? 270 : -270), this.py - 190, 48);
+      const hp = Math.round(120 * (Number(arc.miniBossHpMult) || 11.5) * diff.hpMult * (stCfg.enemyHpMult || 1.0));
+      const dmg = Math.round(165 * (Number(arc.miniBossDmgMult) || 1.55) * diff.dmgMult * (stCfg.enemyDmgMult || 1.0));
+      const mb = {
+        x: pt.x,
+        y: pt.y,
+        kind: "miniboss",
+        isBoss: false,
+        isMiniBoss: true,
+        isMissionElite: true,
+        miniBossIdx: idx,
+        bossTitle: title,
+        radius: 38,
+        hp,
+        maxHp: hp,
+        speed: 2.1 * diff.spdMult,
+        damage: dmg,
+        hitCd: 0,
+        slowTimer: 0,
+        hurtFlash: 0,
+        wobble: 0,
+        aiState: "chase",
+        aiTimer: 2.2,
+        chargeDir: { x: 1, y: 0 },
+        bossPattern: 0,
+      };
+      this.enemies.push(mb);
+      SFX.bossWarn();
+      this.shakeTimer = 0.35;
+      this.evoFlashColor = "#f59e0b";
+      this.evoFlashTimer = 0.42;
+      this.showBanner(`⚠️ ${idx + 1}차 미니보스 출현!! ${title} — 격파 시 황금 보물상자!`, 3.8);
+      this.saveCurrentRun(false);
+      this.emitHud();
+      return mb;
+    }
+
+    spawnFinalStageBoss(reasonLabel = "⚠️ 모든 거점 해결!") {
+      if (this.stageBossSpawned) return false;
+      const stCfg = this.getStageConfig();
+      this.stageBossSpawned = true;
+      this.stagePhase = "boss";
+      const bossTitle = stCfg.bossName || "👑 지역 수호 보스";
+      const bPt = this.findOpenPoint(this.px, this.py - 300, 56);
+      this.spawnEnemyAt(bPt.x, bPt.y, "boss", bossTitle);
+      SFX.bossWarn();
+      this.shakeTimer = 0.55;
+      this.evoFlashColor = "#ef4444";
+      this.evoFlashTimer = 0.55;
+      this.showBanner(`${reasonLabel} ${bossTitle} 강림!! 격파하여 명소를 해방하라!`, 4.2);
+      this.saveCurrentRun(false);
+      this.emitHud();
+      return true;
+    }
+
+    updateRunArc() {
+      if (this.stagePhase === "endless" || this.stageClearedThisRun) return;
+      const arc = this.getArcConfig();
+      const diff = this.getArcDifficulty();
+
+      if (diff.tier > this.lastDiffTier) {
+        this.lastDiffTier = diff.tier;
+        this.floatTexts.push({
+          x: this.px,
+          y: this.py - 62,
+          text: `⚡ 난이도 Lv.${diff.tier} 상승!`,
+          color: "#fb923c",
+          life: 1.3,
+          big: true,
+        });
+      }
+
+      const act = this.getCurrentAct();
+      if (act && act.id !== this.lastActId) {
+        this.lastActId = act.id;
+        this.showBanner(`${act.badge} — ${act.title}`, 3.0);
+      }
+
+      // 주기적 미니보스 출격 체크
+      const sched = Array.isArray(arc.miniBossScheduleSec) ? arc.miniBossScheduleSec : [50, 105];
+      sched.forEach((sec, idx) => {
+        if (this.elapsed >= sec && !this.spawnedMiniBosses.includes(idx) && !this.stageBossSpawned) {
+          this.spawnMiniBoss(idx);
+        }
+      });
+
+      // 끝판 보스 강림 시각 도달 시 자동 출격!
+      const finalSec = Math.max(30, Number(arc.finalBossTimeSec) || 165);
+      if (this.elapsed >= finalSec && !this.stageBossSpawned) {
+        this.spawnFinalStageBoss("👑 최종 결전 시각 도달!!");
+      }
+    }
+
     trySpawnStageBoss() {
       const allDone = this.missions.length > 0 && this.missions.every((x) => x.done);
       if (!allDone || this.stageBossSpawned) return false;
@@ -442,17 +740,7 @@
         this.emitHud();
         return false;
       }
-      this.stageBossSpawned = true;
-      this.stagePhase = "boss";
-      const bossTitle = stCfg.bossName || "👑 지역 수호 보스";
-      const bPt = this.findOpenPoint(this.px, this.py - 300, 56);
-      this.spawnEnemyAt(bPt.x, bPt.y, "boss", bossTitle);
-      SFX.bossWarn();
-      this.shakeTimer = 0.5;
-      this.showBanner(`⚠️ Lv.${reqLv} & 거점 3곳 완료! ${bossTitle} 출현!! 격파하여 이동 게이트를 열어라!`, 4.0);
-      this.saveCurrentRun(false);
-      this.emitHud();
-      return true;
+      return this.spawnFinalStageBoss(`⚠️ Lv.${reqLv} & 거점 3곳 조기 완료!`);
     }
 
     findOpenPoint(targetX, targetY, pad = 52) {
@@ -829,6 +1117,10 @@
       this.elapsed = 0;
       this.waveIdx = 0;
       this.bossSpawnedWave = {};
+      this.spawnedMiniBosses = [];
+      this.miniBossKills = 0;
+      this.lastActId = "act1";
+      this.lastDiffTier = 1;
 
       this.streakCount = 0;
       this.streakTimer = 0;
@@ -846,6 +1138,11 @@
       this.buddyTickCd = 0;
       this.buddyHero = null;
       this.flameMines = [];
+      this.iceRingCd = 1.4;
+      this.iceWaves = [];
+      this.regenTickCd = 1.5;
+      this.evoFlashTimer = 0;
+      this.evoFlashColor = "#facc15";
       this.hitStopUntil = 0;
 
       this.skillLevels = { main_up: 1 };
@@ -926,6 +1223,8 @@
         activeSlots: [...this.activeSlots],
         weaponEvolved: !!this.weaponEvolved,
         synergies: [...(this.synergies || [])],
+        evolutions: [...(this.synergies || [])],
+        buildStats: this.getBuildStats(),
         relics: [...(this.relics || [])],
         fever: Math.round(this.fever || 0),
         feverTimer: Number((this.feverTimer || 0).toFixed(1)),
@@ -933,6 +1232,8 @@
         stagePhase: this.stagePhase,
         stageBossSpawned: !!this.stageBossSpawned,
         stageClearedThisRun: !!this.stageClearedThisRun,
+        spawnedMiniBosses: [...(this.spawnedMiniBosses || [])],
+        miniBossKills: this.miniBossKills || 0,
         bossSpawnedWave: { ...this.bossSpawnedWave },
         missions: (this.missions || []).map((m) => ({
           id: m.id,
@@ -987,7 +1288,8 @@
       const foundHero = CFG.heroes.find((h) => h.id === run.heroId) || CFG.heroes[0];
       this.hero = foundHero;
       this.saveState.heroId = foundHero.id;
-      this.stageId = (run.stageId === "snow" || run.stageId === "hotungmau") ? run.stageId : "goldmark";
+      const validIds = (CFG.stages || []).map((s) => s.id);
+      this.stageId = validIds.includes(run.stageId) ? run.stageId : "goldmark";
       this.saveState.stageId = this.stageId;
       if (this.renderer3d && this.renderer3d.ready) {
         this.renderer3d.setStage(this.stageId);
@@ -1041,6 +1343,10 @@
       this.buddyTimer = 0;
       this.buddyHero = null;
       this.flameMines = [];
+      this.iceRingCd = 1.4;
+      this.iceWaves = [];
+      this.regenTickCd = 1.5;
+      this.evoFlashTimer = 0;
 
       this.streakCount = 0;
       this.streakTimer = 0;
@@ -1143,6 +1449,10 @@
       this.stagePhase = run.stagePhase || "explore";
       this.stageBossSpawned = !!run.stageBossSpawned;
       this.stageClearedThisRun = !!run.stageClearedThisRun;
+      this.spawnedMiniBosses = Array.isArray(run.spawnedMiniBosses) ? [...run.spawnedMiniBosses] : [];
+      this.miniBossKills = Math.max(0, Number(run.miniBossKills) || 0);
+      this.lastDiffTier = this.getArcDifficulty().tier;
+      this.lastActId = this.getCurrentAct().id;
       this.exitPortal = run.exitPortal
         ? { ...run.exitPortal, holdSec: 0 }
         : { open: false, x: this.px, y: this.py - 220, radius: 94, holdSec: 0 };
@@ -1305,10 +1615,14 @@
       else if (isBoss) { baseHp = 3200; baseSpd = 1.85; dmg = 420; }
 
       const stCfg = this.getStageConfig();
-      const stHpMult = stCfg.enemyHpMult || 1.0;
+      const diff = this.getArcDifficulty();
+      const lvScale = this.getLevelScaling();
+      const trait = stCfg.mobTrait || {};
+      const stHpMult = (stCfg.enemyHpMult || 1.0) * (trait.hpBonus || 1.0);
       const stDmgMult = stCfg.enemyDmgMult || 1.0;
-      const hp = Math.round(baseHp * wCfg.hpMult * stHpMult);
-      const finalDmg = Math.round(dmg * stDmgMult);
+      const stSpdMult = trait.spdMult || 1.0;
+      const hp = Math.round(baseHp * wCfg.hpMult * stHpMult * diff.hpMult * lvScale.hpMult);
+      const finalDmg = Math.round(dmg * stDmgMult * diff.dmgMult * lvScale.dmgMult);
       this.enemies.push({
         x: ent.x,
         y: ent.y,
@@ -1318,7 +1632,7 @@
         radius,
         hp,
         maxHp: hp,
-        speed: baseSpd * wCfg.spdMult,
+        speed: baseSpd * wCfg.spdMult * diff.spdMult * lvScale.spdMult * stSpdMult,
         damage: finalDmg,
         hitCd: 0,
         slowTimer: 0,
@@ -1367,16 +1681,17 @@
       return best;
     }
 
-    damageEnemy(e, rawDmg, knockX = 0, knockY = 0, chill = false, noChain = false) {
+    damageEnemy(e, rawDmg, knockX = 0, knockY = 0, chill = false, noChain = false, forceCrit = false, chillSec = 1.6) {
       if (e.hp <= 0) return;
       const ps = this.getPermStats();
-      const critBonus = (this.feverTimer > 0 ? 0.30 : 0) + (this.hasRelic("lucky_jackpot") ? 0.12 : 0);
-      const isCrit = Math.random() < (ps.critChance + critBonus);
-      const dmg = Math.round(rawDmg * ps.atkMult * (isCrit ? 1.85 : 1.0));
+      const bs = this.getBuildStats();
+      const critBonus = bs.critBonus + (this.feverTimer > 0 ? 0.30 : 0) + (this.hasRelic("lucky_jackpot") ? 0.12 : 0);
+      const isCrit = forceCrit || (Math.random() < (ps.critChance + critBonus));
+      const dmg = Math.round(rawDmg * ps.atkMult * bs.atkMult * (isCrit ? 1.85 : 1.0));
 
       e.hp -= dmg;
       e.hurtFlash = 0.12;
-      if (chill) e.slowTimer = 1.6;
+      if (chill) e.slowTimer = Math.max(e.slowTimer || 0, chillSec);
       const kScale = e.isBoss ? 0.18 : 1.0;
       e.x += knockX * kScale;
       e.y += knockY * kScale;
@@ -1401,7 +1716,8 @@
 
       if (e.hp <= 0) {
         const stMult = (this.getStageConfig().rewardMult || 1.0);
-        const goldBoost = ps.goldMult * (this.hasRelic("lucky_jackpot") ? 1.4 : 1.0) * (this.feverTimer > 0 ? 2.0 : 1.0);
+        const lvScale = this.getLevelScaling();
+        const goldBoost = ps.goldMult * (this.hasRelic("lucky_jackpot") ? 1.4 : 1.0) * (this.feverTimer > 0 ? 2.0 : 1.0) * lvScale.goldMult;
         this.kills += 1;
         this.runGold += Math.round((e.isBoss ? 150 : e.isMissionElite ? 70 : e.kind === "gold" ? 80 : 4) * stMult * goldBoost);
         this.streakCount += 1;
@@ -1421,10 +1737,22 @@
           if (mm && !mm.done) this.completeMission(mm);
         }
 
-        if (e.isBoss || e.kind === "gold") {
-          // 🎁 황금 보물 상자 드롭!
-          this.gems.push({ kind: "chest", x: e.x, y: e.y, val: Math.round((e.isBoss ? 150 : 75) * stMult), isBossChest: e.isBoss });
-          if (e.isBoss) {
+        if (e.isBoss || e.isMiniBoss || e.kind === "gold") {
+          // 🎁 황금 보물 상자 드롭! (끝판 보스 / 미니보스 / 황금 오리)
+          const arcCfg = this.getArcConfig();
+          const chestVal = e.isBoss
+            ? Math.round(150 * stMult)
+            : e.isMiniBoss
+              ? Math.round((Number(arcCfg.miniBossRewardGold) || 110) * stMult)
+              : Math.round(75 * stMult);
+          this.gems.push({ kind: "chest", x: e.x, y: e.y, val: chestVal, isBossChest: !!(e.isBoss || e.isMiniBoss) });
+          if (e.isMiniBoss) {
+            this.miniBossKills += 1;
+            this.hitStopUntil = performance.now() + 70;
+            this.shakeTimer = 0.32;
+            this.addFever(30);
+            this.showBanner(`🎉 미니보스 [${e.bossTitle}] 격파!! 황금 보물상자 & 전술 유물을 획득하세요!`, 3.4);
+          } else if (e.isBoss) {
             this.hitStopUntil = performance.now() + 90;
             this.shakeTimer = 0.45;
             if (!this.stageClearedThisRun && !(this.exitPortal && this.exitPortal.open)) {
@@ -1434,7 +1762,9 @@
             }
           }
         } else {
-          this.gems.push({ kind: "exp", x: e.x, y: e.y, val: e.kind === "normal" ? 26 : 38 });
+          const lvScale = this.getLevelScaling();
+          const expBase = e.kind === "normal" ? 26 : 38;
+          this.gems.push({ kind: "exp", x: e.x, y: e.y, val: Math.round(expBase * lvScale.expMult) });
           if (Math.random() < 0.065) {
             this.gems.push({ kind: "medkit", x: e.x, y: e.y, val: Math.round(this.maxHp * 0.22) });
           } else if (Math.random() < 0.028) {
@@ -1469,6 +1799,12 @@
         this.exp -= this.expNeed;
         this.level += 1;
         this.expNeed = Math.round(this.expNeed * 1.24 + 32);
+        const ls = CFG.levelScaling || {};
+        if (Array.isArray(ls.milestones) && ls.milestones.includes(this.level)) {
+          const stCfg = this.getStageConfig();
+          const mobLabel = stCfg.mobName || "적 군단";
+          this.showBanner(`📈 꼬룡이 Lv.${this.level} 달성! ${mobLabel}도 더 강해지고 보상도 UP!!`, 3.2);
+        }
         SFX.levelUp();
         this.openLevelUpChoices();
       }
@@ -1476,38 +1812,102 @@
 
     openLevelUpChoices() {
       this.mode = "levelup";
-      // ✨ 시너지 조건(보조무기 Lv.3 + 패시브 Lv.2) 충족 시 보라빛 전설 진화 카드 최우선 노출!
-      const readySyns = (CFG.synergies || []).filter((syn) => (
-        !this.hasSynergy(syn.id)
-        && (this.skillLevels[syn.reqA] || 0) >= syn.reqALv
-        && (this.skillLevels[syn.reqB] || 0) >= syn.reqBLv
-      )).map((syn) => ({
-        id: syn.id,
-        icon: syn.icon,
-        nextLv: "★시너지",
-        name: `✨ [시너지 진화] ${syn.name}`,
-        desc: syn.desc,
-        isEvo: true,
-        isSynergy: true,
-      }));
+      const luCfg = CFG.levelUp || {};
+      const cardCount = Math.max(1, Number(luCfg.cardCount) || 3);
+      const maxEvoCards = Math.max(1, Number(luCfg.maxEvolutionCardsPerRoll) || 1);
+      const catWeights = luCfg.categoryWeights || { weapon: 1.15, passive: 1.0 };
+      const ownedBonus = Number(luCfg.ownedBonusWeight) || 1.25;
 
-      const pool = CFG.skills.filter((s) => (this.skillLevels[s.id] || 0) < s.maxLv);
-      const shuffled = [...pool].sort(() => Math.random() - 0.5);
-      const normalPicks = shuffled.slice(0, Math.max(0, 3 - readySyns.length)).map((s) => {
-        const nextLv = (this.skillLevels[s.id] || 0) + 1;
-        const isEvo = s.id === "main_up" && nextLv === 5;
+      // 🌟 Phase A: 슈퍼 무기 진화 조건 (특정 무기 MAX + 특정 패시브 MAX) 확인!
+      const readyEvos = (CFG.evolutions || []).filter((evo) => (
+        !this.hasEvolution(evo.id)
+        && (this.skillLevels[evo.weaponId] || 0) >= evo.weaponLv
+        && (this.skillLevels[evo.passiveId] || 0) >= evo.passiveLv
+      )).map((evo) => {
+        const wCfg = this.getSkillCfg(evo.weaponId);
+        const pCfg = this.getSkillCfg(evo.passiveId);
+        const recipeTxt = (wCfg && pCfg) ? `${wCfg.icon}${wCfg.name} MAX + ${pCfg.icon}${pCfg.name} MAX` : "슈퍼 진화 조건 달성!";
         return {
-          ...s,
-          nextLv,
-          name: isEvo ? `🌟 [초월 각성] ${this.hero.evolvedName}` : s.name,
-          desc: isEvo ? "주무기가 전설 단계로 초월 각성합니다!! 압도적 화력 폭발!" : s.desc,
-          isEvo,
+          id: evo.id,
+          category: "evolution",
+          icon: evo.icon,
+          curLv: 5,
+          nextLv: "★진화",
+          maxLv: 5,
+          name: `🌟 [슈퍼 진화] ${evo.name}`,
+          desc: evo.desc,
+          valSummary: recipeTxt,
+          evoHint: "✨ 오! 슈퍼 무기로 대진화합니다!",
+          isEvo: true,
+          isSynergy: true,
+          flashColor: evo.flashColor || "#facc15",
         };
       });
-      const picks = [...readySyns.slice(0, 2), ...normalPicks].slice(0, 3);
-      if (!picks.length) {
-        picks.push({ id: "heal", icon: "➕", nextLv: "MAX", name: "긴급 완전 회복", desc: "체력 50% 회복 & 피버 +30%!", isEvo: false });
+
+      const evoPicks = (luCfg.evolutionPriority !== false) ? readyEvos.slice(0, maxEvoCards) : [];
+
+      // 🎲 가중치 랜덤 뽑기 (config의 weight × categoryWeight × ownedBonusWeight)
+      const candidates = (CFG.skills || []).filter((s) => (this.skillLevels[s.id] || 0) < (s.maxLv || 5));
+      const remaining = [...candidates];
+      const needNormal = Math.max(0, cardCount - evoPicks.length);
+      const pickedSkills = [];
+
+      while (pickedSkills.length < needNormal && remaining.length > 0) {
+        const weights = remaining.map((s) => {
+          const baseW = Math.max(0.1, Number(s.weight) || 1.0);
+          const catW = Number(catWeights[s.category]) || 1.0;
+          const ownW = (this.skillLevels[s.id] || 0) > 0 ? ownedBonus : 1.0;
+          return baseW * catW * ownW;
+        });
+        const totalW = weights.reduce((acc, w) => acc + w, 0);
+        let r = Math.random() * totalW;
+        let pickIdx = remaining.length - 1;
+        for (let i = 0; i < remaining.length; i += 1) {
+          r -= weights[i];
+          if (r <= 0) { pickIdx = i; break; }
+        }
+        pickedSkills.push(remaining.splice(pickIdx, 1)[0]);
       }
+
+      const normalPicks = pickedSkills.map((s) => {
+        const curLv = this.skillLevels[s.id] || 0;
+        const nextLv = curLv + 1;
+        const isMainEvo = s.id === "main_up" && nextLv === (s.maxLv || 5);
+        const labels = Array.isArray(s.valueLabels) ? s.valueLabels : [];
+        const curLbl = curLv > 0 && labels[curLv - 1] ? labels[curLv - 1] : null;
+        const nextLbl = labels[nextLv - 1] || null;
+        const valSummary = nextLbl ? (curLbl ? `${curLbl} → ${nextLbl}` : `획득: ${nextLbl}`) : "";
+        return {
+          ...s,
+          curLv,
+          nextLv,
+          name: isMainEvo ? `🌟 [초월 각성] ${this.hero.evolvedName}` : s.name,
+          desc: isMainEvo ? "꼬룡이 기본 무기가 전설 단계로 초월 각성해요!!" : s.desc,
+          valSummary,
+          evoHint: this.findEvolutionHint(s.id),
+          isEvo: isMainEvo,
+        };
+      });
+
+      const picks = [...evoPicks, ...normalPicks].slice(0, cardCount);
+      if (!picks.length) {
+        const healPct = Math.round((Number(luCfg.fallbackHealPct) || 0.45) * 100);
+        const bonusG = Math.round(Number(luCfg.fallbackGoldBonus) || 60);
+        picks.push({
+          id: "fallback_bonus",
+          category: "passive",
+          icon: "🎁",
+          curLv: 5,
+          nextLv: "MAX",
+          maxLv: 5,
+          name: "만렙 보너스 보급!",
+          desc: `모든 능력을 다 찍었어요! 체력 ${healPct}% 회복 + ${bonusG}G!`,
+          valSummary: `❤️+${healPct}% · 🪙+${bonusG}G`,
+          evoHint: "",
+          isEvo: false,
+        });
+      }
+      this.lastLevelUpPicks = picks;
       this.emitHud();
       if (typeof this.cb.onLevelUp === "function") {
         this.cb.onLevelUp(this.level, picks);
@@ -1515,35 +1915,67 @@
     }
 
     applySkillChoice(skillId) {
-      const synCfg = (CFG.synergies || []).find((s) => s.id === skillId);
-      if (synCfg) {
-        if (!this.hasSynergy(synCfg.id)) this.synergies.push(synCfg.id);
+      const luCfg = CFG.levelUp || {};
+      const evoCfg = this.getEvolutionCfg(skillId);
+      if (evoCfg) {
+        if (!this.hasEvolution(evoCfg.id)) this.synergies.push(evoCfg.id);
         if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
           window.SURV_STORAGE.addStat(this.saveState, "totalSynergies", 1);
         }
+        // 🌟 "오!" 슈퍼 진화 화면 연출 (전체 번쩍임 + 카메라 쉐이크 + 60개 별빛 폭발 + 진화 팡파르!)
+        this.evoFlashColor = evoCfg.flashColor || "#facc15";
+        this.evoFlashTimer = 0.78;
+        this.shakeTimer = 0.45;
+        this.hitStopUntil = performance.now() + 90;
         if (SFX.synergyEvo) SFX.synergyEvo();
         else SFX.ultSquad();
-        this.spawnBurst(this.px, this.py, "#c084fc", 36);
-        this.showBanner(`✨ 시너지 진화 완성!! ${synCfg.icon} ${synCfg.name}!!`, 3.6);
+        this.spawnBurst(this.px, this.py, this.evoFlashColor, 38);
+        this.spawnBurst(this.px, this.py, "#ffffff", 22);
+        this.floatTexts.push({ x: this.px, y: this.py - 66, text: `🌟 ${evoCfg.name} 진화!!`, color: "#fde047", life: 1.6, big: true });
+        this.showBanner(evoCfg.bannerText || `🌟 슈퍼 진화 완성!! ${evoCfg.icon} ${evoCfg.name}!!`, 3.8);
+      } else if (skillId === "fallback_bonus") {
+        const healRatio = Number(luCfg.fallbackHealPct) || 0.45;
+        const bonusG = Math.round(Number(luCfg.fallbackGoldBonus) || 60);
+        this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * healRatio));
+        this.runGold += bonusG;
+        this.addFever(25);
+        SFX.chestOpen();
+        this.floatTexts.push({ x: this.px, y: this.py - 56, text: `🎁 체력 회복 & +${bonusG}G!`, color: "#fde047", life: 1.2, big: true });
       } else {
+        const sCfg = this.getSkillCfg(skillId);
         const cur = this.skillLevels[skillId] || 0;
-        this.skillLevels[skillId] = cur + 1;
-        if (skillId === "main_up" && this.skillLevels[skillId] >= 5 && !this.weaponEvolved) {
+        const maxLv = (sCfg && sCfg.maxLv) || 5;
+        const next = Math.min(maxLv, cur + 1);
+        this.skillLevels[skillId] = next;
+
+        if (skillId === "main_up" && next >= maxLv && !this.weaponEvolved) {
           this.weaponEvolved = true;
+          this.evoFlashColor = "#c084fc";
+          this.evoFlashTimer = 0.72;
+          this.shakeTimer = 0.35;
           if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
             window.SURV_STORAGE.addStat(this.saveState, "totalSynergies", 1);
           }
           SFX.ultSquad();
-          this.showBanner(`🌟 초월 각성!! ${this.hero.evolvedName}!!`, 3.2);
+          this.spawnBurst(this.px, this.py, "#c084fc", 36);
+          this.showBanner(`🌟 초월 각성!! ${this.hero.evolvedName}!!`, 3.4);
         }
-        if (!this.activeSlots.includes(skillId) && skillId !== "heal" && skillId !== "haste") {
-          if (this.activeSlots.length < 3) this.activeSlots.push(skillId);
+
+        // 하단 장착 슬롯에 무기 우선 표시 (최대 6슬롯까지 확장!)
+        if (sCfg && sCfg.category === "weapon" && !this.activeSlots.includes(skillId)) {
+          if (this.activeSlots.length < 6) this.activeSlots.push(skillId);
         }
-        if (skillId === "heal") {
-          this.maxHp += 700;
-          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.4));
+
+        // ❤️ 최대체력 강화: config의 valuesByLv 증분만큼 정확히 최대 HP 증가 + 비율 회복!
+        if (skillId === "heal" && sCfg && Array.isArray(sCfg.valuesByLv)) {
+          const prevBonus = cur > 0 ? (sCfg.valuesByLv[cur - 1] || 0) : 0;
+          const nextBonus = sCfg.valuesByLv[next - 1] || prevBonus;
+          const deltaHp = Math.max(0, nextBonus - prevBonus);
+          const ratio = Number(sCfg.healRatio) || 0.35;
+          this.maxHp += deltaHp;
+          this.hp = Math.min(this.maxHp, this.hp + deltaHp + Math.round(this.maxHp * ratio));
           SFX.heal();
-          this.floatTexts.push({ x: this.px, y: this.py - 56, text: "❤️ HP 대폭 회복!", color: "#86efac", life: 1.1 });
+          this.floatTexts.push({ x: this.px, y: this.py - 56, text: `❤️ 최대HP +${deltaHp} & 회복!`, color: "#86efac", life: 1.1 });
         }
       }
       this.mode = "playing";
@@ -1598,9 +2030,25 @@
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dtSec);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dtSec);
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dtSec * 2.2);
+      if (this.evoFlashTimer > 0) this.evoFlashTimer = Math.max(0, this.evoFlashTimer - dtSec);
       if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dtSec);
       if (this.streakBannerTimer > 0) this.streakBannerTimer = Math.max(0, this.streakBannerTimer - dtSec);
       if (this.wallBumpCd > 0) this.wallBumpCd -= dtSec;
+      for (let i = this.iceWaves.length - 1; i >= 0; i -= 1) {
+        this.iceWaves[i].life -= dtSec * 1.9;
+        if (this.iceWaves[i].life <= 0) this.iceWaves.splice(i, 1);
+      }
+
+      const bs = this.getBuildStats();
+      // 💚 체력 자동재생 패시브 (config valuesByLv)
+      if (bs.regenPerSec > 0 && this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + bs.regenPerSec * dtSec);
+        this.regenTickCd -= dtSec;
+        if (this.regenTickCd <= 0) {
+          this.regenTickCd = 2.0;
+          this.floatTexts.push({ x: this.px, y: this.py - 46, text: `💚 +${Math.round(bs.regenPerSec * 2)}`, color: "#86efac", life: 0.75 });
+        }
+      }
 
       if (this.streakTimer > 0) {
         this.streakTimer -= dtSec;
@@ -1712,8 +2160,7 @@
         if (fm.life <= 0) this.flameMines.splice(i, 1);
       }
 
-      const hasteLv = this.skillLevels.haste || 0;
-      this.energy = Math.min(this.maxEnergy, this.energy + CFG.world.energyRegen * (1 + hasteLv * 0.25) * dtSec);
+      this.energy = Math.min(this.maxEnergy, this.energy + CFG.world.energyRegen * bs.energyRegenMult * dtSec);
 
       // 웨이브 진행 체크
       for (let i = CFG.waves.length - 1; i >= 0; i -= 1) {
@@ -1769,7 +2216,7 @@
         playerEnt.y += this.dashDir.y * CFG.world.dashSpeed * dt60;
         this.ghosts.push({ x: this.px, y: this.py, left: this.facingLeft, life: 0.65 });
       } else if (Math.hypot(mv.x, mv.y) > 0.05) {
-        const spd = this.hero.speed * (1 + hasteLv * 0.12) * ultSpeedBoost;
+        const spd = this.hero.speed * bs.moveSpdMult * ultSpeedBoost;
         playerEnt.x += mv.x * spd * dt60;
         playerEnt.y += mv.y * spd * dt60;
         this.walkPhase += dtSec * 12;
@@ -1860,7 +2307,10 @@
       }
 
       const mainLv = this.skillLevels.main_up || 1;
-      const overdrive = (this.fireHeld ? 1.38 : 1.0) * feverRate;
+      const mainDmgMult = this.getSkillVal("main_up", "valuesByLv", 1.0);
+      const fireRateMult = feverRate * bs.atkSpdMult;
+      const overdrive = (this.fireHeld ? 1.38 : 1.0) * fireRateMult;
+      const szMult = bs.projSizeMult;
       this.flameActive = false;
 
       if (this.hero.weaponType === "flamethrower") {
@@ -1870,8 +2320,8 @@
           this.flameSoundCd -= dtSec;
           if (this.flameSoundCd <= 0) { this.flameSoundCd = 0.16; SFX.flame(); }
 
-          const range = (225 + mainLv * 24) * (this.fireHeld ? 1.18 : 1.0) * (this.weaponEvolved ? 1.18 : 1.0);
-          const halfArc = 0.44 + mainLv * 0.04;
+          const range = (225 + mainLv * 24) * szMult * (this.fireHeld ? 1.18 : 1.0) * (this.weaponEvolved ? 1.18 : 1.0);
+          const halfArc = (0.44 + mainLv * 0.04) * Math.min(1.4, 0.88 + szMult * 0.14);
           const dirs = this.weaponEvolved ? [this.facingAngle, this.facingAngle + Math.PI] : [this.facingAngle];
 
           if (Math.random() < 0.85) {
@@ -1883,7 +2333,7 @@
                 y: this.py - 8 + Math.sin(dir) * 24,
                 vx: Math.cos(ang) * spd,
                 vy: Math.sin(ang) * spd,
-                r: 7 + Math.random() * 9,
+                r: (7 + Math.random() * 9) * Math.min(1.5, szMult),
                 color: this.weaponEvolved ? (Math.random() < 0.45 ? "#fde047" : "#c084fc") : (Math.random() < 0.35 ? "#fef08a" : "#4ade80"),
                 life: 0.72,
                 isFlame: true,
@@ -1893,7 +2343,7 @@
 
           if (this.mainCd <= 0) {
             this.mainCd = 0.13 / overdrive;
-            const dmg = Math.round((40 + mainLv * 17) * overdrive * (this.weaponEvolved ? 1.35 : 1.0));
+            const dmg = Math.round(52 * mainDmgMult * (this.fireHeld ? 1.25 : 1.0));
             for (const dir of dirs) {
               for (const e of this.enemies) {
                 const dx = e.x - this.px;
@@ -1929,24 +2379,24 @@
           if (this.hero.weaponType === "shotgun") {
             this.mainCd = 0.46 / overdrive;
             SFX.shoot();
-            const pellets = this.weaponEvolved ? 10 : 4 + Math.min(3, mainLv);
-            const dmg = Math.round((48 + mainLv * 18) * overdrive * (this.weaponEvolved ? 1.25 : 1.0));
+            const pellets = (this.weaponEvolved ? 10 : 4 + Math.min(3, mainLv)) + bs.extraProj;
+            const dmg = Math.round(62 * mainDmgMult);
             for (let i = 0; i < pellets; i += 1) {
               const a = this.weaponEvolved
                 ? this.facingAngle + (Math.PI * 2 * i) / pellets
-                : this.facingAngle + ((i / (pellets - 1)) - 0.5) * 0.65;
-              this.bullets.push({ kind: "ice", x: this.px, y: this.py - 8, vx: Math.cos(a) * 12.5, vy: Math.sin(a) * 12.5, r: 8, dmg, chill: true, life: 0.7 });
+                : this.facingAngle + ((i / Math.max(1, pellets - 1)) - 0.5) * 0.72;
+              this.bullets.push({ kind: "ice", x: this.px, y: this.py - 8, vx: Math.cos(a) * 12.5, vy: Math.sin(a) * 12.5, r: 8 * szMult, dmg, chill: true, pierce: bs.extraPierce, life: 0.72 });
             }
           } else if (this.hero.weaponType === "lightning") {
             this.mainCd = 0.54 / overdrive;
             SFX.shoot();
-            const dmg = Math.round((82 + mainLv * 30) * overdrive * (this.weaponEvolved ? 1.35 : 1.0));
-            const maxT = this.weaponEvolved ? 8 : 2 + mainLv;
+            const dmg = Math.round(108 * mainDmgMult);
+            const maxT = (this.weaponEvolved ? 8 : 2 + mainLv) + bs.extraProj;
             const targets = [...this.enemies]
               .sort((a, b) => Math.hypot(a.x - this.px, a.y - this.py) - Math.hypot(b.x - this.px, b.y - this.py))
               .slice(0, maxT);
             targets.forEach((t) => {
-              if (Math.hypot(t.x - this.px, t.y - this.py) < (this.weaponEvolved ? 460 : 360)) {
+              if (Math.hypot(t.x - this.px, t.y - this.py) < (this.weaponEvolved ? 460 : 360) * Math.min(1.4, szMult)) {
                 this.damageEnemy(t, dmg, 0, 0, false);
                 this.lightningArcs.push({ x1: this.px, y1: this.py - 16, x2: t.x, y2: t.y - 12, life: 0.24 });
               }
@@ -1954,37 +2404,52 @@
           } else {
             this.mainCd = 0.65 / overdrive;
             SFX.shoot();
-            const dmg = Math.round((120 + mainLv * 40) * overdrive * (this.weaponEvolved ? 1.35 : 1.0));
-            const offsets = this.weaponEvolved ? [-0.14, 0.14] : [0];
-            for (const off of offsets) {
+            const dmg = Math.round(150 * mainDmgMult);
+            const count = (this.weaponEvolved ? 2 : 1) + Math.min(3, Math.floor(bs.extraProj / 2) + (bs.extraProj > 0 ? 1 : 0));
+            for (let k = 0; k < count; k += 1) {
+              const off = count === 1 ? 0 : ((k / (count - 1)) - 0.5) * 0.28;
               const a = this.facingAngle + off;
               this.bullets.push({
                 kind: "donut", x: this.px, y: this.py - 8,
                 vx: Math.cos(a) * 10.8, vy: Math.sin(a) * 10.8,
-                r: this.weaponEvolved ? 17 : 14, dmg, splash: 120 + mainLv * 14, life: 1.15,
+                r: (this.weaponEvolved ? 17 : 14) * szMult, dmg, splash: (120 + mainLv * 14) * szMult, life: 1.15,
               });
             }
           }
         }
       }
 
-      // 4) 보조 스킬 (+ ✨ V13 무기 시너지 진화 3종!)
+      // 4) 보조 무기 5종 + 🌟 Phase A 슈퍼 진화 5종 (100% Config 기반!)
       const scatterLv = this.skillLevels.scatter || 0;
       if (scatterLv > 0) {
-        const synMini = this.hasSynergy("syn_minigun");
-        this.scatterCd -= dtSec * feverRate;
+        const evoGun = this.hasEvolution("evo_inferno_gun") ? this.getEvolutionCfg("evo_inferno_gun") : null;
+        this.scatterCd -= dtSec * fireRateMult;
         if (this.scatterCd <= 0 && nearest) {
-          this.scatterCd = synMini ? 0.34 : Math.max(0.42, 1.02 - scatterLv * 0.11);
+          const baseDmg = this.getSkillVal("scatter", "valuesByLv", 60);
           const a0 = Math.atan2(nearest.y - this.py, nearest.x - this.px);
-          if (synMini) {
-            for (let i = 0; i < 6; i += 1) {
-              const a = a0 + (i - 2.5) * 0.14;
-              this.bullets.push({ kind: "gold", x: this.px, y: this.py - 8, vx: Math.cos(a) * 16, vy: Math.sin(a) * 16, r: 8, dmg: 92 + scatterLv * 28, pierce: 2, life: 0.85 });
+          if (evoGun && evoGun.effect) {
+            const ef = evoGun.effect;
+            this.scatterCd = ef.cdSec;
+            const totalP = ef.pellets + bs.extraProj;
+            for (let i = 0; i < totalP; i += 1) {
+              const a = a0 + (i - (totalP - 1) * 0.5) * ef.spread;
+              this.bullets.push({
+                kind: "gold", x: this.px, y: this.py - 8,
+                vx: Math.cos(a) * ef.speed, vy: Math.sin(a) * ef.speed,
+                r: 8.5 * szMult, dmg: Math.round(baseDmg * ef.dmgMult),
+                pierce: ef.pierce + bs.extraPierce, life: 0.9,
+              });
             }
           } else {
-            for (let i = -1; i <= 1; i += 1) {
-              const a = a0 + i * 0.24;
-              this.bullets.push({ kind: "gold", x: this.px, y: this.py - 8, vx: Math.cos(a) * 13, vy: Math.sin(a) * 13, r: 7, dmg: 58 + scatterLv * 22, life: 0.75 });
+            this.scatterCd = this.getSkillVal("scatter", "cdByLv", 0.9);
+            const totalP = this.getSkillVal("scatter", "pelletsByLv", 3) + bs.extraProj;
+            for (let i = 0; i < totalP; i += 1) {
+              const a = a0 + (i - (totalP - 1) * 0.5) * 0.22;
+              this.bullets.push({
+                kind: "gold", x: this.px, y: this.py - 8,
+                vx: Math.cos(a) * 13, vy: Math.sin(a) * 13,
+                r: 7 * szMult, dmg: baseDmg, pierce: bs.extraPierce, life: 0.78,
+              });
             }
           }
         }
@@ -1992,23 +2457,25 @@
 
       const orbitLv = this.skillLevels.orbit || 0;
       if (orbitLv > 0) {
-        const synSaw = this.hasSynergy("syn_thunder_saw");
-        this.orbitAngle += (synSaw ? 6.2 : (3.2 + orbitLv * 0.35)) * feverRate * dtSec;
-        const count = synSaw ? 6 : (1 + orbitLv);
-        const orbR = synSaw ? 112 : 92;
+        const evoVor = this.hasEvolution("evo_thunder_vortex") ? this.getEvolutionCfg("evo_thunder_vortex") : null;
+        const baseDmg = this.getSkillVal("orbit", "valuesByLv", 72);
+        const rotSpd = evoVor ? evoVor.effect.rotSpeed : this.getSkillVal("orbit", "rotSpeedByLv", 3.4);
+        const count = (evoVor ? evoVor.effect.orbCount : this.getSkillVal("orbit", "countByLv", 2)) + Math.min(2, Math.floor(bs.extraProj / 2));
+        const orbR = (evoVor ? evoVor.effect.orbRadius : this.getSkillVal("orbit", "radiusByLv", 92)) * Math.min(1.35, 0.9 + szMult * 0.15);
+        this.orbitAngle += rotSpd * fireRateMult * dtSec;
         for (let i = 0; i < count; i += 1) {
           const a = this.orbitAngle + (Math.PI * 2 * i) / count;
           const ox = this.px + Math.cos(a) * orbR;
           const oy = this.py - 8 + Math.sin(a) * orbR;
           for (const e of this.enemies) {
-            if (e.hitCd <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + (synSaw ? 20 : 16)) {
-              e.hitCd = synSaw ? 0.20 : 0.28;
-              this.damageEnemy(e, (synSaw ? 115 : 68) + orbitLv * 28, (e.x - ox) * 0.3, (e.y - oy) * 0.3, false);
-              if (synSaw) {
-                const chainT = this.enemies.find((o) => o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 180);
+            if (e.hitCd <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + (evoVor ? 22 : 16) * szMult) {
+              e.hitCd = evoVor ? evoVor.effect.hitCd : 0.26;
+              this.damageEnemy(e, evoVor ? Math.round(baseDmg * evoVor.effect.dmgMult) : baseDmg, (e.x - ox) * 0.3, (e.y - oy) * 0.3, false);
+              if (evoVor) {
+                const chainT = this.enemies.find((o) => o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < evoVor.effect.chainRange);
                 if (chainT) {
-                  this.damageEnemy(chainT, 95, 0, 0, false, true);
-                  this.lightningArcs.push({ x1: e.x, y1: e.y - 10, x2: chainT.x, y2: chainT.y - 10, life: 0.2 });
+                  this.damageEnemy(chainT, evoVor.effect.chainDmg, 0, 0, false, true);
+                  this.lightningArcs.push({ x1: e.x, y1: e.y - 10, x2: chainT.x, y2: chainT.y - 10, life: 0.22 });
                 }
               }
             }
@@ -2018,45 +2485,89 @@
 
       const novaLv = this.skillLevels.nova || 0;
       if (novaLv > 0) {
-        this.novaCd -= dtSec * feverRate;
+        const evoZeus = this.hasEvolution("evo_zeus_judgment") ? this.getEvolutionCfg("evo_zeus_judgment") : null;
+        this.novaCd -= dtSec * fireRateMult;
         if (this.novaCd <= 0 && this.enemies.length > 0) {
-          this.novaCd = Math.max(1.2, 2.5 - novaLv * 0.24);
-          const targets = [...this.enemies].sort(() => Math.random() - 0.5).slice(0, 2 + novaLv);
+          const baseDmg = this.getSkillVal("nova", "valuesByLv", 130);
+          const ef = evoZeus ? evoZeus.effect : null;
+          this.novaCd = ef ? ef.cdSec : this.getSkillVal("nova", "cdByLv", 2.2);
+          const maxT = (ef ? ef.targets : this.getSkillVal("nova", "targetsByLv", 3)) + bs.extraProj;
+          const range = (ef ? ef.range : 420) * Math.min(1.4, szMult);
+          const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
+          const targets = [...this.enemies].sort(() => Math.random() - 0.5).slice(0, maxT);
           targets.forEach((t) => {
-            if (Math.hypot(t.x - this.px, t.y - this.py) < 420) {
-              this.damageEnemy(t, 125 + novaLv * 45, 0, 0, false);
-              this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: t.x, y2: t.y - 10, life: 0.3 });
+            if (Math.hypot(t.x - this.px, t.y - this.py) < range) {
+              this.damageEnemy(t, dmg, 0, 0, false, false, !!(ef && ef.forceCrit));
+              this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: t.x, y2: t.y - 10, life: 0.32 });
             }
           });
         }
       }
 
-      const missileLv = this.skillLevels.missile || 0;
-      if (missileLv > 0) {
-        const synNuke = this.hasSynergy("syn_cluster_nuke");
-        this.missileCd -= dtSec * feverRate;
-        if (this.missileCd <= 0 && nearest) {
-          this.missileCd = synNuke ? 0.72 : Math.max(0.85, 1.9 - missileLv * 0.18);
-          const a = Math.atan2(nearest.y - this.py, nearest.x - this.px);
-          this.bullets.push({
-            kind: "donut", x: this.px, y: this.py - 12,
-            vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
-            r: synNuke ? 15 : 12,
-            dmg: (synNuke ? 210 : 140) + missileLv * 45,
-            splash: synNuke ? 145 : 112,
-            cluster: synNuke,
-            life: 1.2,
-          });
+      // ❄️ 신규 무기: 얼음 결정 폭풍 (+ 🌟 슈퍼 절대영도 눈보라 진화!)
+      const iceLv = this.skillLevels.ice_ring || 0;
+      if (iceLv > 0) {
+        const evoBliz = this.hasEvolution("evo_blizzard_nova") ? this.getEvolutionCfg("evo_blizzard_nova") : null;
+        this.iceRingCd -= dtSec * fireRateMult;
+        if (this.iceRingCd <= 0) {
+          const ef = evoBliz ? evoBliz.effect : null;
+          this.iceRingCd = ef ? ef.cdSec : this.getSkillVal("ice_ring", "cdByLv", 2.5);
+          const baseDmg = this.getSkillVal("ice_ring", "valuesByLv", 90);
+          const baseRad = this.getSkillVal("ice_ring", "radiusByLv", 155);
+          const chillSec = ef ? ef.chillSec : this.getSkillVal("ice_ring", "chillSecByLv", 1.6);
+          const rad = baseRad * szMult * (ef ? ef.radiusMult : 1.0);
+          const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
+          this.iceWaves.push({ x: this.px, y: this.py, maxR: rad, life: 1.0, evo: !!ef });
+          if (SFX.snowball) SFX.snowball();
+          for (const e of this.enemies) {
+            if (e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) <= rad + e.radius) {
+              this.damageEnemy(e, dmg, 0, 0, true, false, false, chillSec);
+            }
+          }
         }
       }
 
-      // 5) 웨이브 적 스폰 (일반 / 돌진 오리 / 저격 오리 믹스!)
+      const missileLv = this.skillLevels.missile || 0;
+      if (missileLv > 0) {
+        const evoNuke = this.hasEvolution("evo_cluster_nuke") ? this.getEvolutionCfg("evo_cluster_nuke") : null;
+        this.missileCd -= dtSec * fireRateMult;
+        if (this.missileCd <= 0 && nearest) {
+          const ef = evoNuke ? evoNuke.effect : null;
+          this.missileCd = ef ? ef.cdSec : this.getSkillVal("missile", "cdByLv", 1.8);
+          const baseDmg = this.getSkillVal("missile", "valuesByLv", 150);
+          const baseSplash = this.getSkillVal("missile", "splashByLv", 115);
+          const shots = 1 + Math.min(3, Math.floor((bs.extraProj + 1) / 2));
+          const a0 = Math.atan2(nearest.y - this.py, nearest.x - this.px);
+          for (let sIdx = 0; sIdx < shots; sIdx += 1) {
+            const a = a0 + (shots === 1 ? 0 : (sIdx - (shots - 1) * 0.5) * 0.25);
+            this.bullets.push({
+              kind: "donut", x: this.px, y: this.py - 12,
+              vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
+              r: (ef ? 15 : 12) * szMult,
+              dmg: ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg,
+              splash: baseSplash * szMult * (ef ? ef.splashMult : 1.0),
+              clusterCount: ef ? ef.clusterCount : 0,
+              clusterDmgRatio: ef ? ef.clusterDmgRatio : 0.55,
+              clusterSplash: ef ? ef.clusterSplash * szMult : 82,
+              life: 1.2,
+            });
+          }
+        }
+      }
+
+      // 5) 웨이브 적 스폰 + 🎬 Phase B 시간 경과 난이도 + 📈 꼬룡이 레벨 연동 변종 확률 반영!
       const wCfg = CFG.waves[this.waveIdx] || CFG.waves[0];
+      const arcDiff = this.getArcDifficulty();
+      const lvScale = this.getLevelScaling();
+      const stTrait = (this.getStageConfig().mobTrait) || {};
+      const maxAliveNow = Math.min(arcDiff.maxAliveCap, wCfg.maxAlive + arcDiff.maxAliveBonus);
       this.spawnTimer -= dtSec;
-      if (this.spawnTimer <= 0 && this.enemies.length < wCfg.maxAlive) {
-        this.spawnTimer = wCfg.spawnInterval;
+      if (this.spawnTimer <= 0 && this.enemies.length < maxAliveNow) {
+        this.spawnTimer = Math.max(0.24, wCfg.spawnInterval * arcDiff.spawnIntervalMult);
+        const dashP = Math.min(0.42, wCfg.dashChance + (stTrait.dashBonus || 0) + lvScale.specialBonus * 0.55);
+        const sniperP = Math.min(0.38, wCfg.sniperChance + (stTrait.sniperBonus || 0) + lvScale.specialBonus * 0.45);
         const r = Math.random();
-        const kind = r < wCfg.dashChance ? "dash" : r < wCfg.dashChance + wCfg.sniperChance ? "sniper" : "normal";
+        const kind = r < dashP ? "dash" : r < dashP + sniperP ? "sniper" : "normal";
         this.spawnWaveEnemy(kind);
       }
 
@@ -2100,10 +2611,13 @@
                     this.damageEnemy(other, b.dmg, 0, 0, false);
                   }
                 }
-                // ☢️ 메가 클러스터 폭격 시너지: 2차 분열 폭탄 4발 투하!
-                if (b.cluster) {
-                  for (let k = 0; k < 4; k += 1) {
-                    const ca = (Math.PI * 2 * k) / 4 + 0.4;
+                // ☢️ 슈퍼 메가 핵로켓 진화: config 기반 2차 분열 폭탄 투하!
+                if (b.clusterCount && b.clusterCount > 0) {
+                  const cnt = b.clusterCount;
+                  const ratio = b.clusterDmgRatio || 0.55;
+                  const cSplash = b.clusterSplash || 82;
+                  for (let k = 0; k < cnt; k += 1) {
+                    const ca = (Math.PI * 2 * k) / cnt + 0.4;
                     this.bullets.push({
                       kind: "donut",
                       x: b.x + Math.cos(ca) * 16,
@@ -2111,8 +2625,8 @@
                       vx: Math.cos(ca) * 7.5,
                       vy: Math.sin(ca) * 7.5,
                       r: 9,
-                      dmg: Math.round(b.dmg * 0.55),
-                      splash: 82,
+                      dmg: Math.round(b.dmg * ratio),
+                      splash: cSplash,
                       life: 0.38,
                     });
                   }
@@ -2236,6 +2750,30 @@
           const dirY = dist < 240 ? (-dy / dist * 0.7 + perpY * 0.7) : (dy / dist * 0.4 + perpY * 0.8);
           e.x += dirX * spd * dt60;
           e.y += dirY * spd * dt60;
+        } else if (e.isMiniBoss) {
+          // 🛡️ Phase B 주기적 미니보스 AI: 추격 + 5방향 보라 탄막 + 돌진 경고!
+          e.x += (dx / dist) * spd * dt60;
+          e.y += (dy / dist) * spd * dt60;
+          e.aiTimer -= dtSec;
+          if (e.aiTimer <= 0) {
+            e.aiTimer = 2.9;
+            e.bossPattern = (e.bossPattern + 1) % 2;
+            if (e.bossPattern === 0) {
+              SFX.snowball();
+              const baseA = Math.atan2(dy, dx);
+              for (let k = -2; k <= 2; k += 1) {
+                const a = baseA + k * 0.26;
+                this.enemyBullets.push({
+                  x: e.x, y: e.y - 12,
+                  vx: Math.cos(a) * 5.3, vy: Math.sin(a) * 5.3,
+                  r: 10, dmg: Math.round(e.damage * 0.8), color: "#e879f9", life: 2.3,
+                });
+              }
+            } else {
+              SFX.dashWarn();
+              this.telegraphs.push({ x: this.px, y: this.py, r: 84, timer: 1.0, maxTimer: 1.0, dmg: Math.round(e.damage * 1.1) });
+            }
+          }
         } else if (e.isBoss) {
           e.x += (dx / dist) * spd * dt60;
           e.y += (dy / dist) * spd * dt60;
@@ -2304,14 +2842,15 @@
         }
       }
 
-      // 9.5) 🚨 후방/측면 360° 위험 근접 감지 & 심장박동 긴박감 엔진 + 🧭 탐험 미션/탈출 포탈 업데이트!
+      // 9.5) 🚨 후방/측면 360° 위험 근접 감지 + 🧭 탐험 미션/탈출 포탈 + 🎬 Phase B 런 Arc(기승전결) 업데이트!
       this.updateProximityDanger(dtSec);
       this.updateMissionsAndPortal(dtSec);
+      this.updateRunArc();
       if (this.mode !== "playing") return;
 
       // 10) 보석 / 구급상자 / 자석 / 황금 보물 상자 흡입
       const ps = this.getPermStats();
-      const pickR = CFG.world.pickupRadius + ps.magnetBonus;
+      const pickR = CFG.world.pickupRadius + ps.magnetBonus + bs.magnetBonus;
       for (let i = this.gems.length - 1; i >= 0; i -= 1) {
         const g = this.gems[i];
         const dx = this.px - g.x;
@@ -2530,15 +3069,21 @@
         return;
       }
 
+      const vpCfg = CFG.viewport || {};
+      const isCompactLandscape = vw > vh && vh <= (vpCfg.compactLandscapeMaxHeight || 520);
+      const viewScale = isCompactLandscape ? (vpCfg.topViewLandscapeScale || 0.82) : 1.0;
+      const effW = vw / viewScale;
+      const effH = vh / viewScale;
       const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * 10 : 0;
       const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * 10 : 0;
-      const camX = this.px - vw * 0.5 + shakeX;
-      const camY = this.py - vh * 0.5 + shakeY;
+      const camX = this.px - effW * 0.5 + shakeX;
+      const camY = this.py - effH * 0.5 + shakeY;
 
       ctx.fillStyle = "#94a3b8";
       ctx.fillRect(0, 0, vw, vh);
 
       ctx.save();
+      if (viewScale !== 1.0) ctx.scale(viewScale, viewScale);
       ctx.translate(-camX, -camY);
 
       // 1) 지역별 바닥 맵 (Ping-Pong 이음매 0%: 하노이 골드마크시티 광장 / 겨울 눈밭!)
@@ -2547,9 +3092,9 @@
         const tw = TILE_W;
         const th = TILE_H;
         const colStart = Math.floor(camX / tw) - 1;
-        const colEnd = Math.floor((camX + vw) / tw) + 1;
+        const colEnd = Math.floor((camX + effW) / tw) + 1;
         const rowStart = Math.floor(camY / th) - 1;
-        const rowEnd = Math.floor((camY + vh) / th) + 1;
+        const rowEnd = Math.floor((camY + effH) / th) + 1;
         for (let row = rowStart; row <= rowEnd; row += 1) {
           for (let col = colStart; col <= colEnd; col += 1) {
             const flipX = ((col + 1) & 1) !== 0;
@@ -2608,7 +3153,7 @@
 
       // 4) 바닥 드롭 아이템 (보석 / 구급상자 / 자석 / 황금 보물 상자!)
       for (const g of this.gems) {
-        if (g.x < camX - 40 || g.x > camX + vw + 40 || g.y < camY - 40 || g.y > camY + vh + 40) continue;
+        if (g.x < camX - 40 || g.x > camX + effW + 40 || g.y < camY - 40 || g.y > camY + effH + 40) continue;
         const bob = Math.sin(this.elapsed * 7 + g.x * 0.05) * 3;
         ctx.save();
         if (g.kind === "exp") {
@@ -2912,6 +3457,29 @@
         drawEdgeGlow("right", ed.right);
         drawEdgeGlow("top", ed.top);
 
+        // ❄️ 얼음 결정 폭풍 / 슈퍼 절대영도 눈보라 팽창 링 연출!
+        for (const iw of this.iceWaves) {
+          let pt = null;
+          if (this.is3DMode()) {
+            pt = this.renderer3d.projectToScreen(iw.x, iw.y, 0.3);
+          } else {
+            pt = { x: iw.x - this.px + vw * 0.5, y: iw.y - this.py + vh * 0.5 };
+          }
+          if (!pt) continue;
+          const prog = 1 - iw.life;
+          const rPx = Math.max(18, iw.maxR * (0.28 + prog * 0.72) * (this.is3DMode() ? 0.62 : 1.0));
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, iw.life * 0.85);
+          ctx.strokeStyle = iw.evo ? "#67e8f9" : "#38bdf8";
+          ctx.lineWidth = iw.evo ? 8 : 5;
+          ctx.beginPath();
+          ctx.ellipse(pt.x, pt.y, rPx, rPx * (this.is3DMode() ? 0.65 : 1.0), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = iw.evo ? "rgba(103, 232, 249, 0.16)" : "rgba(56, 189, 248, 0.10)";
+          ctx.fill();
+          ctx.restore();
+        }
+
         // 🔥 FEVER OVERDRIVE 황금빛 외곽 오라! (8초 광폭화 도파민!)
         if (this.feverTimer > 0) {
           const fav = 0.22 + 0.14 * Math.sin(now * 14);
@@ -2934,25 +3502,28 @@
 
         // 후방 기습 직전(뒤에서 <235px 접근 중!) 긴박 배지!
         if (this.rearDanger) {
+          const vpCfgR = CFG.viewport || {};
+          const isCompactR = vw > vh && vh <= (vpCfgR.compactLandscapeMaxHeight || 520);
           const badgeA = 0.78 + 0.22 * Math.sin(now * 16);
           ctx.save();
           ctx.globalAlpha = badgeA;
-          const label = "⚠️ 뒤에서 접근 중! (Shift 회피)";
-          ctx.font = "900 13px Pretendard, sans-serif";
-          const bw = Math.min(vw - 36, ctx.measureText(label).width + 26);
+          const label = isCompactR ? "⚠️ 뒤에서 접근!" : "⚠️ 뒤에서 접근 중! (Shift 회피)";
+          ctx.font = isCompactR ? "900 10.5px Pretendard, sans-serif" : "900 13px Pretendard, sans-serif";
+          const bh = isCompactR ? 20 : 28;
+          const bw = Math.min(vw - 36, ctx.measureText(label).width + (isCompactR ? 18 : 26));
           const bx = vw * 0.5 - bw * 0.5;
-          const by = vh - (vh < 560 ? 92 : 124);
-          ctx.fillStyle = "rgba(127, 29, 29, 0.88)";
-          this.roundRect(ctx, bx, by, bw, 28, 14);
+          const by = vh - (isCompactR ? 78 : (vh < 560 ? 92 : 124));
+          ctx.fillStyle = "rgba(127, 29, 29, 0.86)";
+          this.roundRect(ctx, bx, by, bw, bh, bh * 0.5);
           ctx.fill();
           ctx.strokeStyle = "#fca5a5";
-          ctx.lineWidth = 2;
-          this.roundRect(ctx, bx, by, bw, 28, 14);
+          ctx.lineWidth = isCompactR ? 1.5 : 2;
+          this.roundRect(ctx, bx, by, bw, bh, bh * 0.5);
           ctx.stroke();
           ctx.fillStyle = "#fef2f2";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(label, vw * 0.5, by + 14.5);
+          ctx.fillText(label, vw * 0.5, by + bh * 0.5 + 0.5);
           ctx.restore();
         }
 
@@ -3132,57 +3703,76 @@
             }
           }
           if (off) {
-            sy = Math.max(76, Math.min(vh - 108, sy));
+            const vpCfg = CFG.viewport || {};
+            const isCompactL = vw > vh && vh <= (vpCfg.compactLandscapeMaxHeight || 520);
+            const wpR = isCompactL ? (vpCfg.waypointRadiusCompact || 14) : 19;
+            sy = Math.max(isCompactL ? 54 : 76, Math.min(vh - (isCompactL ? 58 : 108), sy));
             ctx.save();
-            ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+            ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
             ctx.strokeStyle = t.color;
-            ctx.lineWidth = 2.6;
-            ctx.beginPath(); ctx.arc(sx, sy, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.font = "16px sans-serif";
+            ctx.lineWidth = isCompactL ? 2.0 : 2.6;
+            ctx.beginPath(); ctx.arc(sx, sy, wpR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.font = isCompactL ? "12px sans-serif" : "16px sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(t.icon, sx, sy);
             if (typeof t.distM === "number") {
-              ctx.font = "900 10px Pretendard, sans-serif";
+              ctx.font = isCompactL ? "900 9px Pretendard, sans-serif" : "900 10px Pretendard, sans-serif";
               ctx.strokeStyle = "#0f172a";
               ctx.lineWidth = 3;
-              ctx.strokeText(`${t.distM}m`, sx, sy + 26);
+              ctx.strokeText(`${t.distM}m`, sx, sy + wpR + 7);
               ctx.fillStyle = "#fef08a";
-              ctx.fillText(`${t.distM}m`, sx, sy + 26);
+              ctx.fillText(`${t.distM}m`, sx, sy + wpR + 7);
             }
             ctx.restore();
           }
         }
       }
 
+      const vpCfgOverlay = CFG.viewport || {};
+      const isCompactOverlay = vw > vh && vh <= (vpCfgOverlay.compactLandscapeMaxHeight || 520);
+      const hasActiveBossBar = this.enemies.some((e) => (e.isBoss || e.isMiniBoss) && e.hp > 0);
+      const bossOffset = (isCompactOverlay && hasActiveBossBar) ? 26 : 0;
+
       if (this.bannerTimer > 0 && this.bannerText) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.bannerTimer * 1.8);
-        ctx.font = "900 13.5px Pretendard, sans-serif";
-        const tw = Math.min(vw - 28, ctx.measureText(this.bannerText).width + 28);
+        ctx.font = isCompactOverlay ? "900 11px Pretendard, sans-serif" : "900 13.5px Pretendard, sans-serif";
+        const bh = isCompactOverlay ? 23 : 30;
+        const tw = Math.min(vw - (isCompactOverlay ? 140 : 28), ctx.measureText(this.bannerText).width + (isCompactOverlay ? 20 : 28));
         const bx = vw * 0.5 - tw * 0.5;
-        const by = vh < 500 ? 54 : 138;
-        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-        this.roundRect(ctx, bx, by, tw, 30, 15);
+        const by = (isCompactOverlay ? (vpCfgOverlay.bannerTopCompact || 52) : (vh < 500 ? 54 : 138)) + bossOffset;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+        this.roundRect(ctx, bx, by, tw, bh, bh * 0.5);
         ctx.fill();
-        ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2;
-        this.roundRect(ctx, bx, by, tw, 30, 15);
+        ctx.strokeStyle = "#facc15"; ctx.lineWidth = isCompactOverlay ? 1.5 : 2;
+        this.roundRect(ctx, bx, by, tw, bh, bh * 0.5);
         ctx.stroke();
         ctx.fillStyle = "#fef08a";
         ctx.textAlign = "center";
-        ctx.fillText(this.bannerText, vw * 0.5, by + 20);
+        ctx.textBaseline = "middle";
+        ctx.fillText(this.bannerText, vw * 0.5, by + bh * 0.5 + 0.5, tw - 14);
         ctx.restore();
       }
 
       if (this.streakBannerTimer > 0 && this.streakBanner) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.streakBannerTimer * 2);
-        ctx.font = "900 17px Pretendard, sans-serif";
+        ctx.font = isCompactOverlay ? "900 13.5px Pretendard, sans-serif" : "900 17px Pretendard, sans-serif";
         ctx.textAlign = "center";
-        ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 5;
-        ctx.strokeText(this.streakBanner, vw * 0.5, vh < 500 ? 96 : 184);
+        const syStreak = (isCompactOverlay ? (vpCfgOverlay.streakTopCompact || 80) : (vh < 500 ? 96 : 184)) + bossOffset;
+        ctx.strokeStyle = "#0f172a"; ctx.lineWidth = isCompactOverlay ? 4 : 5;
+        ctx.strokeText(this.streakBanner, vw * 0.5, syStreak);
         ctx.fillStyle = "#fb923c";
-        ctx.fillText(this.streakBanner, vw * 0.5, vh < 500 ? 96 : 184);
+        ctx.fillText(this.streakBanner, vw * 0.5, syStreak);
+        ctx.restore();
+      }
+
+      if (this.evoFlashTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.62, this.evoFlashTimer * 0.78);
+        ctx.fillStyle = this.evoFlashColor || "#facc15";
+        ctx.fillRect(0, 0, vw, vh);
         ctx.restore();
       }
 
@@ -3218,32 +3808,102 @@
       const heroImg = this.imgs[key] || this.imgs[`hero_${this.hero.id}`];
       const flipX = hDir === "left";
       const bob = Math.abs(Math.sin(this.walkPhase)) * 5.5;
+      const tierCfg = this.getHeroTier();
+      const tScale = tierCfg.scale || 1.0;
+      const tCol = tierCfg.color || this.hero.color;
+      const now = performance.now() * 0.001;
 
       ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
-      ctx.beginPath(); ctx.ellipse(this.px, this.py + 8, 28, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(this.px, this.py + 8, 28 * tScale, 11 * tScale, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Tier 2+ 외곽 성장 룬 오라 링
+      if (tierCfg.tier >= 2) {
+        ctx.save();
+        ctx.strokeStyle = tCol;
+        ctx.globalAlpha = 0.72 + Math.sin(now * 6) * 0.18;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath(); ctx.ellipse(this.px, this.py + 6, 44 * tScale, 19 * tScale, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
 
       ctx.save();
-      ctx.strokeStyle = this.dangerLevel > 0.42 ? "#ef4444" : this.ultTimer > 0 ? "#fef08a" : this.weaponEvolved ? "#c084fc" : this.hero.color;
+      ctx.strokeStyle = this.dangerLevel > 0.42 ? "#ef4444" : this.ultTimer > 0 ? "#fef08a" : this.weaponEvolved ? "#c084fc" : tCol;
       ctx.lineWidth = this.ultTimer > 0 || this.dangerLevel > 0.42 ? 4 : 2.5;
-      ctx.beginPath(); ctx.ellipse(this.px, this.py + 6, 33, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(this.px, this.py + 6, 33 * tScale, 14 * tScale, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
 
+      // Tier 5 초신성 후광 & Tier 3+ 빛날개
+      if (tierCfg.halo) {
+        ctx.save();
+        const hg = ctx.createRadialGradient(this.px, this.py - 28, 6, this.px, this.py - 28, 68 * tScale);
+        hg.addColorStop(0, "rgba(254, 240, 138, 0.52)");
+        hg.addColorStop(1, "rgba(250, 204, 21, 0)");
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.arc(this.px, this.py - 28, 68 * tScale, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      if ((tierCfg.wings || 0) > 0) {
+        ctx.save();
+        const flap = Math.sin(now * 8.5) * 6;
+        const wSpan = (tierCfg.wings >= 2 ? 44 : 32) * tScale;
+        ctx.fillStyle = tCol;
+        ctx.globalAlpha = 0.56;
+        ctx.beginPath();
+        ctx.moveTo(this.px - 8, this.py - 24 - bob);
+        ctx.lineTo(this.px - wSpan, this.py - 44 - bob + flap);
+        ctx.lineTo(this.px - wSpan * 0.72, this.py - 14 - bob + flap * 0.5);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(this.px + 8, this.py - 24 - bob);
+        ctx.lineTo(this.px + wSpan, this.py - 44 - bob + flap);
+        ctx.lineTo(this.px + wSpan * 0.72, this.py - 14 - bob + flap * 0.5);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.translate(this.px, this.py - 26 - bob);
+      ctx.translate(this.px, this.py - 26 * tScale - bob);
       if (flipX) ctx.scale(-1, 1);
       ctx.rotate(Math.sin(this.walkPhase) * 0.09);
+      const drawSz = Math.round(76 * tScale);
       if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
-        ctx.drawImage(heroImg, -38, -38, 76, 76);
+        ctx.drawImage(heroImg, -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz);
       } else {
         ctx.fillStyle = this.hero.color;
-        ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 28 * tScale, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
+
+      // Tier 3+ 황금/다이아 왕관
+      if ((tierCfg.crown || 0) > 0) {
+        ctx.save();
+        ctx.font = tierCfg.crown >= 2 ? "22px sans-serif" : "17px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("👑", this.px, this.py - 64 * tScale - bob + Math.sin(now * 4) * 2);
+        ctx.restore();
+      }
+
+      // Tier 2+ 공전 원소 보주
+      const orbCnt = tierCfg.orbs || 0;
+      if (orbCnt > 0) {
+        ctx.save();
+        ctx.fillStyle = tCol;
+        for (let i = 0; i < orbCnt; i += 1) {
+          const a = now * 2.6 + (Math.PI * 2 * i) / orbCnt;
+          const ox = this.px + Math.cos(a) * (46 * tScale);
+          const oy = this.py - 18 + Math.sin(a) * (20 * tScale);
+          ctx.beginPath(); ctx.arc(ox, oy, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     drawEnemy(ctx, e) {
-      const sprite = this.imgs[e.isBoss ? "boss" : "duck"];
-      const size = e.isBoss ? 122 : e.kind === "gold" ? 72 : 62;
+      const sprite = e.isBoss
+        ? (this.imgs[`boss_${this.stageId}`] || this.imgs.boss)
+        : (this.imgs[`mob_${this.stageId}`] || this.imgs.duck);
+      const size = e.isBoss ? 124 : e.isMiniBoss ? 92 : e.kind === "gold" ? 72 : 64;
       const bob = Math.abs(Math.sin(e.wobble)) * (e.isBoss ? 6 : 4);
       const tilt = Math.sin(e.wobble) * 0.1;
       const faceLeft = this.px < e.x;
@@ -3470,12 +4130,15 @@
 
     emitHud() {
       if (typeof this.cb.onHudUpdate !== "function") return;
-      const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0) || null;
+      const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0)
+        || this.enemies.find((e) => e.isMiniBoss && e.hp > 0)
+        || null;
       this.cb.onHudUpdate({
         mode: this.mode,
         cameraMode: this.cameraMode,
         stageId: this.stageId,
         mission: this.getMissionSummary(),
+        arc: this.getArcSummary(),
         hero: this.hero,
         hp: Math.round(this.hp),
         maxHp: this.maxHp,
@@ -3498,10 +4161,13 @@
         boss: activeBoss ? { name: activeBoss.bossTitle, hp: Math.max(0, Math.round(activeBoss.hp)), maxHp: activeBoss.maxHp } : null,
         activeSlots: this.activeSlots.map((id) => {
           const s = CFG.skills.find((x) => x.id === id) || CFG.skills[0];
-          const synEvo = (id === "scatter" && this.hasSynergy("syn_minigun"))
-            || (id === "orbit" && this.hasSynergy("syn_thunder_saw"))
-            || (id === "missile" && this.hasSynergy("syn_cluster_nuke"));
-          return { ...s, lv: this.skillLevels[id] || 1, evolved: (id === "main_up" && this.weaponEvolved) || synEvo };
+          const evoMatch = (CFG.evolutions || []).find((ev) => ev.weaponId === id && this.hasEvolution(ev.id));
+          return {
+            ...s,
+            icon: evoMatch ? evoMatch.icon : s.icon,
+            lv: this.skillLevels[id] || 1,
+            evolved: (id === "main_up" && this.weaponEvolved) || !!evoMatch,
+          };
         }),
       });
     }
@@ -3544,6 +4210,11 @@
         runGold: this.runGold,
         enemiesAlive: this.enemies.length,
         hasBoss: !!activeBoss,
+        hasMiniBoss: this.enemies.some((e) => e.isMiniBoss && e.hp > 0),
+        arc: this.getArcSummary(),
+        levelScaling: this.getLevelScaling(),
+        heroTier: this.getHeroTier(),
+        stageMobName: (this.getStageConfig().mobName) || "적 군단",
         cratesAlive: this.crates.length,
         wave: this.waveIdx + 1,
         elapsed: Math.floor(this.elapsed),
@@ -3555,6 +4226,8 @@
         feverTimer: Number((this.feverTimer || 0).toFixed(2)),
         streakCount: this.streakCount || 0,
         synergies: [...(this.synergies || [])],
+        evolutions: [...(this.synergies || [])],
+        buildStats: this.getBuildStats(),
         relics: [...(this.relics || [])],
         hasSupplyDrop: !!this.supplyDrop,
         skillLevels: { ...this.skillLevels },

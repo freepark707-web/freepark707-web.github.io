@@ -373,7 +373,8 @@
     constructor(canvas, worldColliders, initialStageId = "goldmark") {
       this.canvas = canvas;
       this.ready = false;
-      this.stageId = (initialStageId === "snow" || initialStageId === "hotungmau") ? initialStageId : "goldmark";
+      const validIds = (CFG.stages || []).map((s) => s.id);
+      this.stageId = validIds.includes(initialStageId) ? initialStageId : "goldmark";
       this.worldColliders = worldColliders || [];
       if (!THREE || !canvas) return;
 
@@ -416,6 +417,10 @@
       this.spriteTextures = {};
       this.loadSpriteTex("duck", "assets/art/enemy_snow_duck.png");
       this.loadSpriteTex("boss", "assets/art/enemy_frost_boss.png");
+      (CFG.stages || []).forEach((st) => {
+        if (st.mobImg) this.loadSpriteTex(`mob_${st.id}`, st.mobImg);
+        if (st.bossImg) this.loadSpriteTex(`boss_${st.id}`, st.bossImg);
+      });
       CFG.heroes.forEach((h) => {
         this.loadSpriteTex(`hero_${h.id}`, h.imagePath);
         if (h.backImagePath) this.loadSpriteTex(`hero_back_${h.id}`, h.backImagePath);
@@ -431,12 +436,20 @@
 
       this.buildSkyDome();
       this.buildGroundTiles();
-      this.snowPropsGroup = this.buildStaticVillageProps(this.worldColliders);
-      this.goldmarkPropsGroup = this.buildGoldmarkProps(this.worldColliders);
-      this.hotungmauPropsGroup = this.buildHoTungMauProps(this.worldColliders);
-      this.scene.add(this.snowPropsGroup);
-      this.scene.add(this.goldmarkPropsGroup);
-      this.scene.add(this.hotungmauPropsGroup);
+      this.stagePropsGroups = {
+        snow: this.buildStaticVillageProps(this.worldColliders),
+        goldmark: this.buildGoldmarkProps(this.worldColliders),
+        hotungmau: this.buildHoTungMauProps(this.worldColliders),
+        sapa: this.buildVietnamThemedProps(this.worldColliders, "sapa"),
+        dalat: this.buildVietnamThemedProps(this.worldColliders, "dalat"),
+        nhatrang: this.buildVietnamThemedProps(this.worldColliders, "nhatrang"),
+        hochiminh: this.buildVietnamThemedProps(this.worldColliders, "hochiminh"),
+        phuquoc: this.buildVietnamThemedProps(this.worldColliders, "phuquoc"),
+      };
+      this.snowPropsGroup = this.stagePropsGroups.snow;
+      this.goldmarkPropsGroup = this.stagePropsGroups.goldmark;
+      this.hotungmauPropsGroup = this.stagePropsGroups.hotungmau;
+      Object.values(this.stagePropsGroups).forEach((grp) => this.scene.add(grp));
       this.buildHeroRig();
       this.buildDynamicPools();
       this.buildMissionVisuals();
@@ -525,11 +538,15 @@
     }
 
     buildGroundTiles() {
-      this.groundTileSets = {
-        snow: this.loadGroundTileSet("assets/art/snow_village_arena.jpg"),
-        goldmark: this.loadGroundTileSet("assets/art/goldmark_hanoi_arena.jpg"),
-        hotungmau: this.loadGroundTileSet("assets/art/hotungmau_road_arena.jpg"),
-      };
+      this.groundTileSets = {};
+      (CFG.stages || []).forEach((st) => {
+        if (st.arenaImg) {
+          this.groundTileSets[st.id] = this.loadGroundTileSet(st.arenaImg);
+        }
+      });
+      if (!this.groundTileSets.goldmark) {
+        this.groundTileSets.goldmark = this.loadGroundTileSet("assets/art/goldmark_hanoi_arena.jpg");
+      }
 
       const tileGeo = new THREE.PlaneGeometry(TILE_W * S, TILE_H * S);
       tileGeo.rotateX(-Math.PI / 2);
@@ -557,32 +574,50 @@
     }
 
     setStage(stageId) {
-      this.stageId = (stageId === "snow" || stageId === "hotungmau") ? stageId : "goldmark";
+      const stages = CFG.stages || [];
+      const stCfg = stages.find((s) => s.id === stageId) || stages[0] || { id: "goldmark" };
+      this.stageId = stCfg.id;
       const isSnow = this.stageId === "snow";
-      const isHanoi = !isSnow;
+      const th = stCfg.theme3d || null;
 
-      if (this.snowPropsGroup) this.snowPropsGroup.visible = this.stageId === "snow";
-      if (this.goldmarkPropsGroup) this.goldmarkPropsGroup.visible = this.stageId === "goldmark";
-      if (this.hotungmauPropsGroup) this.hotungmauPropsGroup.visible = this.stageId === "hotungmau";
+      if (this.stagePropsGroups) {
+        Object.keys(this.stagePropsGroups).forEach((k) => {
+          this.stagePropsGroups[k].visible = (k === this.stageId);
+        });
+      } else {
+        if (this.snowPropsGroup) this.snowPropsGroup.visible = this.stageId === "snow";
+        if (this.goldmarkPropsGroup) this.goldmarkPropsGroup.visible = this.stageId === "goldmark";
+        if (this.hotungmauPropsGroup) this.hotungmauPropsGroup.visible = this.stageId === "hotungmau";
+      }
 
       if (this.skyMat) {
-        this.skyMat.map = isHanoi ? this.hanoiSkyTex : this.snowSkyTex;
+        this.skyMat.map = isSnow ? this.snowSkyTex : this.hanoiSkyTex;
         this.skyMat.needsUpdate = true;
       }
 
       const set = this.groundTileSets[this.stageId] || this.groundTileSets.goldmark;
       if (this.groundTileMats) {
+        const gColor = th ? th.groundTint : (this.stageId === "hotungmau" ? 0xdbe2ea : isSnow ? 0xcbdcf5 : 0xebe6dd);
         this.groundTileMats.forEach((mat, i) => {
           mat.map = set[i];
-          mat.color.set(this.stageId === "hotungmau" ? 0xdbe2ea : isHanoi ? 0xebe6dd : 0xcbdcf5);
+          mat.color.set(gColor);
           mat.needsUpdate = true;
         });
       }
       if (this.rimMat) {
-        this.rimMat.color.set(this.stageId === "hotungmau" ? 0x1e293b : isHanoi ? 0x334155 : 0x8ea9cc);
+        this.rimMat.color.set(th ? th.rimHex : (this.stageId === "hotungmau" ? 0x1e293b : isSnow ? 0x8ea9cc : 0x334155));
       }
 
-      if (isHanoi) {
+      if (th) {
+        this.renderer.setClearColor(th.clearHex, 1);
+        this.scene.fog.color.set(th.fogHex);
+        this.scene.fog.density = th.fogDensity || 0.0044;
+        this.hemiLight.color.set(th.hemiSky);
+        this.hemiLight.groundColor.set(th.hemiGround);
+        this.hemiLight.intensity = 0.85;
+        this.dirLight.color.set(th.dirHex);
+        this.dirLight.intensity = 0.78;
+      } else if (!isSnow) {
         this.renderer.setClearColor(0x162238, 1);
         this.scene.fog.color.set(this.stageId === "hotungmau" ? 0x1c2c44 : 0x22334f);
         this.scene.fog.density = 0.0044;
@@ -603,10 +638,170 @@
       }
 
       if (this.snowPoints && this.snowPoints.material) {
-        this.snowPoints.material.color.set(isHanoi ? 0xfde68a : 0xffffff);
-        this.snowPoints.material.size = isHanoi ? 0.30 : 0.44;
-        this.snowPoints.material.opacity = isHanoi ? 0.48 : 0.90;
+        this.snowPoints.material.color.set(th ? th.particleHex : (isSnow ? 0xffffff : 0xfde68a));
+        this.snowPoints.material.size = isSnow ? 0.44 : (this.stageId === "dalat" ? 0.36 : 0.30);
+        this.snowPoints.material.opacity = isSnow ? 0.90 : 0.56;
       }
+    }
+
+    // ===== 🇻🇳 베트남 4대 명소(사파/달랏/냐짱/호치민) 전용 3D 랜드마크 프롭 빌더 =====
+    buildVietnamThemedProps(colliders, style) {
+      const group = new THREE.Group();
+      const palettes = {
+        sapa: {
+          tower: 0x5c4033, roof: 0x059669, accent: 0xfacc15, tree: 0x15803d,
+          fence: 0x92400e, glow: 0xfde047, trunk: 0x451a03,
+        },
+        dalat: {
+          tower: 0xfce7f3, roof: 0x7c3aed, accent: 0xf59e0b, tree: 0x166534,
+          fence: 0xc084fc, glow: 0xf472b6, trunk: 0x5c3a21,
+        },
+        nhatrang: {
+          tower: 0xfef3c7, roof: 0x0ea5e9, accent: 0xf97316, tree: 0x22c55e,
+          fence: 0x38bdf8, glow: 0x67e8f9, trunk: 0x92400e,
+        },
+        hochiminh: {
+          tower: 0x1e293b, roof: 0x06b6d4, accent: 0xec4899, tree: 0x0f766e,
+          fence: 0xf59e0b, glow: 0xfef08a, trunk: 0x334155,
+        },
+        phuquoc: {
+          tower: 0xffedd5, roof: 0xea580c, accent: 0xf472b6, tree: 0x16a34a,
+          fence: 0xfb923c, glow: 0xfef9c3, trunk: 0x92400e,
+        },
+      };
+      const pal = palettes[style] || palettes.sapa;
+      const towerMat = new THREE.MeshLambertMaterial({ color: pal.tower });
+      const roofMat = new THREE.MeshLambertMaterial({ color: pal.roof });
+      const accentMat = new THREE.MeshBasicMaterial({ color: pal.accent });
+      const glowMat = new THREE.MeshBasicMaterial({ color: pal.glow });
+      const treeMat = new THREE.MeshLambertMaterial({ color: pal.tree });
+      const fenceMat = new THREE.MeshLambertMaterial({ color: pal.fence });
+      const trunkMat = new THREE.MeshLambertMaterial({ color: pal.trunk });
+
+      const addLandmarkBuilding = (cx, cz, w, d) => {
+        const g = new THREE.Group();
+        const bw = Math.max(3.6, w * 0.72);
+        const bd = Math.max(3.6, d * 0.72);
+        const bh = style === "hochiminh" ? 9.5 : style === "sapa" ? 4.8 : 4.2;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), towerMat);
+        body.position.y = bh * 0.5;
+        g.add(body);
+
+        if (style === "hochiminh") {
+          // 랜드마크81 네온 스파이어 + 빛나는 밴드
+          const spire = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.55, 5.2, bd * 0.55), towerMat);
+          spire.position.y = bh + 2.6;
+          g.add(spire);
+          const band1 = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.18, 0.32, bd + 0.18), accentMat);
+          band1.position.y = bh * 0.65;
+          g.add(band1);
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(bw * 0.25, 2.4, 4), roofMat);
+          tip.position.y = bh + 6.4;
+          g.add(tip);
+        } else if (style === "dalat") {
+          // 달랏 프랑스풍 보랏빛 뾰족 지붕 + 꽃 화단
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.68, 2.8, 4), roofMat);
+          roof.rotation.y = Math.PI * 0.25;
+          roof.position.y = bh + 1.4;
+          g.add(roof);
+          const flowerBand = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.4, 0.55, bd + 0.4), glowMat);
+          flowerBand.position.y = 0.35;
+          g.add(flowerBand);
+        } else if (style === "nhatrang" || style === "phuquoc") {
+          // 냐짱/푸꾸옥 리조트 지중해 선셋 파빌리온 & 진주 돔
+          const dome = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.72, style === "phuquoc" ? 2.3 : 1.9, 8), roofMat);
+          dome.position.y = bh + (style === "phuquoc" ? 1.15 : 0.95);
+          g.add(dome);
+          const ring = new THREE.Mesh(new THREE.CylinderGeometry(bw * 0.52, bw * 0.52, 0.28, 12), accentMat);
+          ring.position.y = bh + 0.05;
+          g.add(ring);
+          if (style === "phuquoc") {
+            const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 10), glowMat);
+            pearl.position.set(0, bh + 2.6, 0);
+            g.add(pearl);
+          }
+        } else {
+          // 사파 전통 목조 정자 + 황금 등불
+          const roof1 = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.76, 1.7, 4), roofMat);
+          roof1.rotation.y = Math.PI * 0.25;
+          roof1.position.y = bh + 0.85;
+          g.add(roof1);
+          const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), glowMat);
+          lantern.position.set(0, bh + 1.9, 0);
+          g.add(lantern);
+        }
+        g.position.set(cx, 0, cz);
+        group.add(g);
+      };
+
+      const addThemedTree = (x, z, scale = 1.0) => {
+        const g = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.36 * scale, 2.2 * scale, 6), trunkMat);
+        tr.position.y = 1.1 * scale;
+        g.add(tr);
+        if (style === "nhatrang" || style === "phuquoc") {
+          // 야자수 잎
+          for (let k = 0; k < 5; k += 1) {
+            const frond = new THREE.Mesh(new THREE.BoxGeometry(1.8 * scale, 0.18 * scale, 0.52 * scale), treeMat);
+            const ang = (Math.PI * 2 * k) / 5;
+            frond.position.set(Math.cos(ang) * 0.75 * scale, 2.2 * scale, Math.sin(ang) * 0.75 * scale);
+            frond.rotation.y = -ang;
+            frond.rotation.z = -0.25;
+            g.add(frond);
+          }
+        } else if (style === "dalat") {
+          // 달랏 소나무 + 수국 꽃송이
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(1.25 * scale, 2.8 * scale, 7), treeMat);
+          cone.position.y = 2.6 * scale;
+          g.add(cone);
+          const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.55 * scale, 8, 8), glowMat);
+          bloom.position.set(0.65 * scale, 0.55 * scale, 0.55 * scale);
+          g.add(bloom);
+        } else if (style === "hochiminh") {
+          // 네온 가로등 + 야시장 등불 기둥
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55 * scale, 8, 8), accentMat);
+          lamp.position.y = 2.4 * scale;
+          g.add(lamp);
+        } else {
+          // 사파 고산 소나무 + 계단석
+          const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.4 * scale, 2.4 * scale, 6), treeMat);
+          c1.position.y = 2.3 * scale;
+          g.add(c1);
+          const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.0 * scale, 2.0 * scale, 6), treeMat);
+          c2.position.y = 3.5 * scale;
+          g.add(c2);
+        }
+        g.position.set(x, 0, z);
+        group.add(g);
+      };
+
+      const rnd = seededRand(style.charCodeAt(0) * 1337 + style.length * 91);
+      for (const r of colliders) {
+        const cx = (r.x + r.w * 0.5) * S;
+        const cz = (r.y + r.h * 0.5) * S;
+        const rw = r.w * S;
+        const rd = r.h * S;
+        if (r.name === "cabin") {
+          addLandmarkBuilding(cx, cz, rw, rd);
+        } else if (r.name.includes("fence")) {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.2, rw * 0.85), 1.15, Math.max(0.6, rd * 0.5)), fenceMat);
+          wall.position.set(cx, 0.58, cz);
+          group.add(wall);
+          const topGlow = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1.2, rw * 0.85), 0.16, Math.max(0.6, rd * 0.5)), glowMat);
+          topGlow.position.set(cx, 1.22, cz);
+          group.add(topGlow);
+        } else if (r.name.includes("pine")) {
+          const count = Math.max(1, Math.min(3, Math.round((rw * rd) / 14)));
+          for (let i = 0; i < count; i += 1) {
+            addThemedTree(cx + (rnd() - 0.5) * rw * 0.55, cz + (rnd() - 0.5) * rd * 0.55, 0.85 + rnd() * 0.35);
+          }
+        } else if (r.name.includes("crate")) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.6, rw * 0.55), 1.5, Math.min(2.6, rd * 0.55)), roofMat);
+          box.position.set(cx, 0.75, cz);
+          group.add(box);
+        }
+      }
+      return group;
     }
 
     buildStaticVillageProps(colliders) {
@@ -1489,6 +1684,74 @@
       this.heroSprite.position.y = 0.1;
       this.heroGroup.add(this.heroSprite);
       this.currentHeroTexKey = "hero_back_kkoryong";
+
+      // 🌟 레벨 외형 진화 3D 파츠 (Tier 2~5: 외곽 룬 링 / 빛날개 / 황금 왕관 / 공전 에너지 보주 / 초신성 후광!)
+      const outerGeo = new THREE.RingGeometry(1.75, 2.02, 24);
+      outerGeo.rotateX(-Math.PI / 2);
+      this.heroEvoRingMat = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+      this.heroEvoRing = new THREE.Mesh(outerGeo, this.heroEvoRingMat);
+      this.heroEvoRing.position.y = 0.05;
+      this.heroEvoRing.visible = false;
+      this.heroGroup.add(this.heroEvoRing);
+
+      // 3D 황금 왕관 (Tier 3+)
+      this.heroCrownGroup = new THREE.Group();
+      const crownBaseMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const crownGemMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const cBand = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.09, 6, 16), crownBaseMat);
+      cBand.rotation.x = Math.PI * 0.5;
+      this.heroCrownGroup.add(cBand);
+      for (let k = 0; k < 5; k += 1) {
+        const a = (Math.PI * 2 * k) / 5;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 4), crownBaseMat);
+        spike.position.set(Math.cos(a) * 0.42, 0.22, Math.sin(a) * 0.42);
+        this.heroCrownGroup.add(spike);
+      }
+      this.heroCrownGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), crownGemMat);
+      this.heroCrownGem.position.set(0, 0.46, 0);
+      this.heroCrownGroup.add(this.heroCrownGem);
+      this.heroCrownGroup.visible = false;
+      this.heroGroup.add(this.heroCrownGroup);
+
+      // 빛나는 3D 에너지 날개 좌/우 (Tier 3+)
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, 0);
+      wingShape.lineTo(1.55, 0.95);
+      wingShape.lineTo(1.15, 0.15);
+      wingShape.lineTo(1.42, -0.35);
+      wingShape.lineTo(0.25, -0.45);
+      wingShape.closePath();
+      const wingGeo = new THREE.ShapeGeometry(wingShape);
+      this.heroWingMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      this.heroWingR = new THREE.Mesh(wingGeo, this.heroWingMat);
+      this.heroWingL = new THREE.Mesh(wingGeo, this.heroWingMat);
+      this.heroWingL.scale.x = -1;
+      this.heroWingR.renderOrder = 1;
+      this.heroWingL.renderOrder = 1;
+      this.heroWingGroup = new THREE.Group();
+      this.heroWingGroup.add(this.heroWingL, this.heroWingR);
+      this.heroWingGroup.visible = false;
+      this.heroGroup.add(this.heroWingGroup);
+
+      // 초신성 신화 후광 (Tier 5: Lv.70+ — 영웅 뒤편 은은한 골드 아우라로 원형 보존!)
+      this.heroHaloMat = new THREE.SpriteMaterial({ map: this.sparkTex, color: 0xfacc15, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.heroHalo = new THREE.Sprite(this.heroHaloMat);
+      this.heroHalo.scale.set(5.4, 5.4, 1);
+      this.heroHalo.renderOrder = 0;
+      this.heroHalo.visible = false;
+      this.heroGroup.add(this.heroHalo);
+      if (this.heroSprite) this.heroSprite.renderOrder = 4;
+
+      // 공전 원소 보주 5개 (Tier 2+)
+      this.heroEvoOrbs = [];
+      const orbGeo = new THREE.SphereGeometry(0.22, 8, 8);
+      for (let i = 0; i < 5; i += 1) {
+        const om = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+        const orb = new THREE.Mesh(orbGeo, om);
+        orb.visible = false;
+        this.heroGroup.add(orb);
+        this.heroEvoOrbs.push({ mesh: orb, mat: om });
+      }
     }
 
     buildDynamicPools() {
@@ -1718,6 +1981,8 @@
       const forwardX = -Math.sin(yaw);
       const forwardZ = -Math.cos(yaw);
       const isPortrait = this.vh > this.vw;
+      const vpCfg = (CFG && CFG.viewport) || {};
+      const isCompactLandscape = !isPortrait && this.vh <= (vpCfg.compactLandscapeMaxHeight || 520);
       const isVamp = engine.cameraMode !== "tps3d";
       const zoom = engine.camZoom || 1.0;
       const hasBoss = engine.enemies.some((e) => e.isBoss && e.hp > 0);
@@ -1727,19 +1992,23 @@
 
       let baseDist, baseH, lookAhead, lookY, baseFov;
       if (isVamp) {
-        // ⚔️ Survivor.io 스타일 58° 하이앵글 3D 뱀서뷰! 뒤·옆 사각지대 0%!
-        baseDist = (isPortrait ? 18.2 : 16.2) * zMult;
-        baseH = (isPortrait ? 30.2 : 26.8) * zMult;
+        // ⚔️ Survivor.io 스타일 58° 하이앵글 3D 뱀서뷰! 모바일 가로화면에서는 광각·원거리 시야 확장!
+        const lsDist = isCompactLandscape ? (vpCfg.vamp3dLandscapeDistMult || 1.18) : 1.0;
+        const lsH = isCompactLandscape ? (vpCfg.vamp3dLandscapeHeightMult || 1.20) : 1.0;
+        baseDist = (isPortrait ? 18.2 : 16.2) * zMult * lsDist;
+        baseH = (isPortrait ? 30.2 : 26.8) * zMult * lsH;
         lookAhead = 0.0;
         lookY = 0.0;
-        baseFov = isPortrait ? 48 : 45;
+        baseFov = isPortrait ? 48 : (isCompactLandscape ? (vpCfg.vamp3dLandscapeFov || 54) : 45);
       } else {
         // 🚶 로우앵글 몰입 백뷰 (~28°): 하늘·보름달·통나무집을 정면으로 보며 걸어가기!
-        baseDist = (isPortrait ? 14.2 : 11.8) * zMult;
-        baseH = (isPortrait ? 8.4 : 6.8) * zMult;
+        const lsDist = isCompactLandscape ? (vpCfg.tps3dLandscapeDistMult || 1.12) : 1.0;
+        const lsH = isCompactLandscape ? (vpCfg.tps3dLandscapeHeightMult || 1.12) : 1.0;
+        baseDist = (isPortrait ? 14.2 : 11.8) * zMult * lsDist;
+        baseH = (isPortrait ? 8.4 : 6.8) * zMult * lsH;
         lookAhead = 4.6;
         lookY = 1.4;
-        baseFov = 54;
+        baseFov = isCompactLandscape ? (vpCfg.tps3dLandscapeFov || 58) : 54;
       }
 
       const targetCamX = hx - forwardX * baseDist;
@@ -1795,7 +2064,9 @@
       const walkTilt = (isMoving ? Math.sin(engine.walkPhase) * 0.11 : 0) + dirLean;
       const squash = isMoving ? (1 + Math.sin(engine.walkPhase * 2) * 0.065) : 1;
 
-      const spScale = isVamp ? 1.18 : 1.0;
+      const tierCfg = (engine.getHeroTier && engine.getHeroTier()) || { tier: 1, scale: 1.0, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8" };
+      const tierScale = tierCfg.scale || 1.0;
+      const spScale = (isVamp ? 1.18 : 1.0) * tierScale;
       const isSide = hDir === "left" || hDir === "right";
       const baseW = isSide ? 3.05 : 2.9;
       this.heroGroup.position.set(hx, 0, hz);
@@ -1803,6 +2074,62 @@
       this.heroSprite.scale.set((baseW * spScale) / squash, 3.25 * spScale * squash, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
+
+      // 🌟 레벨 외형 진화 3D 파츠 실시간 업데이트 (오리지널 꼬룡이 원형 + 성장 체감!)
+      const tierHex = new THREE.Color(tierCfg.color || "#facc15");
+      if (this.heroEvoRing) {
+        this.heroEvoRing.visible = tierCfg.tier >= 2;
+        if (this.heroEvoRing.visible) {
+          this.heroEvoRing.rotation.z = now * 1.4;
+          const rPulse = tierScale * (1 + Math.sin(now * 5) * 0.06);
+          this.heroEvoRing.scale.setScalar(rPulse);
+          this.heroEvoRingMat.color.copy(tierHex);
+        }
+      }
+      if (this.heroCrownGroup) {
+        this.heroCrownGroup.visible = (tierCfg.crown || 0) > 0;
+        if (this.heroCrownGroup.visible) {
+          this.heroCrownGroup.position.set(0, 3.68 * spScale + walkBob + Math.sin(now * 4) * 0.1, -0.22);
+          this.heroCrownGroup.rotation.y = now * 1.6;
+          this.heroCrownGroup.scale.setScalar(tierCfg.crown >= 2 ? 1.18 : 0.9);
+          if (this.heroCrownGem) this.heroCrownGem.visible = tierCfg.crown >= 2;
+        }
+      }
+      if (this.heroWingGroup) {
+        this.heroWingGroup.visible = (tierCfg.wings || 0) > 0;
+        if (this.heroWingGroup.visible) {
+          const flap = Math.sin(now * 8.5) * 0.34;
+          const wScale = tierCfg.wings >= 2 ? 1.32 * tierScale : 0.92 * tierScale;
+          this.heroWingGroup.position.set(0, 1.85 * spScale + walkBob, -0.62);
+          this.heroWingGroup.scale.setScalar(wScale);
+          this.heroWingR.rotation.y = -0.25 + flap;
+          this.heroWingL.rotation.y = 0.25 - flap;
+          this.heroWingMat.color.copy(tierHex);
+        }
+      }
+      if (this.heroHalo) {
+        this.heroHalo.visible = !!tierCfg.halo;
+        if (this.heroHalo.visible) {
+          this.heroHalo.position.set(0, 1.7 * spScale + walkBob, -1.15);
+          const hPulse = (5.2 + Math.sin(now * 6) * 0.45) * tierScale;
+          this.heroHalo.scale.set(hPulse, hPulse, 1);
+        }
+      }
+      if (this.heroEvoOrbs) {
+        const orbCnt = tierCfg.orbs || 0;
+        for (let i = 0; i < this.heroEvoOrbs.length; i += 1) {
+          const o = this.heroEvoOrbs[i];
+          if (i < orbCnt) {
+            o.mesh.visible = true;
+            const ang = now * 2.6 + (Math.PI * 2 * i) / orbCnt;
+            const rad = 1.85 * tierScale;
+            o.mesh.position.set(Math.cos(ang) * rad, 1.35 + Math.sin(now * 5 + i) * 0.32, Math.sin(ang) * rad);
+            o.mat.color.copy(tierHex);
+          } else {
+            o.mesh.visible = false;
+          }
+        }
+      }
 
       // 영웅 발밑 조준 화살표 & 위험 근접 시 오라 링 붉은 심장박동 펄스!
       const aimX = Math.cos(engine.facingAngle);
@@ -1861,12 +2188,14 @@
         const hop = Math.abs(Math.sin(e.wobble)) * (e.isBoss ? 0.25 : 0.34);
         slot.group.position.set(ex, 0, ez);
 
-        const tex = e.isBoss ? this.spriteTextures.boss : this.spriteTextures.duck;
+        const stageMobTex = this.spriteTextures[`mob_${this.stageId}`] || this.spriteTextures.duck;
+        const stageBossTex = this.spriteTextures[`boss_${this.stageId}`] || this.spriteTextures.boss;
+        const tex = e.isBoss ? stageBossTex : stageMobTex;
         if (slot.spMat.map !== tex) {
           slot.spMat.map = tex;
           slot.spMat.needsUpdate = true;
         }
-        const sz = (e.isBoss ? 5.8 : e.isMissionElite ? 3.45 : e.kind === "gold" ? 2.8 : e.kind === "dash" ? 2.55 : 2.3) * (isVamp ? 1.15 : 1.0);
+        const sz = (e.isBoss ? 5.9 : e.isMiniBoss ? 3.85 : e.isMissionElite ? 3.45 : e.kind === "gold" ? 2.85 : e.kind === "dash" ? 2.6 : 2.38) * (isVamp ? 1.15 : 1.0);
         slot.sp.scale.set(sz * 0.9, sz, 1);
         slot.sp.position.y = 0.08 + hop;
         slot.spMat.rotation = Math.sin(e.wobble) * 0.1;

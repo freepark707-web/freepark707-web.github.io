@@ -29,7 +29,9 @@
       heroId: "kkoryong",
       stageId: "goldmark",
       cameraMode: "vamp3d",
+      lang: "ko",
       clearedStages: {},
+      unlockedStages: { goldmark: true },
       permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0, fever: 0, greed: 0 },
       stats: createDefaultStats(),
       claimedQuests: {},
@@ -39,7 +41,19 @@
 
   function getAccountExpNeed(lv) {
     const l = Math.max(1, Math.floor(Number(lv) || 1));
-    return Math.round(80 + (l - 1) * 45);
+    return Math.round(100 + (l - 1) * 42);
+  }
+
+  function getHeroTier(lv) {
+    const tiers = (CFG && Array.isArray(CFG.heroTiers) && CFG.heroTiers.length)
+      ? CFG.heroTiers
+      : [{ tier: 1, minLv: 1, scale: 1.0, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8", name: { ko: "🌱 수습 탐험가", vi: "🌱 Thám Hiểm Nhí", en: "🌱 Novice Explorer" } }];
+    const n = Math.max(1, Math.floor(Number(lv) || 1));
+    let best = tiers[0];
+    for (const t of tiers) {
+      if (n >= (t.minLv || 1)) best = t;
+    }
+    return best;
   }
 
   function getEffectiveLevel(st) {
@@ -55,6 +69,7 @@
     if (!cfg) return true;
     const req = Math.max(1, Number(cfg.unlockLv) || 1);
     if (req <= 1) return true;
+    if (st && st.unlockedStages && st.unlockedStages[cfg.id]) return true;
     if (st && st.clearedStages && st.clearedStages[cfg.id]) return true;
     return getEffectiveLevel(st) >= req;
   }
@@ -145,7 +160,12 @@
       skillLevels,
       activeSlots,
       weaponEvolved: !!raw.weaponEvolved,
-      synergies: Array.isArray(raw.synergies) ? raw.synergies.filter((id) => (CFG.synergies || []).some((s) => s.id === id)) : [],
+      synergies: Array.isArray(raw.synergies)
+        ? raw.synergies.filter((id) => (
+          (CFG.evolutions || []).some((e) => e.id === id)
+          || (CFG.synergies || []).some((s) => s.id === id)
+        ))
+        : [],
       relics: Array.isArray(raw.relics) ? raw.relics.filter((id) => (CFG.relics || []).some((r) => r.id === id)) : [],
       fever: Math.max(0, Math.min(100, Number(raw.fever) || 0)),
       feverTimer: Math.max(0, Math.min(15, Number(raw.feverTimer) || 0)),
@@ -153,6 +173,8 @@
       stagePhase: validPhase,
       stageBossSpawned: !!raw.stageBossSpawned,
       stageClearedThisRun: !!raw.stageClearedThisRun,
+      spawnedMiniBosses: Array.isArray(raw.spawnedMiniBosses) ? raw.spawnedMiniBosses.map((n) => Math.floor(Number(n) || 0)) : [],
+      miniBossKills: Math.max(0, Math.floor(Number(raw.miniBossKills) || 0)),
       bossSpawnedWave: (raw.bossSpawnedWave && typeof raw.bossSpawnedWave === "object") ? { ...raw.bossSpawnedWave } : {},
       missions,
       boss,
@@ -167,6 +189,7 @@
     const validCam = (raw.cameraMode === "top" || raw.cameraMode === "tps3d" || raw.cameraMode === "vamp3d")
       ? raw.cameraMode
       : "vamp3d";
+    const validLang = (raw.lang === "vi" || raw.lang === "en") ? raw.lang : "ko";
     const pu = raw.permUpgrades || {};
     const cs = {};
     if (raw.clearedStages && typeof raw.clearedStages === "object") {
@@ -175,6 +198,16 @@
         if (cnt > 0) cs[k] = cnt;
       });
     }
+    const us = { goldmark: true };
+    if (raw.unlockedStages && typeof raw.unlockedStages === "object") {
+      Object.keys(raw.unlockedStages).forEach((k) => {
+        if (raw.unlockedStages[k]) us[k] = true;
+      });
+    }
+    // 기존에 클리어한 스테이지가 있으면 다음 명소도 자동 해금 보장!
+    (CFG.stages || []).forEach((s) => {
+      if (cs[s.id] && s.nextStageId) us[s.nextStageId] = true;
+    });
     const bestLv = Math.max(1, Math.floor(Number(raw.bestLevel) || 1));
     const pLv = Math.max(bestLv, Math.floor(Number(raw.playerLevel) || 1));
     const rawStats = (raw.stats && typeof raw.stats === "object") ? raw.stats : {};
@@ -200,7 +233,9 @@
       heroId: validHero,
       stageId: validStage,
       cameraMode: validCam,
+      lang: validLang,
       clearedStages: cs,
+      unlockedStages: us,
       permUpgrades: {
         atk: Math.max(0, Math.min(10, Math.floor(Number(pu.atk) || 0))),
         hp: Math.max(0, Math.min(10, Math.floor(Number(pu.hp) || 0))),
@@ -334,11 +369,19 @@
 
   function recordStageClear(st, stageId, bonusGold = 0, bonusAccountExp = 0, runLevel = 1) {
     if (!st.clearedStages || typeof st.clearedStages !== "object") st.clearedStages = {};
+    if (!st.unlockedStages || typeof st.unlockedStages !== "object") st.unlockedStages = { goldmark: true };
+    const prevUnlocked = new Set((CFG.stages || []).filter((s) => isStageUnlocked(st, s)).map((s) => s.id));
     const firstClear = !st.clearedStages[stageId];
     st.clearedStages[stageId] = (st.clearedStages[stageId] || 0) + 1;
+    // 🔓 Phase B: 스테이지 클리어 시 다음 명소 즉시 해금!!
+    const stCfg = (CFG.stages || []).find((s) => s.id === stageId);
+    if (stCfg && stCfg.nextStageId) {
+      st.unlockedStages[stCfg.nextStageId] = true;
+    }
     st.gold += Math.max(0, Math.floor(bonusGold || 0));
     const prog = grantAccountExp(st, bonusAccountExp, runLevel);
-    return { state: st, firstClear, ...prog };
+    const newlyUnlocked = (CFG.stages || []).filter((s) => !prevUnlocked.has(s.id) && isStageUnlocked(st, s));
+    return { state: st, firstClear, ...prog, unlockedStages: newlyUnlocked };
   }
 
   function calcChecksum(str) {
@@ -428,6 +471,7 @@
     sanitizeState,
     getAccountExpNeed,
     getEffectiveLevel,
+    getHeroTier,
     isStageUnlocked,
     getNextLockedStage,
     grantAccountExp,

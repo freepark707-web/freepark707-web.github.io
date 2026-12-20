@@ -29,15 +29,26 @@
   const missionBadge = document.getElementById("mission-badge");
   const missionText = document.getElementById("mission-text");
 
+  const arcHud = document.getElementById("arc-hud");
+  const arcActBadge = document.getElementById("arc-act-badge");
+  const arcDiffPill = document.getElementById("arc-diff-pill");
+  const arcFill = document.getElementById("arc-fill");
+  const arcMarkers = document.getElementById("arc-markers");
+  const arcNextTxt = document.getElementById("arc-next-txt");
+
   const bossBarWrap = document.getElementById("boss-bar-wrap");
   const bossBarName = document.getElementById("boss-bar-name");
   const bossBarFill = document.getElementById("boss-bar-fill");
   const bossBarTxt = document.getElementById("boss-bar-txt");
 
+  const btnFullscreen = document.getElementById("btn-fullscreen");
   const btnCamMode = document.getElementById("btn-cam-mode");
   const btnQuickSave = document.getElementById("btn-quick-save");
   const btnSfx = document.getElementById("btn-sfx");
   const btnLobbyBack = document.getElementById("btn-lobby-back");
+  const btnLobbyFullscreen = document.getElementById("btn-lobby-fullscreen");
+  const kakaoOpenBanner = document.getElementById("kakao-open-banner");
+  const btnOpenExternal = document.getElementById("btn-open-external");
   const stageGrid = document.getElementById("stage-grid");
   const stageDesc = document.getElementById("stage-desc");
   const camOptVamp = document.getElementById("cam-opt-vamp");
@@ -50,6 +61,12 @@
   const btnFire = document.getElementById("btn-fire");
 
   const lobbyModal = document.getElementById("lobby-modal");
+  const lobbyTag = document.getElementById("lobby-tag");
+  const langBar = document.getElementById("lang-bar");
+  const lobbyTitle = document.getElementById("lobby-title");
+  const lblRecRank = document.getElementById("lbl-rec-rank");
+  const lblRecKills = document.getElementById("lbl-rec-kills");
+  const lblRecTime = document.getElementById("lbl-rec-time");
   const recRank = document.getElementById("rec-rank");
   const recKills = document.getElementById("rec-kills");
   const recTime = document.getElementById("rec-time");
@@ -60,16 +77,20 @@
   const rankFill = document.getElementById("rank-fill");
   const heroGrid = document.getElementById("hero-grid");
   const heroDesc = document.getElementById("hero-desc");
+  const armoryTitleLobby = document.getElementById("armory-title-lobby");
   const lobbyArmory = document.getElementById("lobby-armory");
   const btnStart = document.getElementById("btn-start");
   const resumeBox = document.getElementById("resume-box");
   const btnResume = document.getElementById("btn-resume");
+  const resumeMainTxt = document.getElementById("resume-main-txt");
   const resumeMeta = document.getElementById("resume-meta");
   const btnDiscardRun = document.getElementById("btn-discard-run");
   const lobbySaveTime = document.getElementById("lobby-save-time");
   const btnOpenQuests = document.getElementById("btn-open-quests");
+  const btnOpenQuestsTxt = document.getElementById("btn-open-quests-txt");
   const questBadge = document.getElementById("quest-badge");
   const btnOpenSave = document.getElementById("btn-open-save");
+  const btnLobbyReset = document.getElementById("btn-lobby-reset");
 
   const questModal = document.getElementById("quest-modal");
   const questList = document.getElementById("quest-list");
@@ -109,6 +130,7 @@
 
   const gameoverModal = document.getElementById("gameover-modal");
   const goBestBadge = document.getElementById("go-best-badge");
+  const goTitleTxt = document.getElementById("go-title-txt");
   const goKills = document.getElementById("go-kills");
   const goTime = document.getElementById("go-time");
   const goLv = document.getElementById("go-lv");
@@ -128,14 +150,84 @@
   let saveState = STORAGE.load();
   let lastSlotsSig = "";
   let lastRelicsSig = "";
+  let lastArcMarkersSig = "";
+  let lobbyResetArmed = false;
+  let lobbyResetTimer = null;
+
+  // ===== 🌐 3개 국어 다국어 헬퍼 (한국어 / Tiếng Việt / English) =====
+  function getLang() {
+    const l = saveState && saveState.lang;
+    return (l === "vi" || l === "en") ? l : "ko";
+  }
+
+  function getDict() {
+    const lang = getLang();
+    return (CFG.i18n && CFG.i18n[lang]) || (CFG.i18n && CFG.i18n.ko) || {};
+  }
+
+  function t(key, vars) {
+    const d = getDict();
+    let str = (d && d[key] !== undefined) ? d[key] : ((CFG.i18n && CFG.i18n.ko && CFG.i18n.ko[key]) || key);
+    if (typeof str === "string" && vars) {
+      Object.keys(vars).forEach((k) => {
+        str = str.replace(new RegExp(`\\{${k}\\}`, "g"), String(vars[k]));
+      });
+    }
+    return str;
+  }
+
+  function getStageShort(st) {
+    const d = getDict();
+    return (d.stageShort && st && d.stageShort[st.id]) || (st && st.shortName) || "";
+  }
+
+  function getHeroName(h) {
+    const d = getDict();
+    return (d.heroNames && h && d.heroNames[h.id]) || (h && h.name) || "";
+  }
+
+  function applyLanguage() {
+    const lang = getLang();
+    document.documentElement.lang = lang;
+    if (langBar) {
+      langBar.querySelectorAll(".lang-btn").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.lang === lang);
+      });
+    }
+    if (lobbyTag) lobbyTag.textContent = t("lobbyTag");
+    if (lobbyTitle) lobbyTitle.textContent = t("lobbyTitle");
+    if (lblRecRank) lblRecRank.textContent = t("recRank");
+    if (lblRecKills) lblRecKills.textContent = t("recKills");
+    if (lblRecTime) lblRecTime.textContent = t("recTime");
+    if (camOptVamp) camOptVamp.textContent = t("camVamp");
+    if (camOptTps) camOptTps.textContent = t("camTps");
+    if (camOptTop) camOptTop.textContent = t("camTop");
+    if (armoryTitleLobby) armoryTitleLobby.textContent = t("armoryTitle");
+    if (btnStart) btnStart.textContent = t("btnStart");
+    if (resumeMainTxt) resumeMainTxt.textContent = t("btnResume");
+    if (btnOpenQuestsTxt) btnOpenQuestsTxt.textContent = t("btnQuests");
+    if (btnOpenSave) btnOpenSave.textContent = t("btnBackup");
+    if (btnOpenExternal) btnOpenExternal.textContent = t("kakaoOpen");
+    if (goTitleTxt) goTitleTxt.textContent = t("goTitle");
+    if (btnRetry) btnRetry.textContent = t("btnRetry");
+    if (btnChangeHero) btnChangeHero.textContent = t("btnChangeHero");
+    if (btnEndless) btnEndless.textContent = t("btnEndless");
+    if (btnScLobby) btnScLobby.textContent = t("btnLobby");
+    if (btnLobbyReset && !lobbyResetArmed) {
+      btnLobbyReset.textContent = t("btnReset");
+    }
+    syncFullscreenUi();
+  }
 
   function renderArmory(container) {
     container.innerHTML = "";
+    const dict = getDict();
     CFG.permUpgrades.forEach((u) => {
       const lv = (saveState.permUpgrades && saveState.permUpgrades[u.id]) || 0;
       const isMax = lv >= u.maxLv;
       const cost = STORAGE.getUpgradeCost(u, lv);
       const canBuy = !isMax && saveState.gold >= cost;
+      const dispName = (dict.armoryNames && dict.armoryNames[u.id]) || u.name;
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -143,7 +235,7 @@
       btn.disabled = !canBuy;
       btn.innerHTML = `
         <span class="armory-ico">${u.icon}</span>
-        <span class="armory-name">${u.name}</span>
+        <span class="armory-name">${dispName}</span>
         <span class="armory-lv">Lv.${lv}</span>
         <span class="armory-cost">${isMax ? "MAX" : `🪙${cost}`}</span>
       `;
@@ -212,6 +304,32 @@
       if (missionText) missionText.textContent = info.mission.title;
     }
 
+    if (info.arc && arcHud) {
+      arcHud.classList.toggle("is-boss", !!info.arc.stageBossSpawned && !info.arc.portalOpen);
+      arcHud.classList.toggle("is-portal", !!info.arc.portalOpen);
+      if (arcActBadge) arcActBadge.textContent = info.arc.actBadge;
+      if (arcDiffPill) arcDiffPill.textContent = `⚡난이도 ${info.arc.diffTier}`;
+      if (arcFill) arcFill.style.width = `${info.arc.progressPct}%`;
+      if (arcNextTxt) arcNextTxt.textContent = info.arc.nextLabel;
+      if (arcMarkers) {
+        const sched = info.arc.miniBossScheduleSec || [];
+        const spawned = info.arc.spawnedMiniBosses || [];
+        const finalSec = Math.max(1, info.arc.finalBossTimeSec || 165);
+        const mSig = `${sched.join(",")}|${spawned.join(",")}|${info.arc.stageBossSpawned ? 1 : 0}`;
+        if (mSig !== lastArcMarkersSig) {
+          lastArcMarkersSig = mSig;
+          let html = "";
+          sched.forEach((sec, idx) => {
+            const leftPct = Math.max(6, Math.min(92, Math.round((sec / finalSec) * 100)));
+            const done = spawned.includes(idx);
+            html += `<span class="arc-dot${done ? " is-done" : ""}" style="left:${leftPct}%">${done ? "✓" : "🛡"}</span>`;
+          });
+          html += `<span class="arc-dot is-final${info.arc.portalOpen ? " is-done" : ""}" style="left:99%">👑</span>`;
+          arcMarkers.innerHTML = html;
+        }
+      }
+    }
+
     if (info.boss) {
       bossBarWrap.hidden = false;
       bossBarName.textContent = info.boss.name;
@@ -240,20 +358,43 @@
   }
 
   function onLevelUp(level, picks) {
-    lvupTitle.textContent = `Lv.${level} 달성! 강화할 스킬을 선택하세요!`;
+    lvupTitle.textContent = t("lvupTitle", { lv: level });
     lvupChoices.innerHTML = "";
-    picks.forEach((pk) => {
+    picks.forEach((pk, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "lvup-choice" + (pk.isEvo ? " is-evo" : "");
+      const catClass = pk.category === "evolution" ? " is-evo is-super-evo" : pk.isEvo ? " is-evo" : pk.category === "weapon" ? " is-weapon" : " is-passive";
+      btn.className = "lvup-choice" + catClass;
+      btn.style.animationDelay = `${idx * 70}ms`;
+      const catTag = pk.category === "evolution"
+        ? "🌟 슈퍼 진화!"
+        : pk.category === "weapon"
+          ? "⚔️ 무기"
+          : "✨ 패시브";
+      const lvTag = pk.isSynergy
+        ? "★SUPER"
+        : (pk.curLv || 0) === 0
+          ? "NEW · Lv.1"
+          : (pk.nextLv >= (pk.maxLv || 5))
+            ? `Lv.${pk.curLv} → ★MAX`
+            : `Lv.${pk.curLv} → Lv.${pk.nextLv}`;
+      const valHtml = pk.valSummary ? `<span class="lvup-val-pill">${pk.valSummary}</span>` : "";
+      const hintHtml = pk.evoHint ? `<div class="lvup-evo-hint">${pk.evoHint}</div>` : "";
       btn.innerHTML = `
         <span class="lvup-ico">${pk.icon}</span>
-        <div>
-          <div class="lvup-name">${pk.name}${pk.isSynergy ? "" : ` (Lv.${pk.nextLv})`}</div>
-          <div class="lvup-desc">${pk.desc}</div>
+        <div class="lvup-body">
+          <div class="lvup-head-row">
+            <span class="lvup-cat-pill">${catTag}</span>
+            <span class="lvup-lv-pill">${lvTag}</span>
+          </div>
+          <div class="lvup-name">${pk.name}</div>
+          <div class="lvup-desc">${pk.desc} ${valHtml}</div>
+          ${hintHtml}
         </div>
       `;
       btn.addEventListener("click", () => {
+        SFX.unlock();
+        if (!pk.isEvo && !pk.isSynergy) SFX.upgrade();
         levelupModal.hidden = true;
         engine.applySkillChoice(pk.id);
       });
@@ -343,9 +484,11 @@
     onGameOver,
     onSaveUpdated: (st) => {
       saveState = st;
+      engine.saveState = saveState;
       updateSaveTimeLabel();
     },
   }, surv3dCanvas);
+  engine.saveState = saveState;
 
   function syncCameraButtons() {
     const m = engine.cameraMode;
@@ -359,15 +502,20 @@
     const effLv = STORAGE.getEffectiveLevel(saveState);
     const expNeed = STORAGE.getAccountExpNeed(saveState.playerLevel || 1);
     const pct = Math.min(100, Math.round(((saveState.playerExp || 0) / Math.max(1, expNeed)) * 100));
+    const goalLv = CFG.worldMapGoalLv || 80;
     const nextLocked = STORAGE.getNextLockedStage(saveState);
     if (recRank) recRank.textContent = `Lv.${effLv}`;
-    if (rankLvTxt) rankLvTxt.textContent = `⭐ 탐험가 Lv.${effLv} (${pct}%)`;
+    if (rankLvTxt) rankLvTxt.textContent = `⭐ Lv.${effLv} / ${goalLv} (${pct}%)`;
     if (rankNextTxt) {
-      rankNextTxt.textContent = nextLocked
-        ? `🔒 다음 스테이지: ${nextLocked.shortName} (Lv.${nextLocked.unlockLv} 해금)`
-        : "🏆 모든 레벨 스테이지 해금 완료!";
+      if (effLv >= goalLv && !nextLocked) {
+        rankNextTxt.textContent = t("worldMasterDone");
+      } else if (nextLocked) {
+        rankNextTxt.textContent = t("nextStageLbl", { name: getStageShort(nextLocked), lv: nextLocked.unlockLv });
+      } else {
+        rankNextTxt.textContent = t("worldMasterNext", { lv: effLv });
+      }
     }
-    if (rankFill) rankFill.style.width = `${pct}%`;
+    if (rankFill) rankFill.style.width = `${Math.min(100, Math.round((effLv / goalLv) * 100))}%`;
   }
 
   function renderStageSelector() {
@@ -384,6 +532,7 @@
     stages.forEach((st) => {
       const isCle = !!cleared[st.id];
       const unlocked = STORAGE.isStageUnlocked(saveState, st);
+      const dispShort = getStageShort(st);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.id = `stage-opt-${st.id}`;
@@ -393,20 +542,23 @@
         + (!unlocked ? " is-locked" : "");
       const lvPill = unlocked
         ? `<span class="stage-lv-tag">${st.levelBand || `Lv.${st.unlockLv || 1}+`}</span>`
-        : `<span class="stage-lv-tag">🔒 Lv.${st.unlockLv} 해금</span>`;
+        : `<span class="stage-lv-tag">🔒 Lv.${st.unlockLv}</span>`;
       const subTxt = !unlocked
         ? `${st.levelBand} · 🪙${st.rewardMult}x`
         : isCle
-          ? "🛂 스탬프 획득!"
-          : `보스 Lv.${st.bossReqLv || 3} · 🪙${st.rewardMult}x`;
-      btn.innerHTML = `${lvPill}<span>${st.shortName}</span><small>${subTxt}</small>`;
+          ? t("stamped")
+          : `${t("bossReq", { lv: st.bossReqLv || 5 })} · 🪙${st.rewardMult}x`;
+      const mobThumb = st.mobImg
+        ? `<img class="stage-mob-ico" src="${st.mobImg}" alt="${st.mobName || st.name}" />`
+        : "";
+      btn.innerHTML = `<div class="stage-top-row">${lvPill}${mobThumb}</div><span>${dispShort}</span><small>${subTxt}</small>`;
       btn.addEventListener("click", () => {
         SFX.unlock();
         if (!unlocked) {
           if (SFX.dashWarn) SFX.dashWarn();
           if (stageDesc) {
             stageDesc.classList.add("is-locked-warn");
-            stageDesc.textContent = `🔒 탐험가 Lv.${st.unlockLv} 달성 시 [${st.name}] 스테이지가 해금됩니다! (현재 Lv.${effLv} — 앞 지역에서 사냥·미션 해결로 레벨업하세요!)`;
+            stageDesc.textContent = t("lockedWarn", { lv: st.unlockLv, name: dispShort, cur: effLv });
           }
           return;
         }
@@ -419,7 +571,7 @@
     const curSt = stages.find((s) => s.id === curId) || stages[0];
     if (stageDesc && curSt) {
       stageDesc.classList.remove("is-locked-warn");
-      stageDesc.textContent = `${curSt.country} · [${curSt.levelBand}] · 목표 보스 Lv.${curSt.bossReqLv || 3} — ${curSt.desc}`;
+      stageDesc.textContent = `${curSt.country} · [${curSt.levelBand}] · ${t("bossReq", { lv: curSt.bossReqLv || 5 })} — ${curSt.desc}`;
     }
     if (recStamps) {
       const cnt = stages.filter((s) => cleared[s.id]).length;
@@ -435,7 +587,7 @@
       const shortT = full.split(" ")[1] || full;
       lobbySaveTime.textContent = `💾 마지막 저장: ${shortT}`;
     } else {
-      lobbySaveTime.textContent = "💾 자동저장 ON (10초)";
+      lobbySaveTime.textContent = t("saveAuto");
     }
   }
 
@@ -534,6 +686,7 @@
   }
 
   function refreshLobby() {
+    applyLanguage();
     recKills.textContent = saveState.bestKills;
     recTime.textContent = fmtTime(saveState.bestTimeSec);
     recGold.textContent = `${saveState.gold}G`;
@@ -541,12 +694,13 @@
     heroGrid.innerHTML = "";
     CFG.heroes.forEach((h) => {
       const sel = h.id === saveState.heroId;
+      const hName = getHeroName(h);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "hero-pick" + (sel ? " is-selected" : "");
       btn.innerHTML = `
-        <img src="${h.imagePath}" alt="${h.name}" />
-        <span class="hero-pick-name">${h.icon} ${h.name}</span>
+        <img src="${h.imagePath}" alt="${hName}" />
+        <span class="hero-pick-name">${h.icon} ${hName}</span>
         <span class="hero-pick-wp">${h.weaponName.split(" ")[0]}</span>
       `;
       btn.addEventListener("click", () => {
@@ -559,7 +713,14 @@
     });
 
     const cur = CFG.heroes.find((h) => h.id === saveState.heroId) || CFG.heroes[0];
-    heroDesc.textContent = `${cur.icon} ${cur.name} [${cur.weaponName}] — ${cur.desc}`;
+    const effLv = STORAGE.getEffectiveLevel(saveState);
+    const tierCfg = STORAGE.getHeroTier ? STORAGE.getHeroTier(effLv) : null;
+    const lang = getLang();
+    const tierLabel = tierCfg ? ((tierCfg.name && tierCfg.name[lang]) || (tierCfg.name && tierCfg.name.ko) || "") : "";
+    const tierBadgeHtml = tierCfg
+      ? `<span class="hero-tier-badge" style="border-color:${tierCfg.color};color:${tierCfg.color}">${t("tierLbl")} T${tierCfg.tier}: ${tierLabel}</span>`
+      : "";
+    heroDesc.innerHTML = `${cur.icon} <b>${getHeroName(cur)}</b> [${cur.weaponName}] ${tierBadgeHtml}<br/>${cur.desc}`;
     renderStageSelector();
     syncCameraButtons();
     renderArmory(lobbyArmory);
@@ -568,7 +729,137 @@
     renderQuestBadge();
   }
 
+  // ===== 📱 모바일 실제 가시 뷰포트 동기화 + 전체화면(주소창/하단바 숨김) + 카톡 인앱 탈출 =====
+  function isKakaoInApp() {
+    return /KAKAOTALK/i.test(navigator.userAgent || "");
+  }
+
+  function isTouchMobile() {
+    return ("ontouchstart" in window) || (navigator.maxTouchPoints > 0) || window.innerWidth <= 960;
+  }
+
+  function getFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function openInExternalBrowser() {
+    const curUrl = window.location.href;
+    if (isKakaoInApp()) {
+      window.location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(curUrl)}`;
+      return true;
+    }
+    return false;
+  }
+
+  function syncFullscreenUi() {
+    const isFs = !!getFullscreenElement();
+    if (btnFullscreen) {
+      btnFullscreen.textContent = isFs ? "🗗" : "⛶";
+      btnFullscreen.classList.toggle("is-active", isFs);
+      btnFullscreen.title = isFs ? "전체화면 종료" : "전체화면 전환 (주소창 숨기기)";
+    }
+    if (btnLobbyFullscreen) {
+      btnLobbyFullscreen.textContent = isFs ? t("btnFsOn") : t("btnFs");
+      btnLobbyFullscreen.classList.toggle("is-active", isFs);
+    }
+  }
+
+  async function requestAppFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen) {
+        await el.requestFullscreen({ navigationUI: "hide" });
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else if (isKakaoInApp()) {
+        openInExternalBrowser();
+        return false;
+      } else {
+        return false;
+      }
+      if (screen.orientation && screen.orientation.lock && window.innerWidth > window.innerHeight) {
+        screen.orientation.lock("landscape").catch(() => {});
+      }
+      syncFullscreenUi();
+      setTimeout(syncViewportMetrics, 120);
+      return true;
+    } catch (_err) {
+      if (isKakaoInApp()) openInExternalBrowser();
+      return false;
+    }
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (getFullscreenElement()) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else {
+        await requestAppFullscreen();
+      }
+    } catch (_err) {
+      // 일부 인앱 브라우저 제한 무시
+    }
+    syncFullscreenUi();
+    setTimeout(syncViewportMetrics, 120);
+  }
+
+  function tryAutoFullscreen() {
+    const vpCfg = (CFG && CFG.viewport) || {};
+    if (!vpCfg.autoFullscreenOnStart) return;
+    if (!isTouchMobile() || isKakaoInApp() || getFullscreenElement()) return;
+    requestAppFullscreen();
+  }
+
+  function syncViewportMetrics() {
+    const vv = window.visualViewport;
+    const w = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
+    const h = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
+    const vpCfg = (CFG && CFG.viewport) || {};
+    const maxCompactH = vpCfg.compactLandscapeMaxHeight || 520;
+    const isCompactLandscape = w > h && h <= maxCompactH;
+
+    document.documentElement.style.setProperty("--app-w", `${w}px`);
+    document.documentElement.style.setProperty("--app-h", `${h}px`);
+    document.documentElement.classList.toggle("is-compact-landscape", isCompactLandscape);
+    document.documentElement.classList.toggle("is-fullscreen", !!getFullscreenElement());
+
+    if (typeof engine !== "undefined" && engine && engine.resize) {
+      engine.resize();
+    }
+  }
+
+  if (kakaoOpenBanner && isKakaoInApp()) {
+    kakaoOpenBanner.hidden = false;
+  }
+  if (btnOpenExternal) {
+    btnOpenExternal.addEventListener("click", () => {
+      openInExternalBrowser();
+    });
+  }
+  if (btnFullscreen) {
+    btnFullscreen.addEventListener("click", () => {
+      SFX.unlock();
+      toggleFullscreen();
+    });
+  }
+  if (btnLobbyFullscreen) {
+    btnLobbyFullscreen.addEventListener("click", () => {
+      SFX.unlock();
+      toggleFullscreen();
+    });
+  }
+  window.addEventListener("resize", syncViewportMetrics);
+  window.addEventListener("orientationchange", () => setTimeout(syncViewportMetrics, 140));
+  document.addEventListener("fullscreenchange", () => { syncFullscreenUi(); syncViewportMetrics(); });
+  document.addEventListener("webkitfullscreenchange", () => { syncFullscreenUi(); syncViewportMetrics(); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncViewportMetrics);
+    window.visualViewport.addEventListener("scroll", syncViewportMetrics);
+  }
+
   function startBattle() {
+    tryAutoFullscreen();
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
@@ -578,6 +869,7 @@
     if (relicModal) relicModal.hidden = true;
     hudLayer.hidden = false;
     engine.startGame(saveState);
+    syncViewportMetrics();
   }
 
   function resumeBattle() {
@@ -585,6 +877,7 @@
       startBattle();
       return;
     }
+    tryAutoFullscreen();
     lobbyModal.hidden = true;
     levelupModal.hidden = true;
     gameoverModal.hidden = true;
@@ -595,6 +888,7 @@
     hudLayer.hidden = false;
     engine.resumeGame(saveState);
     syncCameraButtons();
+    syncViewportMetrics();
   }
 
   function openLobby() {
@@ -666,6 +960,65 @@
     refreshLobby();
     renderSaveModalSummary();
     showSaveStatus(`✅ ${sourceLabel} 불러오기 완료! (🪙 ${saveState.gold}G · 최고 처치 ${saveState.bestKills})`, false);
+  }
+
+  function setLang(code) {
+    const valid = (code === "vi" || code === "en") ? code : "ko";
+    saveState.lang = valid;
+    engine.saveState = saveState;
+    STORAGE.save(saveState);
+    refreshLobby();
+    return valid;
+  }
+
+  function disarmLobbyReset() {
+    lobbyResetArmed = false;
+    if (lobbyResetTimer) {
+      clearTimeout(lobbyResetTimer);
+      lobbyResetTimer = null;
+    }
+    if (btnLobbyReset) {
+      btnLobbyReset.classList.remove("is-armed");
+      btnLobbyReset.textContent = t("btnReset");
+    }
+  }
+
+  function performFullReset() {
+    disarmLobbyReset();
+    const keepLang = getLang();
+    saveState = STORAGE.reset();
+    saveState.lang = keepLang;
+    STORAGE.save(saveState);
+    engine.saveState = saveState;
+    engine.selectHero(saveState.heroId);
+    engine.setStage(saveState.stageId, true);
+    refreshLobby();
+    if (lobbySaveTime) lobbySaveTime.textContent = t("btnResetDone");
+    return saveState;
+  }
+
+  if (langBar) {
+    langBar.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        SFX.unlock();
+        setLang(btn.dataset.lang);
+      });
+    });
+  }
+
+  if (btnLobbyReset) {
+    btnLobbyReset.addEventListener("click", () => {
+      SFX.unlock();
+      if (!lobbyResetArmed) {
+        lobbyResetArmed = true;
+        btnLobbyReset.classList.add("is-armed");
+        btnLobbyReset.textContent = t("btnResetConfirm");
+        if (lobbyResetTimer) clearTimeout(lobbyResetTimer);
+        lobbyResetTimer = setTimeout(disarmLobbyReset, 5000);
+        return;
+      }
+      performFullReset();
+    });
   }
 
   btnStart.addEventListener("click", startBattle);
@@ -981,6 +1334,8 @@
     if (e.code === "Space") engine.fireHeld = false;
   });
 
+  syncViewportMetrics();
+  syncFullscreenUi();
   refreshLobby();
 
   window.KKORYONG_SURVIVAL = {
@@ -990,6 +1345,14 @@
     openLobby,
     openSaveModal,
     openQuestModal,
+    toggleFullscreen,
+    getViewportInfo: () => ({
+      w: engine.vw,
+      h: engine.vh,
+      isCompactLandscape: document.documentElement.classList.contains("is-compact-landscape"),
+      isFullscreen: !!getFullscreenElement(),
+      isKakaoInApp: isKakaoInApp(),
+    }),
     triggerEvent: (kind) => engine.triggerFieldEvent(kind),
     activateFever: () => engine.activateFever(),
     openRelics: () => engine.openRelicChoices(),
@@ -1010,6 +1373,8 @@
     setFire: (on) => { engine.fireHeld = !!on; },
     setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
     setStage: (id, force = false) => { const s = engine.setStage(id, force); saveState.stageId = s; renderStageSelector(); syncCameraButtons(); return s; },
+    setLang,
+    resetAll: performFullReset,
     getState: () => engine.getState(),
   };
 })();

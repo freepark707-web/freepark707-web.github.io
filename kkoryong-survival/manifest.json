@@ -1,0 +1,16 @@
+{
+  "name": "꼬룡이 서바이벌! (Kkoryong Survival)",
+  "short_name": "꼬룡이 서바이벌",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "assets/kkoryong/kkoryong.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

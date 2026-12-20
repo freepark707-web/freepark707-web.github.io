@@ -3,8 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <canvas id="surv-3d-canvas"></canvas>
@@ -52,6 +57,17 @@
       <span id="mission-text" class="mission-text">💎 사파이어 분수 전력 복구</span>
     </div>
 
+    <!-- 🎬 Phase B: 런 기승전결(Arc) 타임라인 바 (난이도 상승 → 미니보스 → 끝판보스 → 클리어!) -->
+    <div id="arc-hud" class="arc-hud">
+      <span id="arc-act-badge" class="arc-act-badge">🌱 기 · 탐색</span>
+      <span id="arc-diff-pill" class="arc-diff-pill">⚡난이도 1</span>
+      <div class="arc-track">
+        <div id="arc-fill" class="arc-fill" style="width:0%"></div>
+        <div id="arc-markers" class="arc-markers"></div>
+      </div>
+      <span id="arc-next-txt" class="arc-next-txt">🛡️ 미니보스 50초</span>
+    </div>
+
     <!-- 상단 중앙 보스 전용 HP 바 (보스 출격 시 표시!) -->
     <div id="boss-bar-wrap" class="boss-bar-wrap" hidden>
       <div id="boss-bar-name" class="boss-bar-name">👑 프로스트 예티 킹</div>
@@ -68,6 +84,7 @@
         <canvas id="radar-canvas" width="96" height="96"></canvas>
       </div>
       <div class="radar-btns">
+        <button id="btn-fullscreen" class="mini-round-btn is-fs" type="button" title="전체화면 전환 (주소창 숨기기)">⛶</button>
         <button id="btn-cam-mode" class="mini-round-btn is-cam" type="button" title="시점 전환: 3D 걸어가기 ↔ 탑뷰 (V)">🎥</button>
         <button id="btn-quick-save" class="mini-round-btn is-save" type="button" title="현재 진행 즉시 저장 (자동저장 10초)">💾</button>
         <button id="btn-sfx" class="mini-round-btn" type="button" title="소리/BGM">🔊</button>
@@ -118,20 +135,32 @@
   <!-- ===== ❄️ 로비 / 영웅 선택 + 영구 골드 강화 아모리 ===== -->
   <div id="lobby-modal" class="modal-backdrop">
     <div class="modal-card lobby-card">
-      <div class="lobby-tag">✈️ 꼬룡이 월드투어 · 탐험 &amp; 거점 해결 3D 서바이벌</div>
-      <h1 class="lobby-title">꼬룡이 서바이벌!</h1>
+      <div class="lobby-top-bar">
+        <div id="lobby-tag" class="lobby-tag">✈️ 꼬룡이 베트남 대장정 (Lv.1→80+) · 3D 서바이벌</div>
+        <div id="lang-bar" class="lang-bar" role="group" aria-label="Language">
+          <button class="lang-btn is-active" data-lang="ko" type="button">🇰🇷 한국어</button>
+          <button class="lang-btn" data-lang="vi" type="button">🇻🇳 Việt</button>
+          <button class="lang-btn" data-lang="en" type="button">🇺🇸 EN</button>
+        </div>
+      </div>
+      <div id="kakao-open-banner" class="kakao-open-banner" hidden>
+        <button id="btn-open-external" class="btn-open-external" type="button">
+          🚀 주소창·하단바 없이 시원한 전체화면으로 열기 (크롬/기본브라우저)
+        </button>
+      </div>
+      <h1 id="lobby-title" class="lobby-title">꼬룡이 서바이벌!</h1>
       <div class="lobby-records">
-        <span>⭐ 탐험 <b id="rec-rank">Lv.1</b></span>
-        <span>💀 최다 <b id="rec-kills">0</b></span>
-        <span>⏱️ 최장 <b id="rec-time">00:00</b></span>
+        <span>⭐ <span id="lbl-rec-rank">탐험</span> <b id="rec-rank">Lv.1</b></span>
+        <span>💀 <span id="lbl-rec-kills">최다</span> <b id="rec-kills">0</b></span>
+        <span>⏱️ <span id="lbl-rec-time">최장</span> <b id="rec-time">00:00</b></span>
         <span>🪙 <b id="rec-gold">0G</b></span>
-        <span>🛂 <b id="rec-stamps">0/3</b></span>
+        <span>🛂 <b id="rec-stamps">0/8</b></span>
       </div>
 
       <div id="rank-bar" class="rank-bar">
         <div class="rank-bar-top">
           <span id="rank-lv-txt" class="rank-lv-txt">⭐ 탐험가 Lv.1</span>
-          <span id="rank-next-txt" class="rank-next-txt">🔓 다음 지역: 1-2 호뚱머우 (Lv.5)</span>
+          <span id="rank-next-txt" class="rank-next-txt">🔒 다음 명소: 1-2 호뚱머우 (Lv.11)</span>
         </div>
         <div class="rank-track">
           <div id="rank-fill" class="rank-fill" style="width:0%"></div>
@@ -150,12 +179,12 @@
         <button id="cam-opt-top" class="cam-opt-btn" type="button">🗺️ 탑뷰 (90°)</button>
       </div>
 
-      <div class="armory-title">🛠️ 영구 강화 아모리 (골드로 영웅을 영구 강화!)</div>
+      <div id="armory-title-lobby" class="armory-title">🛠️ 영구 강화 아모리 (골드로 영웅을 영구 강화!)</div>
       <div id="lobby-armory" class="armory-grid"></div>
 
       <div id="resume-box" class="resume-box" hidden>
         <button id="btn-resume" class="btn-resume-big" type="button">
-          <span class="resume-main">▶️ 저장된 탐험 이어하기!</span>
+          <span id="resume-main-txt" class="resume-main">▶️ 저장된 탐험 이어하기!</span>
           <small id="resume-meta" class="resume-meta">1-1 골드마크 · Lv.1 · 미션 0/3</small>
         </button>
         <button id="btn-discard-run" class="btn-discard-run" type="button" title="이어하기 슬롯 삭제">✕</button>
@@ -166,8 +195,10 @@
       <div class="save-bar">
         <span id="lobby-save-time" class="save-time-txt">💾 자동저장 ON</span>
         <div class="save-bar-btns">
-          <button id="btn-open-quests" class="btn-quest-pill" type="button">🎯 퀘스트 <span id="quest-badge" class="quest-badge" hidden>0</span></button>
+          <button id="btn-lobby-fullscreen" class="btn-fs-pill" type="button">⛶ 전체화면</button>
+          <button id="btn-open-quests" class="btn-quest-pill" type="button"><span id="btn-open-quests-txt">🎯 퀘스트</span> <span id="quest-badge" class="quest-badge" hidden>0</span></button>
           <button id="btn-open-save" class="btn-save-pill" type="button">💾 백업</button>
+          <button id="btn-lobby-reset" class="btn-reset-pill" type="button">🔄 처음부터</button>
         </div>
       </div>
       <div class="ctrl-tip">🕹️ 이동(WASD) · 🎥 각도(V) · 🏃 저스트회피(Shift) · 🔥 피버2배 · 🐉 궁극기(E)</div>
@@ -257,7 +288,7 @@
   <div id="gameover-modal" class="modal-backdrop" hidden>
     <div class="modal-card gameover-card">
       <div id="go-best-badge" class="lvup-badge" hidden>🎉 NEW BEST RECORD!!</div>
-      <h2 class="go-title">❄️ 전투 결과</h2>
+      <h2 id="go-title-txt" class="go-title">❄️ 전투 결과</h2>
       <div class="go-stats">
         <div class="go-stat"><span>💀 처치 수</span><b id="go-kills">0</b></div>
         <div class="go-stat"><span>⏱️ 생존 시간</span><b id="go-time">00:00</b></div>
@@ -274,11 +305,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=13"></script>
-  <script src="src/storage.js?v=13"></script>
-  <script src="src/sfx.js?v=13"></script>
-  <script src="src/renderer3d.js?v=13"></script>
-  <script src="src/engine.js?v=13"></script>
-  <script src="src/ui.js?v=13"></script>
+  <script src="src/config.js?v=19"></script>
+  <script src="src/storage.js?v=19"></script>
+  <script src="src/sfx.js?v=19"></script>
+  <script src="src/renderer3d.js?v=19"></script>
+  <script src="src/engine.js?v=19"></script>
+  <script src="src/ui.js?v=19"></script>
 </body>
 </html>
