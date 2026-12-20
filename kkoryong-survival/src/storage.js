@@ -101,7 +101,7 @@
     }
 
     const activeSlots = Array.isArray(raw.activeSlots)
-      ? raw.activeSlots.filter((id) => CFG.skills.some((s) => s.id === id)).slice(0, 3)
+      ? raw.activeSlots.filter((id) => CFG.skills.some((s) => s.id === id)).slice(0, 6)
       : ["main_up"];
     if (!activeSlots.length) activeSlots.push("main_up");
 
@@ -151,6 +151,7 @@
       maxHp,
       energy: Math.max(0, Math.min(100, Number(raw.energy) || 0)),
       level: Math.max(1, Math.floor(Number(raw.level) || 1)),
+      stageStartLv: Math.max(1, Math.floor(Number(raw.stageStartLv) || 1)),
       exp: Math.max(0, Math.floor(Number(raw.exp) || 0)),
       expNeed: Math.max(50, Math.floor(Number(raw.expNeed) || 85)),
       kills: Math.max(0, Math.floor(Number(raw.kills) || 0)),
@@ -204,12 +205,21 @@
         if (raw.unlockedStages[k]) us[k] = true;
       });
     }
-    // 기존에 클리어한 스테이지가 있으면 다음 명소도 자동 해금 보장!
+    // 기존에 클리어한 스테이지가 있으면 다음 명소 자동 해금 + 스테이지 대역에 맞게 탐험가 레벨 최소 보장!
+    let stageMinLv = 1;
     (CFG.stages || []).forEach((s) => {
-      if (cs[s.id] && s.nextStageId) us[s.nextStageId] = true;
+      if (cs[s.id]) {
+        if (s.nextStageId) {
+          us[s.nextStageId] = true;
+          const nxt = (CFG.stages || []).find((x) => x.id === s.nextStageId);
+          if (nxt && nxt.unlockLv) stageMinLv = Math.max(stageMinLv, nxt.unlockLv);
+        } else {
+          stageMinLv = Math.max(stageMinLv, CFG.worldMapGoalLv || 80);
+        }
+      }
     });
     const bestLv = Math.max(1, Math.floor(Number(raw.bestLevel) || 1));
-    const pLv = Math.max(bestLv, Math.floor(Number(raw.playerLevel) || 1));
+    const pLv = Math.max(bestLv, stageMinLv, Math.floor(Number(raw.playerLevel) || 1));
     const rawStats = (raw.stats && typeof raw.stats === "object") ? raw.stats : {};
     const stats = createDefaultStats();
     Object.keys(stats).forEach((k) => {
@@ -373,13 +383,19 @@
     const prevUnlocked = new Set((CFG.stages || []).filter((s) => isStageUnlocked(st, s)).map((s) => s.id));
     const firstClear = !st.clearedStages[stageId];
     st.clearedStages[stageId] = (st.clearedStages[stageId] || 0) + 1;
-    // 🔓 Phase B: 스테이지 클리어 시 다음 명소 즉시 해금!!
+    // 🔓 Phase B: 스테이지 클리어 시 다음 명소 즉시 해금 + 다음 스테이지 권장 레벨 최소 보장!
     const stCfg = (CFG.stages || []).find((s) => s.id === stageId);
+    let minNextLv = 1;
     if (stCfg && stCfg.nextStageId) {
       st.unlockedStages[stCfg.nextStageId] = true;
+      const nxtCfg = (CFG.stages || []).find((x) => x.id === stCfg.nextStageId);
+      if (nxtCfg && nxtCfg.unlockLv) minNextLv = nxtCfg.unlockLv;
+    } else if (stCfg) {
+      minNextLv = CFG.worldMapGoalLv || 80;
     }
+    if ((st.playerLevel || 1) < minNextLv) st.playerLevel = minNextLv;
     st.gold += Math.max(0, Math.floor(bonusGold || 0));
-    const prog = grantAccountExp(st, bonusAccountExp, runLevel);
+    const prog = grantAccountExp(st, bonusAccountExp, Math.max(runLevel, minNextLv));
     const newlyUnlocked = (CFG.stages || []).filter((s) => !prevUnlocked.has(s.id) && isStageUnlocked(st, s));
     return { state: st, firstClear, ...prog, unlockedStages: newlyUnlocked };
   }

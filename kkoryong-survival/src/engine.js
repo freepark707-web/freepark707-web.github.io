@@ -124,6 +124,7 @@
       this.energy = 100;
       this.maxEnergy = 100;
       this.level = 1;
+      this.stageStartLv = 1;
       this.exp = 0;
       const luInit = CFG.levelUp || {};
       this.expNeed = Math.max(85, Number(luInit.initialExpNeed) || 165);
@@ -180,9 +181,11 @@
       this.skillLevels = { main_up: 1 };
       this.activeSlots = ["main_up"];
       this.mainCd = 0;
-      this.scatterCd = 0.6;
-      this.novaCd = 1.0;
-      this.missileCd = 1.2;
+      this.scatterCd = 0;
+      this.novaCd = 0;
+      this.missileCd = 0;
+      this.orbitBurstCd = 0;
+      this.orbitBurstTimer = 0;
       this.orbitAngle = 0;
       this.flameActive = false;
       this.flameSoundCd = 0;
@@ -554,7 +557,7 @@
 
     getLevelScaling() {
       const ls = CFG.levelScaling || {};
-      const lvDelta = Math.max(0, (this.level || 1) - 1);
+      const lvDelta = Math.max(0, (this.level || 1) - (this.stageStartLv || 1));
       const hpMult = 1 + lvDelta * (Number(ls.hpPerHeroLv) || 0.12);
       const dmgMult = 1 + lvDelta * (Number(ls.dmgPerHeroLv) || 0.055);
       const spdBonus = Math.min(Number(ls.maxSpdBonus) || 0.38, lvDelta * (Number(ls.spdPerHeroLv) || 0.015));
@@ -1130,7 +1133,9 @@
       this.maxHp = this.hero.maxHp + ps.hpBonus;
       this.hp = this.maxHp;
       this.energy = 100;
-      this.level = 1;
+      const stCfgStart = this.getStageConfig();
+      this.stageStartLv = Math.max(1, Number(stCfgStart && stCfgStart.unlockLv) || 1);
+      this.level = this.stageStartLv;
       this.exp = 0;
       const luInit = CFG.levelUp || {};
       this.expNeed = Math.max(85, Number(luInit.initialExpNeed) || 165);
@@ -1172,9 +1177,12 @@
       this.skillLevels = { main_up: 1 };
       this.activeSlots = ["main_up"];
       this.mainCd = 0;
-      this.scatterCd = 0.6;
-      this.novaCd = 1.0;
-      this.missileCd = 1.2;
+      this.scatterCd = 0;
+      this.novaCd = 0;
+      this.iceRingCd = 0;
+      this.missileCd = 0;
+      this.orbitBurstCd = 0;
+      this.orbitBurstTimer = 0;
       this.dashTimer = 0;
       this.ultTimer = 0;
       this.ultTickCd = 0;
@@ -1237,6 +1245,7 @@
         maxHp: Math.round(this.maxHp),
         energy: Math.round(this.energy),
         level: this.level,
+        stageStartLv: this.stageStartLv || 1,
         exp: Math.round(this.exp),
         expNeed: Math.round(this.expNeed),
         kills: this.kills,
@@ -1344,7 +1353,9 @@
       this.maxHp = Math.max(run.maxHp || 1000, this.hero.maxHp + ps.hpBonus);
       this.hp = Math.max(1, Math.min(this.maxHp, run.hp || this.maxHp));
       this.energy = Math.max(0, Math.min(100, run.energy || 0));
-      this.level = Math.max(1, run.level || 1);
+      const stCfgResume = this.getStageConfig();
+      this.stageStartLv = Math.max(1, Number(run.stageStartLv) || Number(stCfgResume && stCfgResume.unlockLv) || 1);
+      this.level = Math.max(this.stageStartLv, run.level || this.stageStartLv);
       this.exp = Math.max(0, run.exp || 0);
       this.expNeed = Math.max(120, run.expNeed || (CFG.levelUp && CFG.levelUp.initialExpNeed) || 165);
       this.levelUpModalCd = 0;
@@ -1385,9 +1396,12 @@
       this.rearDanger = false;
 
       this.mainCd = 0;
-      this.scatterCd = 0.6;
-      this.novaCd = 1.0;
-      this.missileCd = 1.2;
+      this.scatterCd = 0;
+      this.novaCd = 0;
+      this.iceRingCd = 0;
+      this.missileCd = 0;
+      this.orbitBurstCd = 0;
+      this.orbitBurstTimer = 0;
       this.dashTimer = 0;
       this.ultTimer = 0;
       this.ultTickCd = 0;
@@ -2014,9 +2028,18 @@
           this.showBanner(`🌟 초월 각성!! ${this.hero.evolvedName}!!`, 3.4);
         }
 
-        // 하단 장착 슬롯에 무기 우선 표시 (최대 6슬롯까지 확장!)
+        // 하단 장착 슬롯에 무기 우선 표시 (최대 6슬롯까지 확장! 새로 얻은 보조 무기는 바로 눌러 쏠 수 있게 즉시 장전!)
+        const isManualWeapon = ["scatter", "nova", "ice_ring", "missile", "orbit"].includes(skillId);
         if (sCfg && sCfg.category === "weapon" && !this.activeSlots.includes(skillId)) {
           if (this.activeSlots.length < 6) this.activeSlots.push(skillId);
+          if (isManualWeapon) {
+            if (skillId === "scatter") this.scatterCd = 0;
+            if (skillId === "nova") this.novaCd = 0;
+            if (skillId === "ice_ring") this.iceRingCd = 0;
+            if (skillId === "missile") this.missileCd = 0;
+            if (skillId === "orbit") this.orbitBurstCd = 0;
+            this.showBanner(`${sCfg.icon} [${sCfg.name}] 획득! 아래 무기 버튼을 눌러 직접 발사하세요!`, 3.4);
+          }
         }
 
         // ❤️ 최대체력 강화: config의 valuesByLv 증분만큼 정확히 최대 HP 증가 + 비율 회복!
@@ -2039,6 +2062,183 @@
       this.trySpawnStageBoss();
       this.saveCurrentRun(false);
       this.emitHud();
+    }
+
+    getWeaponCooldownInfo(skillId) {
+      if (skillId === "scatter") {
+        const evoGun = this.hasEvolution("evo_inferno_gun") ? this.getEvolutionCfg("evo_inferno_gun") : null;
+        const maxCd = (evoGun && evoGun.effect) ? evoGun.effect.cdSec : this.getSkillVal("scatter", "cdByLv", 0.9);
+        const cd = Math.max(0, this.scatterCd || 0);
+        return { manual: true, cd, maxCd, ready: cd <= 0.01, burstActive: false };
+      }
+      if (skillId === "nova") {
+        const evoZeus = this.hasEvolution("evo_zeus_judgment") ? this.getEvolutionCfg("evo_zeus_judgment") : null;
+        const maxCd = (evoZeus && evoZeus.effect) ? evoZeus.effect.cdSec : this.getSkillVal("nova", "cdByLv", 2.2);
+        const cd = Math.max(0, this.novaCd || 0);
+        return { manual: true, cd, maxCd, ready: cd <= 0.01, burstActive: false };
+      }
+      if (skillId === "ice_ring") {
+        const evoBliz = this.hasEvolution("evo_blizzard_nova") ? this.getEvolutionCfg("evo_blizzard_nova") : null;
+        const maxCd = (evoBliz && evoBliz.effect) ? evoBliz.effect.cdSec : this.getSkillVal("ice_ring", "cdByLv", 2.5);
+        const cd = Math.max(0, this.iceRingCd || 0);
+        return { manual: true, cd, maxCd, ready: cd <= 0.01, burstActive: false };
+      }
+      if (skillId === "missile") {
+        const evoNuke = this.hasEvolution("evo_cluster_nuke") ? this.getEvolutionCfg("evo_cluster_nuke") : null;
+        const maxCd = (evoNuke && evoNuke.effect) ? evoNuke.effect.cdSec : this.getSkillVal("missile", "cdByLv", 1.8);
+        const cd = Math.max(0, this.missileCd || 0);
+        return { manual: true, cd, maxCd, ready: cd <= 0.01, burstActive: false };
+      }
+      if (skillId === "orbit") {
+        const maxCd = 6.0;
+        const cd = Math.max(0, this.orbitBurstCd || 0);
+        return { manual: true, cd, maxCd, ready: cd <= 0.01, burstActive: (this.orbitBurstTimer || 0) > 0 };
+      }
+      return { manual: false, cd: 0, maxCd: 1, ready: false, burstActive: false };
+    }
+
+    triggerActiveWeapon(skillId) {
+      if (this.mode !== "playing") return false;
+      if (!skillId || !(this.skillLevels[skillId] > 0)) return false;
+      const cdInfo = this.getWeaponCooldownInfo(skillId);
+      if (!cdInfo.manual || !cdInfo.ready) return false;
+
+      const bs = this.getBuildStats();
+      const szMult = bs.projSizeMult || 1.0;
+      const manualBoost = 1.3; // 직접 눌러 쏘면 1.3배 강화 사격 손맛!
+      let nearest = null;
+      let nearD = 680;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - this.px, e.y - this.py);
+        if (d < nearD) { nearD = d; nearest = e; }
+      }
+      const aimAngle = nearest ? Math.atan2(nearest.y - this.py, nearest.x - this.px) : (this.facingAngle || -Math.PI * 0.5);
+
+      if (skillId === "scatter") {
+        const evoGun = this.hasEvolution("evo_inferno_gun") ? this.getEvolutionCfg("evo_inferno_gun") : null;
+        const baseDmg = Math.round(this.getSkillVal("scatter", "valuesByLv", 60) * manualBoost);
+        if (evoGun && evoGun.effect) {
+          const ef = evoGun.effect;
+          this.scatterCd = ef.cdSec;
+          const totalP = ef.pellets + bs.extraProj;
+          for (let i = 0; i < totalP; i += 1) {
+            const a = aimAngle + (i - (totalP - 1) * 0.5) * ef.spread;
+            this.bullets.push({
+              kind: "gold", x: this.px, y: this.py - 8,
+              vx: Math.cos(a) * ef.speed, vy: Math.sin(a) * ef.speed,
+              r: 8.5 * szMult, dmg: Math.round(baseDmg * ef.dmgMult),
+              pierce: ef.pierce + bs.extraPierce, life: 0.9,
+            });
+          }
+        } else {
+          this.scatterCd = this.getSkillVal("scatter", "cdByLv", 0.9);
+          const totalP = this.getSkillVal("scatter", "pelletsByLv", 3) + bs.extraProj;
+          for (let i = 0; i < totalP; i += 1) {
+            const a = aimAngle + (i - (totalP - 1) * 0.5) * 0.22;
+            this.bullets.push({
+              kind: "gold", x: this.px, y: this.py - 8,
+              vx: Math.cos(a) * 13.5, vy: Math.sin(a) * 13.5,
+              r: 7.5 * szMult, dmg: baseDmg, pierce: bs.extraPierce, life: 0.82,
+            });
+          }
+        }
+        if (SFX.shot) SFX.shot();
+        this.spawnBurst(this.px + Math.cos(aimAngle) * 18, this.py + Math.sin(aimAngle) * 18, "#fde047", 8);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🔫 산탄 발사!", color: "#fde047", life: 0.7 });
+        this.emitHud();
+        return true;
+      }
+
+      if (skillId === "nova") {
+        const evoZeus = this.hasEvolution("evo_zeus_judgment") ? this.getEvolutionCfg("evo_zeus_judgment") : null;
+        const ef = evoZeus ? evoZeus.effect : null;
+        this.novaCd = ef ? ef.cdSec : this.getSkillVal("nova", "cdByLv", 2.2);
+        const baseDmg = Math.round(this.getSkillVal("nova", "valuesByLv", 130) * manualBoost);
+        const maxT = (ef ? ef.targets : this.getSkillVal("nova", "targetsByLv", 3)) + bs.extraProj;
+        const range = (ef ? ef.range : 460) * Math.min(1.4, szMult);
+        const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
+        const inRange = this.enemies.filter((t) => t.hp > 0 && Math.hypot(t.x - this.px, t.y - this.py) < range);
+        const targets = inRange.sort(() => Math.random() - 0.5).slice(0, maxT);
+        if (targets.length > 0) {
+          targets.forEach((t) => {
+            this.damageEnemy(t, dmg, 0, 0, false, false, !!(ef && ef.forceCrit));
+            this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: t.x, y2: t.y - 10, life: 0.36 });
+          });
+        } else {
+          // 주변에 적이 없어도 시원한 전방 번개 연출!
+          for (let k = -1; k <= 1; k += 1) {
+            const a = aimAngle + k * 0.35;
+            this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: this.px + Math.cos(a) * 210, y2: this.py + Math.sin(a) * 210, life: 0.32 });
+          }
+        }
+        if (SFX.boom) SFX.boom();
+        this.spawnBurst(this.px, this.py, "#38bdf8", 12);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "⚡ 번개 폭격!", color: "#7dd3fc", life: 0.75 });
+        this.emitHud();
+        return true;
+      }
+
+      if (skillId === "ice_ring") {
+        const evoBliz = this.hasEvolution("evo_blizzard_nova") ? this.getEvolutionCfg("evo_blizzard_nova") : null;
+        const ef = evoBliz ? evoBliz.effect : null;
+        this.iceRingCd = ef ? ef.cdSec : this.getSkillVal("ice_ring", "cdByLv", 2.5);
+        const baseDmg = Math.round(this.getSkillVal("ice_ring", "valuesByLv", 90) * manualBoost);
+        const baseRad = this.getSkillVal("ice_ring", "radiusByLv", 165);
+        const chillSec = ef ? ef.chillSec : this.getSkillVal("ice_ring", "chillSecByLv", 1.8);
+        const rad = baseRad * szMult * (ef ? ef.radiusMult : 1.0);
+        const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
+        this.iceWaves.push({ x: this.px, y: this.py, maxR: rad, life: 1.0, evo: !!ef });
+        if (SFX.snowball) SFX.snowball();
+        for (const e of this.enemies) {
+          if (e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) <= rad + e.radius) {
+            this.damageEnemy(e, dmg, 0, 0, true, false, false, chillSec);
+          }
+        }
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "❄️ 빙결 폭발!", color: "#bae6fd", life: 0.75 });
+        this.emitHud();
+        return true;
+      }
+
+      if (skillId === "missile") {
+        const evoNuke = this.hasEvolution("evo_cluster_nuke") ? this.getEvolutionCfg("evo_cluster_nuke") : null;
+        const ef = evoNuke ? evoNuke.effect : null;
+        this.missileCd = ef ? ef.cdSec : this.getSkillVal("missile", "cdByLv", 1.8);
+        const baseDmg = Math.round(this.getSkillVal("missile", "valuesByLv", 150) * manualBoost);
+        const baseSplash = this.getSkillVal("missile", "splashByLv", 115);
+        const shots = 1 + Math.min(3, Math.floor((bs.extraProj + 1) / 2));
+        for (let sIdx = 0; sIdx < shots; sIdx += 1) {
+          const a = aimAngle + (shots === 1 ? 0 : (sIdx - (shots - 1) * 0.5) * 0.25);
+          this.bullets.push({
+            kind: "donut", x: this.px, y: this.py - 12,
+            vx: Math.cos(a) * 11.5, vy: Math.sin(a) * 11.5,
+            r: (ef ? 15 : 12) * szMult,
+            dmg: ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg,
+            splash: baseSplash * szMult * (ef ? ef.splashMult : 1.0),
+            clusterCount: ef ? ef.clusterCount : 0,
+            clusterDmgRatio: ef ? ef.clusterDmgRatio : 0.55,
+            clusterSplash: ef ? ef.clusterSplash * szMult : 82,
+            life: 1.25,
+          });
+        }
+        if (SFX.boom) SFX.boom();
+        this.spawnBurst(this.px, this.py, "#f472b6", 10);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🚀 로켓 발사!", color: "#f9a8d4", life: 0.75 });
+        this.emitHud();
+        return true;
+      }
+
+      if (skillId === "orbit") {
+        this.orbitBurstCd = 6.0;
+        this.orbitBurstTimer = 3.0;
+        if (SFX.dash) SFX.dash();
+        this.spawnBurst(this.px, this.py, "#38bdf8", 16);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🌪️ 광폭 회오리 3초!", color: "#67e8f9", life: 0.9 });
+        this.emitHud();
+        return true;
+      }
+
+      return false;
     }
 
     damagePlayer(amount, label = "") {
@@ -2481,49 +2681,22 @@
         }
       }
 
-      // 4) 보조 무기 5종 + 🌟 Phase A 슈퍼 진화 5종 (100% Config 기반!)
+      // 4) 보조 무기 5종 — 획득한 무기는 쿨타임 충전 후 아래 무기 버튼을 눌러 직접 발사! (orbit은 상시 회전 + 버튼 탭 시 광폭 버스트!)
       const scatterLv = this.skillLevels.scatter || 0;
-      if (scatterLv > 0) {
-        const evoGun = this.hasEvolution("evo_inferno_gun") ? this.getEvolutionCfg("evo_inferno_gun") : null;
-        this.scatterCd -= dtSec * fireRateMult;
-        if (this.scatterCd <= 0 && nearest) {
-          const baseDmg = this.getSkillVal("scatter", "valuesByLv", 60);
-          const a0 = Math.atan2(nearest.y - this.py, nearest.x - this.px);
-          if (evoGun && evoGun.effect) {
-            const ef = evoGun.effect;
-            this.scatterCd = ef.cdSec;
-            const totalP = ef.pellets + bs.extraProj;
-            for (let i = 0; i < totalP; i += 1) {
-              const a = a0 + (i - (totalP - 1) * 0.5) * ef.spread;
-              this.bullets.push({
-                kind: "gold", x: this.px, y: this.py - 8,
-                vx: Math.cos(a) * ef.speed, vy: Math.sin(a) * ef.speed,
-                r: 8.5 * szMult, dmg: Math.round(baseDmg * ef.dmgMult),
-                pierce: ef.pierce + bs.extraPierce, life: 0.9,
-              });
-            }
-          } else {
-            this.scatterCd = this.getSkillVal("scatter", "cdByLv", 0.9);
-            const totalP = this.getSkillVal("scatter", "pelletsByLv", 3) + bs.extraProj;
-            for (let i = 0; i < totalP; i += 1) {
-              const a = a0 + (i - (totalP - 1) * 0.5) * 0.22;
-              this.bullets.push({
-                kind: "gold", x: this.px, y: this.py - 8,
-                vx: Math.cos(a) * 13, vy: Math.sin(a) * 13,
-                r: 7 * szMult, dmg: baseDmg, pierce: bs.extraPierce, life: 0.78,
-              });
-            }
-          }
-        }
+      if (scatterLv > 0 && this.scatterCd > 0) {
+        this.scatterCd = Math.max(0, this.scatterCd - dtSec * fireRateMult);
       }
 
       const orbitLv = this.skillLevels.orbit || 0;
       if (orbitLv > 0) {
+        if (this.orbitBurstCd > 0) this.orbitBurstCd = Math.max(0, this.orbitBurstCd - dtSec * fireRateMult);
+        if (this.orbitBurstTimer > 0) this.orbitBurstTimer = Math.max(0, this.orbitBurstTimer - dtSec);
+        const burstOn = this.orbitBurstTimer > 0;
         const evoVor = this.hasEvolution("evo_thunder_vortex") ? this.getEvolutionCfg("evo_thunder_vortex") : null;
-        const baseDmg = this.getSkillVal("orbit", "valuesByLv", 72);
-        const rotSpd = evoVor ? evoVor.effect.rotSpeed : this.getSkillVal("orbit", "rotSpeedByLv", 3.4);
-        const count = (evoVor ? evoVor.effect.orbCount : this.getSkillVal("orbit", "countByLv", 2)) + Math.min(2, Math.floor(bs.extraProj / 2));
-        const orbR = (evoVor ? evoVor.effect.orbRadius : this.getSkillVal("orbit", "radiusByLv", 92)) * Math.min(1.35, 0.9 + szMult * 0.15);
+        const baseDmg = Math.round(this.getSkillVal("orbit", "valuesByLv", 72) * (burstOn ? 1.45 : 1.0));
+        const rotSpd = (evoVor ? evoVor.effect.rotSpeed : this.getSkillVal("orbit", "rotSpeedByLv", 3.4)) * (burstOn ? 2.25 : 1.0);
+        const count = (evoVor ? evoVor.effect.orbCount : this.getSkillVal("orbit", "countByLv", 2)) + Math.min(2, Math.floor(bs.extraProj / 2)) + (burstOn ? 2 : 0);
+        const orbR = (evoVor ? evoVor.effect.orbRadius : this.getSkillVal("orbit", "radiusByLv", 92)) * Math.min(1.35, 0.9 + szMult * 0.15) * (burstOn ? 1.18 : 1.0);
         this.orbitAngle += rotSpd * fireRateMult * dtSec;
         for (let i = 0; i < count; i += 1) {
           const a = this.orbitAngle + (Math.PI * 2 * i) / count;
@@ -2531,7 +2704,7 @@
           const oy = this.py - 8 + Math.sin(a) * orbR;
           for (const e of this.enemies) {
             if (e.hitCd <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + (evoVor ? 22 : 16) * szMult) {
-              e.hitCd = evoVor ? evoVor.effect.hitCd : 0.26;
+              e.hitCd = evoVor ? evoVor.effect.hitCd : (burstOn ? 0.16 : 0.26);
               this.damageEnemy(e, evoVor ? Math.round(baseDmg * evoVor.effect.dmgMult) : baseDmg, (e.x - ox) * 0.3, (e.y - oy) * 0.3, false);
               if (evoVor) {
                 const chainT = this.enemies.find((o) => o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < evoVor.effect.chainRange);
@@ -2546,75 +2719,18 @@
       }
 
       const novaLv = this.skillLevels.nova || 0;
-      if (novaLv > 0) {
-        const evoZeus = this.hasEvolution("evo_zeus_judgment") ? this.getEvolutionCfg("evo_zeus_judgment") : null;
-        this.novaCd -= dtSec * fireRateMult;
-        if (this.novaCd <= 0 && this.enemies.length > 0) {
-          const baseDmg = this.getSkillVal("nova", "valuesByLv", 130);
-          const ef = evoZeus ? evoZeus.effect : null;
-          this.novaCd = ef ? ef.cdSec : this.getSkillVal("nova", "cdByLv", 2.2);
-          const maxT = (ef ? ef.targets : this.getSkillVal("nova", "targetsByLv", 3)) + bs.extraProj;
-          const range = (ef ? ef.range : 420) * Math.min(1.4, szMult);
-          const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
-          const targets = [...this.enemies].sort(() => Math.random() - 0.5).slice(0, maxT);
-          targets.forEach((t) => {
-            if (Math.hypot(t.x - this.px, t.y - this.py) < range) {
-              this.damageEnemy(t, dmg, 0, 0, false, false, !!(ef && ef.forceCrit));
-              this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: t.x, y2: t.y - 10, life: 0.32 });
-            }
-          });
-        }
+      if (novaLv > 0 && this.novaCd > 0) {
+        this.novaCd = Math.max(0, this.novaCd - dtSec * fireRateMult);
       }
 
-      // ❄️ 신규 무기: 얼음 결정 폭풍 (+ 🌟 슈퍼 절대영도 눈보라 진화!)
       const iceLv = this.skillLevels.ice_ring || 0;
-      if (iceLv > 0) {
-        const evoBliz = this.hasEvolution("evo_blizzard_nova") ? this.getEvolutionCfg("evo_blizzard_nova") : null;
-        this.iceRingCd -= dtSec * fireRateMult;
-        if (this.iceRingCd <= 0) {
-          const ef = evoBliz ? evoBliz.effect : null;
-          this.iceRingCd = ef ? ef.cdSec : this.getSkillVal("ice_ring", "cdByLv", 2.5);
-          const baseDmg = this.getSkillVal("ice_ring", "valuesByLv", 90);
-          const baseRad = this.getSkillVal("ice_ring", "radiusByLv", 155);
-          const chillSec = ef ? ef.chillSec : this.getSkillVal("ice_ring", "chillSecByLv", 1.6);
-          const rad = baseRad * szMult * (ef ? ef.radiusMult : 1.0);
-          const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
-          this.iceWaves.push({ x: this.px, y: this.py, maxR: rad, life: 1.0, evo: !!ef });
-          if (SFX.snowball) SFX.snowball();
-          for (const e of this.enemies) {
-            if (e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) <= rad + e.radius) {
-              this.damageEnemy(e, dmg, 0, 0, true, false, false, chillSec);
-            }
-          }
-        }
+      if (iceLv > 0 && this.iceRingCd > 0) {
+        this.iceRingCd = Math.max(0, this.iceRingCd - dtSec * fireRateMult);
       }
 
       const missileLv = this.skillLevels.missile || 0;
-      if (missileLv > 0) {
-        const evoNuke = this.hasEvolution("evo_cluster_nuke") ? this.getEvolutionCfg("evo_cluster_nuke") : null;
-        this.missileCd -= dtSec * fireRateMult;
-        if (this.missileCd <= 0 && nearest) {
-          const ef = evoNuke ? evoNuke.effect : null;
-          this.missileCd = ef ? ef.cdSec : this.getSkillVal("missile", "cdByLv", 1.8);
-          const baseDmg = this.getSkillVal("missile", "valuesByLv", 150);
-          const baseSplash = this.getSkillVal("missile", "splashByLv", 115);
-          const shots = 1 + Math.min(3, Math.floor((bs.extraProj + 1) / 2));
-          const a0 = Math.atan2(nearest.y - this.py, nearest.x - this.px);
-          for (let sIdx = 0; sIdx < shots; sIdx += 1) {
-            const a = a0 + (shots === 1 ? 0 : (sIdx - (shots - 1) * 0.5) * 0.25);
-            this.bullets.push({
-              kind: "donut", x: this.px, y: this.py - 12,
-              vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
-              r: (ef ? 15 : 12) * szMult,
-              dmg: ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg,
-              splash: baseSplash * szMult * (ef ? ef.splashMult : 1.0),
-              clusterCount: ef ? ef.clusterCount : 0,
-              clusterDmgRatio: ef ? ef.clusterDmgRatio : 0.55,
-              clusterSplash: ef ? ef.clusterSplash * szMult : 82,
-              life: 1.2,
-            });
-          }
-        }
+      if (missileLv > 0 && this.missileCd > 0) {
+        this.missileCd = Math.max(0, this.missileCd - dtSec * fireRateMult);
       }
 
       // 5) 웨이브 적 스폰 + 🎬 Phase B 시간 경과 난이도 + 📈 꼬룡이 레벨 연동 변종 확률 반영!
@@ -3649,9 +3765,9 @@
         // ===== 🌟 우리 꼬룡이 위치 하이라이트 마커 (가로화면 난전에서도 0.1초 만에 내 캐릭터 확인!) =====
         const isCompactLs = vw > vh && vh <= ((CFG.viewport && CFG.viewport.compactLandscapeMaxHeight) || 520);
         if (isCompactLs) {
-          let headPt = { x: heroPt.x, y: heroPt.y - 82 };
+          let headPt = { x: heroPt.x, y: heroPt.y - 44 };
           if (this.is3DMode()) {
-            const hp3 = this.renderer3d.projectToScreen(this.px, this.py, 7.2);
+            const hp3 = this.renderer3d.projectToScreen(this.px, this.py, 3.85);
             if (hp3) headPt = hp3;
           }
           const bobM = Math.sin(now * 6) * 3;
@@ -4153,7 +4269,7 @@
       ctx.rotate(Math.sin(this.walkPhase) * 0.09);
       const vpCfg2d = CFG.viewport || {};
       const isCompactLs2d = this.vw > this.vh && this.vh <= (vpCfg2d.compactLandscapeMaxHeight || 520);
-      const drawSz = Math.round(76 * tScale * (isCompactLs2d ? (vpCfg2d.landscapeHero2dScale || 1.24) : 1.0));
+      const drawSz = Math.round(52 * tScale * (isCompactLs2d ? (vpCfg2d.landscapeHero2dScale || 0.64) : 0.78));
       if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
         ctx.drawImage(heroImg, -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz);
       } else {
@@ -4420,10 +4536,14 @@
       const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0)
         || this.enemies.find((e) => e.isMiniBoss && e.hp > 0)
         || null;
+      const stCfgHud = this.getStageConfig();
       this.cb.onHudUpdate({
         mode: this.mode,
         cameraMode: this.cameraMode,
         stageId: this.stageId,
+        stageNum: stCfgHud.stageNum || 1,
+        stageCode: stCfgHud.code || "1-1",
+        stageStartLv: this.stageStartLv || 1,
         mission: this.getMissionSummary(),
         arc: this.getArcSummary(),
         hero: this.hero,
@@ -4449,11 +4569,17 @@
         activeSlots: this.activeSlots.map((id) => {
           const s = CFG.skills.find((x) => x.id === id) || CFG.skills[0];
           const evoMatch = (CFG.evolutions || []).find((ev) => ev.weaponId === id && this.hasEvolution(ev.id));
+          const cdInfo = this.getWeaponCooldownInfo(id);
           return {
             ...s,
             icon: evoMatch ? evoMatch.icon : s.icon,
             lv: this.skillLevels[id] || 1,
             evolved: (id === "main_up" && this.weaponEvolved) || !!evoMatch,
+            manual: cdInfo.manual,
+            cd: Number(cdInfo.cd.toFixed(2)),
+            maxCd: Number(cdInfo.maxCd.toFixed(2)),
+            ready: cdInfo.ready,
+            burstActive: cdInfo.burstActive,
           };
         }),
       });

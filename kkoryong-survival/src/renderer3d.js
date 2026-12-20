@@ -2074,7 +2074,7 @@
 
       const tierCfg = (engine.getHeroTier && engine.getHeroTier()) || { tier: 1, scale: 1.0, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8" };
       const tierScale = tierCfg.scale || 1.0;
-      const lsHeroBoost = isCompactLandscape ? (vpCfg.landscapeHeroScale || 1.48) : 1.0;
+      const lsHeroBoost = isCompactLandscape ? (vpCfg.landscapeHeroScale || 0.74) : 0.78;
       const spScale = (isVamp ? 1.22 : 1.05) * tierScale * lsHeroBoost;
       const isSide = hDir === "left" || hDir === "right";
       const baseW = isSide ? 3.05 : 2.9;
@@ -2085,7 +2085,7 @@
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
 
       if (this.heroSpotRing) {
-        const sPulse = (1.0 + Math.sin(now * 5.5) * 0.06) * tierScale * (isCompactLandscape ? 1.28 : 1.0);
+        const sPulse = (1.0 + Math.sin(now * 5.5) * 0.06) * tierScale * (isCompactLandscape ? 0.72 : 0.76);
         this.heroSpotRing.scale.setScalar(sPulse);
         this.heroSpotMat.color.set(engine.ultTimer > 0 ? 0xfacc15 : engine.weaponEvolved ? 0xc084fc : 0x38bdf8);
       }
@@ -2096,7 +2096,7 @@
         this.heroEvoRing.visible = tierCfg.tier >= 2;
         if (this.heroEvoRing.visible) {
           this.heroEvoRing.rotation.z = now * 1.4;
-          const rPulse = tierScale * (1 + Math.sin(now * 5) * 0.06);
+          const rPulse = tierScale * 0.76 * (1 + Math.sin(now * 5) * 0.06);
           this.heroEvoRing.scale.setScalar(rPulse);
           this.heroEvoRingMat.color.copy(tierHex);
         }
@@ -2104,9 +2104,9 @@
       if (this.heroCrownGroup) {
         this.heroCrownGroup.visible = (tierCfg.crown || 0) > 0;
         if (this.heroCrownGroup.visible) {
-          this.heroCrownGroup.position.set(0, 3.68 * spScale + walkBob + Math.sin(now * 4) * 0.1, -0.22);
+          this.heroCrownGroup.position.set(0, 3.62 * spScale + walkBob + Math.sin(now * 4) * 0.08, -0.22);
           this.heroCrownGroup.rotation.y = now * 1.6;
-          this.heroCrownGroup.scale.setScalar(tierCfg.crown >= 2 ? 1.18 : 0.9);
+          this.heroCrownGroup.scale.setScalar(tierCfg.crown >= 2 ? 0.85 : 0.68);
           if (this.heroCrownGem) this.heroCrownGem.visible = tierCfg.crown >= 2;
         }
       }
@@ -2114,7 +2114,7 @@
         this.heroWingGroup.visible = (tierCfg.wings || 0) > 0;
         if (this.heroWingGroup.visible) {
           const flap = Math.sin(now * 8.5) * 0.34;
-          const wScale = tierCfg.wings >= 2 ? 1.32 * tierScale : 0.92 * tierScale;
+          const wScale = (tierCfg.wings >= 2 ? 0.96 : 0.68) * tierScale;
           this.heroWingGroup.position.set(0, 1.85 * spScale + walkBob, -0.62);
           this.heroWingGroup.scale.setScalar(wScale);
           this.heroWingR.rotation.y = -0.25 + flap;
@@ -2126,7 +2126,7 @@
         this.heroHalo.visible = !!tierCfg.halo;
         if (this.heroHalo.visible) {
           this.heroHalo.position.set(0, 1.7 * spScale + walkBob, -1.15);
-          const hPulse = (5.2 + Math.sin(now * 6) * 0.45) * tierScale;
+          const hPulse = (3.5 + Math.sin(now * 6) * 0.32) * tierScale;
           this.heroHalo.scale.set(hPulse, hPulse, 1);
         }
       }

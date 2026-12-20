@@ -19,15 +19,15 @@
     // ===== 📱 모바일 가로화면 시야/전체화면 & 영웅 가시성 설정 (100% Config 주도!) =====
     viewport: {
       compactLandscapeMaxHeight: 520,   // 모바일 가로화면 판정 최대 세로 픽셀
-      vamp3dLandscapeFov: 44,           // 모바일 가로 3D 뱀서뷰: 적정 근접 화각 (캐릭터 크게 & 또렷하게!)
-      vamp3dLandscapeDistMult: 0.88,    // 모바일 가로 3D 뱀서뷰 카메라 근접 배율
-      vamp3dLandscapeHeightMult: 0.86,  // 모바일 가로 3D 뱀서뷰 카메라 높이 근접 배율
-      tps3dLandscapeFov: 50,            // 모바일 가로 3D 백뷰 화각
-      tps3dLandscapeDistMult: 0.90,
-      tps3dLandscapeHeightMult: 0.92,
-      landscapeHeroScale: 1.48,         // 모바일 가로 3D 우리 캐릭터 크기 강조 배율!
-      landscapeHero2dScale: 1.24,       // 모바일 가로 2D 우리 캐릭터 크기 강조 배율!
-      topViewLandscapeScale: 1.04,      // 모바일 가로 2D 탑뷰 배율 (캐릭터 작아짐 방지!)
+      vamp3dLandscapeFov: 48,           // 모바일 가로 3D 뱀서뷰: 균형 잡힌 시야 + 또렷한 캐릭터!
+      vamp3dLandscapeDistMult: 0.95,    // 모바일 가로 3D 뱀서뷰 카메라 거리 배율
+      vamp3dLandscapeHeightMult: 0.94,  // 모바일 가로 3D 뱀서뷰 카메라 높이 배율
+      tps3dLandscapeFov: 52,            // 모바일 가로 3D 백뷰 화각
+      tps3dLandscapeDistMult: 0.94,
+      tps3dLandscapeHeightMult: 0.95,
+      landscapeHeroScale: 0.74,         // 모바일 가로 3D 우리 캐릭터 아담·귀여운 적정 비율 (V21의 정확히 절반!)
+      landscapeHero2dScale: 0.64,       // 모바일 가로 2D 우리 캐릭터 적정 비율 (V21의 절반!)
+      topViewLandscapeScale: 0.96,      // 모바일 가로 2D 탑뷰 배율
       autoFullscreenOnStart: true,      // 터치 기기 출격 시 전체화면 자동 시도
       bannerTopCompact: 52,             // 모바일 가로 배너 Y 위치 (중앙 캐릭터 가림 방지)
       streakTopCompact: 80,             // 모바일 가로 킬스트릭 Y 위치
@@ -208,7 +208,7 @@
         code: "1-1",
         unlockLv: 1,
         levelBand: "Lv.1~10",
-        bossReqLv: 5,
+        bossReqLv: 4,
         enemyHpMult: 1.0,
         enemyDmgMult: 1.0,
         clearExpBonus: 650,
@@ -287,7 +287,7 @@
         code: "1-2",
         unlockLv: 11,
         levelBand: "Lv.11~20",
-        bossReqLv: 8,
+        bossReqLv: 14,
         enemyHpMult: 1.45,
         enemyDmgMult: 1.24,
         clearExpBonus: 1400,
@@ -366,7 +366,7 @@
         code: "1-3",
         unlockLv: 21,
         levelBand: "Lv.21~30",
-        bossReqLv: 11,
+        bossReqLv: 24,
         enemyHpMult: 1.95,
         enemyDmgMult: 1.48,
         clearExpBonus: 2600,
@@ -446,7 +446,7 @@
         code: "1-4",
         unlockLv: 31,
         levelBand: "Lv.31~40",
-        bossReqLv: 14,
+        bossReqLv: 34,
         enemyHpMult: 2.55,
         enemyDmgMult: 1.72,
         clearExpBonus: 4200,
@@ -526,7 +526,7 @@
         code: "1-5",
         unlockLv: 41,
         levelBand: "Lv.41~50",
-        bossReqLv: 17,
+        bossReqLv: 44,
         enemyHpMult: 3.2,
         enemyDmgMult: 1.98,
         clearExpBonus: 6400,
@@ -606,7 +606,7 @@
         code: "1-6",
         unlockLv: 51,
         levelBand: "Lv.51~60",
-        bossReqLv: 20,
+        bossReqLv: 54,
         enemyHpMult: 3.95,
         enemyDmgMult: 2.24,
         clearExpBonus: 9200,
@@ -686,7 +686,7 @@
         code: "1-7",
         unlockLv: 61,
         levelBand: "Lv.61~70",
-        bossReqLv: 23,
+        bossReqLv: 64,
         enemyHpMult: 4.8,
         enemyDmgMult: 2.52,
         clearExpBonus: 13000,
@@ -766,7 +766,7 @@
         code: "SP",
         unlockLv: 71,
         levelBand: "Lv.71~80+",
-        bossReqLv: 26,
+        bossReqLv: 74,
         enemyHpMult: 5.8,
         enemyDmgMult: 2.85,
         clearExpBonus: 18000,

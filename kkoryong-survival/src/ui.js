@@ -371,7 +371,7 @@
       }
     }
 
-    hudWave.textContent = `WAVE ${info.wave}`;
+    hudWave.textContent = `ST.${info.stageNum || 1} · W${info.wave}`;
     hudTime.textContent = fmtTime(info.elapsed);
     hudKills.textContent = info.kills;
     hudGold.textContent = `${info.runGold}G`;
@@ -424,19 +424,77 @@
 
     const expPct = Math.min(100, Math.round((info.exp / Math.max(1, info.expNeed)) * 100));
     hudExpFill.style.width = `${expPct}%`;
-    hudExpTxt.textContent = `Lv.${info.level} (${expPct}%)`;
+    hudExpTxt.textContent = `ST.${info.stageNum || 1} · Lv.${info.level} (${expPct}%)`;
 
-    const sig = info.activeSlots.map((s) => `${s.id}:${s.lv}:${s.evolved ? 1 : 0}`).join("|");
+    const sig = info.activeSlots.map((s) => `${s.id}:${s.lv}:${s.evolved ? 1 : 0}:${s.manual ? 1 : 0}`).join("|");
     if (sig !== lastSlotsSig) {
       lastSlotsSig = sig;
       skillSlots.innerHTML = "";
+      let keyNum = 1;
       info.activeSlots.forEach((s) => {
-        const el = document.createElement("div");
-        el.className = "skill-slot" + (s.evolved ? " is-evo" : "");
-        el.innerHTML = `<span class="skill-slot-ico">${s.icon}</span><span class="skill-slot-lv">${s.evolved ? "★MAX" : `Lv.${s.lv}`}</span>`;
-        skillSlots.appendChild(el);
+        if (s.manual) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.dataset.skillId = s.id;
+          btn.dataset.hotkey = String(keyNum);
+          keyNum += 1;
+          btn.className = "skill-slot is-manual" + (s.evolved ? " is-evo" : "") + (s.ready ? " is-ready" : "");
+          btn.title = `${s.name} — 눌러서 발사!`;
+          btn.innerHTML = `
+            <span class="skill-slot-cd" style="height:0%"></span>
+            <span class="skill-slot-ico">${s.icon}</span>
+            <span class="skill-slot-lv">${s.evolved ? "★MAX" : `Lv.${s.lv}`}</span>
+            <span class="skill-slot-tap">발사!</span>
+          `;
+          let lastTapTs = 0;
+          const fireManual = (e) => {
+            if (e) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+            const nowTs = performance.now();
+            if (nowTs - lastTapTs < 90) return;
+            lastTapTs = nowTs;
+            SFX.unlock();
+            const fired = engine.triggerActiveWeapon(s.id);
+            if (fired) {
+              btn.classList.remove("is-fired");
+              void btn.offsetWidth;
+              btn.classList.add("is-fired");
+            }
+          };
+          btn.addEventListener("pointerdown", fireManual);
+          btn.addEventListener("click", fireManual);
+          skillSlots.appendChild(btn);
+        } else {
+          const el = document.createElement("div");
+          el.dataset.skillId = s.id;
+          el.className = "skill-slot" + (s.evolved ? " is-evo" : "");
+          el.innerHTML = `<span class="skill-slot-ico">${s.icon}</span><span class="skill-slot-lv">${s.evolved ? "★MAX" : `Lv.${s.lv}`}</span>`;
+          skillSlots.appendChild(el);
+        }
       });
     }
+
+    // 🔫 수동 발사 무기 버튼 쿨타임 / 준비 반짝임 실시간 동기화 (DOM 재생성 없이 부드럽게!)
+    info.activeSlots.forEach((s) => {
+      if (!s.manual) return;
+      const btn = skillSlots.querySelector(`[data-skill-id="${s.id}"]`);
+      if (!btn) return;
+      btn.classList.toggle("is-ready", !!s.ready);
+      btn.classList.toggle("is-burst", !!s.burstActive);
+      const cdEl = btn.querySelector(".skill-slot-cd");
+      const tapEl = btn.querySelector(".skill-slot-tap");
+      if (cdEl) {
+        const pct = s.ready ? 0 : Math.min(100, Math.max(0, Math.round((s.cd / Math.max(0.1, s.maxCd)) * 100)));
+        cdEl.style.height = `${pct}%`;
+      }
+      if (tapEl) {
+        if (s.burstActive) tapEl.textContent = "ON!";
+        else if (s.ready) tapEl.textContent = "발사!";
+        else tapEl.textContent = `${s.cd.toFixed(1)}s`;
+      }
+    });
   }
 
   let lvupAutoAction = null;
@@ -1558,6 +1616,15 @@
     if (e.code === "Space") { e.preventDefault(); engine.fireHeld = true; }
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); engine.triggerDash(); }
     if (e.code === "KeyE" || e.code === "KeyQ") { e.preventDefault(); engine.triggerUltimate(); }
+    if (e.code >= "Digit1" && e.code <= "Digit5") {
+      const idx = Number(e.code.replace("Digit", "")) - 1;
+      const manuals = (engine.activeSlots || []).filter((id) => ["scatter", "nova", "ice_ring", "missile", "orbit"].includes(id));
+      if (manuals[idx]) {
+        e.preventDefault();
+        SFX.unlock();
+        engine.triggerActiveWeapon(manuals[idx]);
+      }
+    }
     if (e.code === "KeyV") { e.preventDefault(); engine.cycleCameraMode(); syncCameraButtons(); }
   });
   window.addEventListener("keyup", (e) => {
