@@ -1419,6 +1419,28 @@
       this.portalGroup.add(pBeam);
 
       this.scene.add(this.portalGroup);
+
+      // 🪂 V13 공중 보급상자 3D 황금 빛기둥 & 보급 큐브!
+      this.supplyDropGroup = new THREE.Group();
+      this.supplyDropGroup.visible = false;
+      const sdRingGeo = new THREE.RingGeometry(2.6, 3.2, 28);
+      sdRingGeo.rotateX(-Math.PI / 2);
+      const sdRing = new THREE.Mesh(sdRingGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+      sdRing.position.y = 0.08;
+      this.supplyDropGroup.add(sdRing);
+      const sdBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.72, 16, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      sdBeam.position.y = 8;
+      this.supplyDropGroup.add(sdBeam);
+      this.supplyDropBox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 1.5, 1.75),
+        new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.45 }),
+      );
+      this.supplyDropBox.position.y = 1.25;
+      this.supplyDropGroup.add(this.supplyDropBox);
+      this.scene.add(this.supplyDropGroup);
     }
 
     buildHeroRig() {
@@ -2121,6 +2143,17 @@
           this.portalFill.scale.setScalar(pProg);
         } else {
           this.portalGroup.visible = false;
+        }
+      }
+
+      if (this.supplyDropGroup) {
+        if (engine.supplyDrop) {
+          this.supplyDropGroup.visible = true;
+          this.supplyDropGroup.position.set(engine.supplyDrop.x * S, 0, engine.supplyDrop.y * S);
+          this.supplyDropBox.position.y = 1.25 + Math.sin(now * 5.2) * 0.35;
+          this.supplyDropBox.rotation.y = now * 1.8;
+        } else {
+          this.supplyDropGroup.visible = false;
         }
       }
 

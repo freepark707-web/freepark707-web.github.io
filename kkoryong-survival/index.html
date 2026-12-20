@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <canvas id="surv-3d-canvas"></canvas>
@@ -32,9 +32,17 @@
             <div id="hud-en-fill" class="bar-fill en-fill" style="width:100%"></div>
           </div>
         </div>
+        <div class="bar-row fv-row">
+          <span class="bar-ico">🔥</span>
+          <div class="bar-track">
+            <div id="hud-fv-fill" class="bar-fill fv-fill" style="width:0%"></div>
+            <span id="hud-fv-txt" class="bar-txt">FEVER 0%</span>
+          </div>
+        </div>
         <div class="wave-mini">
           <span id="hud-wave">WAVE 1</span> · ⏱️ <b id="hud-time">00:00</b> · 💀 <b id="hud-kills">0</b> · 🪙 <b id="hud-gold">0</b>
         </div>
+        <div id="hud-relics" class="hud-relics" hidden></div>
       </div>
     </div>
 
@@ -157,9 +165,31 @@
 
       <div class="save-bar">
         <span id="lobby-save-time" class="save-time-txt">💾 자동저장 ON</span>
-        <button id="btn-open-save" class="btn-save-pill" type="button">💾 저장 · 코드/파일 백업</button>
+        <div class="save-bar-btns">
+          <button id="btn-open-quests" class="btn-quest-pill" type="button">🎯 퀘스트 <span id="quest-badge" class="quest-badge" hidden>0</span></button>
+          <button id="btn-open-save" class="btn-save-pill" type="button">💾 백업</button>
+        </div>
       </div>
-      <div class="ctrl-tip">🕹️ 이동(WASD) · 🎥 각도전환(V) · 💾 자동저장(10초) · 🐉 궁극기(E)</div>
+      <div class="ctrl-tip">🕹️ 이동(WASD) · 🎥 각도(V) · 🏃 저스트회피(Shift) · 🔥 피버2배 · 🐉 궁극기(E)</div>
+    </div>
+  </div>
+
+  <!-- ===== 🎯 도전 퀘스트 & 현상금 보상 모달 (V13 리텐션!) ===== -->
+  <div id="quest-modal" class="modal-backdrop" hidden>
+    <div class="modal-card quest-card">
+      <div class="lvup-badge">🎯 BOUNTY QUESTS · 골드 &amp; 탐험가 EXP 보상</div>
+      <h2 class="go-title">도전 퀘스트</h2>
+      <div id="quest-list" class="quest-list"></div>
+      <button id="btn-close-quests" class="btn-sec" type="button">닫기</button>
+    </div>
+  </div>
+
+  <!-- ===== 🎲 공중 보급 / 보스 전술 유물 3택1 모달 (V13 빌드 변주!) ===== -->
+  <div id="relic-modal" class="modal-backdrop" hidden>
+    <div class="modal-card levelup-card relic-card">
+      <div class="lvup-badge">🎲 SUPPLY RELIC · 전설 전술 유물 획득!</div>
+      <h2 class="lvup-title">이번 판 빌드를 바꿀 유물을 고르세요!</h2>
+      <div id="relic-choices" class="lvup-choices"></div>
     </div>
   </div>
 
@@ -244,11 +274,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=12"></script>
-  <script src="src/storage.js?v=12"></script>
-  <script src="src/sfx.js?v=12"></script>
-  <script src="src/renderer3d.js?v=12"></script>
-  <script src="src/engine.js?v=12"></script>
-  <script src="src/ui.js?v=12"></script>
+  <script src="src/config.js?v=13"></script>
+  <script src="src/storage.js?v=13"></script>
+  <script src="src/sfx.js?v=13"></script>
+  <script src="src/renderer3d.js?v=13"></script>
+  <script src="src/engine.js?v=13"></script>
+  <script src="src/ui.js?v=13"></script>
 </body>
 </html>

@@ -270,12 +270,70 @@
       },
     ],
 
-    // ===== 영구 골드 성장 (로비 & 결과창 아모리!) =====
+    // ===== 영구 골드 성장 (로비 & 결과창 아모리 6종!) =====
     permUpgrades: [
       { id: "atk", icon: "⚔️", name: "공격력", desc: "모든 피해 +12%", baseCost: 80, stepCost: 70, maxLv: 10 },
       { id: "hp", icon: "❤️", name: "최대 체력", desc: "시작 체력 +500", baseCost: 70, stepCost: 65, maxLv: 10 },
       { id: "crit", icon: "💥", name: "치명타", desc: "치명타 확률 +4%", baseCost: 90, stepCost: 75, maxLv: 8 },
       { id: "magnet", icon: "🧲", name: "자석 범위", desc: "보석 흡입 +25px", baseCost: 75, stepCost: 65, maxLv: 8 },
+      { id: "fever", icon: "🔥", name: "피버 가속", desc: "피버 충전 +18% & 지속 +0.8초", baseCost: 95, stepCost: 80, maxLv: 8 },
+      { id: "greed", icon: "💰", name: "황금 탐욕", desc: "획득 골드 +15% & 탐험EXP↑", baseCost: 100, stepCost: 85, maxLv: 8 },
+    ],
+
+    // ===== ✨ 무기 시너지 초월 진화 3종 (보조무기 Lv.3 + 패시브 Lv.2 조합!) =====
+    synergies: [
+      {
+        id: "syn_minigun",
+        icon: "🌪️",
+        name: "폭풍 미니건 난사",
+        reqA: "scatter",
+        reqALv: 3,
+        reqB: "haste",
+        reqBLv: 2,
+        desc: "[산탄 Lv.3 + 질주 Lv.2] 6갈래 초고속 관통 폭풍 탄막으로 진화!!",
+      },
+      {
+        id: "syn_thunder_saw",
+        icon: "⚡",
+        name: "썬더 톱날 회오리",
+        reqA: "orbit",
+        reqALv: 3,
+        reqB: "nova",
+        reqBLv: 2,
+        desc: "[오브 Lv.3 + 벼락 Lv.2] 6개 고속 전기 톱날이 적에게 닿을 때마다 번개 연쇄!!",
+      },
+      {
+        id: "syn_cluster_nuke",
+        icon: "☢️",
+        name: "메가 클러스터 폭격",
+        reqA: "missile",
+        reqALv: 3,
+        reqB: "heal",
+        reqBLv: 2,
+        desc: "[미사일 Lv.3 + 체력 Lv.2] 착탄 시 4갈래 2차 분열 폭탄을 뿌리는 핵미사일!!",
+      },
+    ],
+
+    // ===== 🎲 매 판 빌드를 바꾸는 전술 유물 (보급상자 / 보스 처치 시 3택1!) =====
+    relics: [
+      { id: "dodge_bolt", icon: "⚡", name: "번개 반격 코어", desc: "아슬아슬 회피 시 주변 적에게 420 광역 벼락 폭격 & 피버 +18%!" },
+      { id: "crit_boom", icon: "💥", name: "치명타 연쇄 폭탄", desc: "치명타 적중 시 주변 95px에 125 광역 폭발 피해!" },
+      { id: "buddy_assist", icon: "🐉", name: "4형제 상시 지원군", desc: "10초마다 다른 꼬룡이 형제가 4초간 나타나 합동 지원 사격!" },
+      { id: "gold_vamp", icon: "🧲", name: "황금 흡혈 반지", desc: "보석·음식·상자 획득 시 HP +95 회복 & 피버 게이지 가속!" },
+      { id: "flame_trail", icon: "🔥", name: "불꽃 질주 부츠", desc: "회피 대시(Shift) 시 지나간 자리에 불타는 화염 지뢰 3개 투하!" },
+      { id: "lucky_jackpot", icon: "🍀", name: "행운의 잭팟 클로버", desc: "획득 골드 +40% & 모든 공격 치명타 확률 +12%!" },
+    ],
+
+    // ===== 🎯 장기 리텐션 도전 퀘스트 (영구 누적 + 골드 & 탐험가 EXP 보상!) =====
+    quests: [
+      { id: "q_kills_60", icon: "💀", name: "오리 사냥꾼 입문", desc: "누적 몬스터 60마리 처치", stat: "totalKills", target: 60, rewardGold: 120, rewardExp: 90 },
+      { id: "q_fever_2", icon: "🔥", name: "도파민 폭주!", desc: "FEVER OVERDRIVE 2회 발동", stat: "totalFevers", target: 2, rewardGold: 150, rewardExp: 110 },
+      { id: "q_dodge_3", icon: "⚡", name: "아슬아슬 회피 고수", desc: "저스트 회피(Shift) 3회 성공", stat: "totalJustDodges", target: 3, rewardGold: 160, rewardExp: 110 },
+      { id: "q_supply_2", icon: "🪂", name: "공중 보급 회수반", desc: "돌발 공중 보급상자 2회 개봉", stat: "totalSupplyDrops", target: 2, rewardGold: 180, rewardExp: 130 },
+      { id: "q_missions_5", icon: "🧭", name: "하노이 명소 해결사", desc: "지역 랜드마크 미션 5회 해결", stat: "totalMissions", target: 5, rewardGold: 200, rewardExp: 150 },
+      { id: "q_synergy_1", icon: "✨", name: "전설 시너지 각성", desc: "무기 시너지 또는 Lv.5 초월 각성 1회", stat: "totalSynergies", target: 1, rewardGold: 240, rewardExp: 180 },
+      { id: "q_boss_2", icon: "👑", name: "보스 슬레이어", desc: "지역 수호 보스 2회 격파", stat: "totalBossKills", target: 2, rewardGold: 300, rewardExp: 220 },
+      { id: "q_kills_300", icon: "🏆", name: "전설의 4형제 군단", desc: "누적 몬스터 300마리 처치", stat: "totalKills", target: 300, rewardGold: 420, rewardExp: 320 },
     ],
 
     // ===== 전투 중 레벨업 3택1 로그라이크 스킬 =====

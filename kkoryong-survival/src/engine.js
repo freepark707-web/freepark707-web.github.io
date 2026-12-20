@@ -138,11 +138,23 @@
       this.walkPhase = 0;
       this.stepDistAccum = 0;
 
-      // 킬스트릭 & 무기 각성
+      // 킬스트릭 & 무기 각성 & V13 피버/시너지/유물/돌발이벤트
       this.streakCount = 0;
       this.streakTimer = 0;
       this.lastStreakMilestone = 0;
       this.weaponEvolved = false;
+      this.synergies = [];
+      this.relics = [];
+      this.fever = 0;
+      this.feverTimer = 0;
+      this.fieldEventCd = 24;
+      this.fieldEventSeq = 0;
+      this.supplyDrop = null;
+      this.buddyCd = 8;
+      this.buddyTimer = 0;
+      this.buddyTickCd = 0;
+      this.buddyHero = null;
+      this.flameMines = [];
       this.hitStopUntil = 0;
 
       // 스킬 & 쿨타임
@@ -269,7 +281,114 @@
         hpBonus: (pu.hp || 0) * 500,
         critChance: 0.14 + (pu.crit || 0) * 0.04,
         magnetBonus: (pu.magnet || 0) * 25,
+        feverChargeMult: 1 + (pu.fever || 0) * 0.18,
+        feverDurBonus: (pu.fever || 0) * 0.8,
+        goldMult: 1 + (pu.greed || 0) * 0.15,
+        expMult: 1 + (pu.greed || 0) * 0.12,
       };
+    }
+
+    hasRelic(id) {
+      return Array.isArray(this.relics) && this.relics.includes(id);
+    }
+
+    hasSynergy(id) {
+      return Array.isArray(this.synergies) && this.synergies.includes(id);
+    }
+
+    addFever(amount) {
+      if (this.feverTimer > 0) return;
+      const ps = this.getPermStats();
+      this.fever = Math.min(100, this.fever + amount * ps.feverChargeMult);
+      if (this.fever >= 100) {
+        this.activateFever();
+      }
+    }
+
+    activateFever() {
+      const ps = this.getPermStats();
+      this.fever = 0;
+      this.feverTimer = 8.0 + ps.feverDurBonus;
+      this.invulnTimer = Math.max(this.invulnTimer, 1.0);
+      this.shakeTimer = 0.28;
+      if (SFX.feverStart) SFX.feverStart();
+      else SFX.ultSquad();
+      this.spawnBurst(this.px, this.py, "#facc15", 34);
+      this.spawnBurst(this.px, this.py, "#fb7185", 20);
+      if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+        window.SURV_STORAGE.addStat(this.saveState, "totalFevers", 1);
+      }
+      this.showBanner("🔥 FEVER OVERDRIVE!! 공속·이속·치명타·골드 2배 폭주!!", 3.2);
+      this.emitHud();
+    }
+
+    triggerFieldEvent(forcedType = null) {
+      const order = ["supply", "gold_rush", "swarm_ring"];
+      const kind = forcedType || order[this.fieldEventSeq % order.length];
+      this.fieldEventSeq += 1;
+
+      if (kind === "supply") {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 230 + Math.random() * 125;
+        const pt = this.findOpenPoint(this.px + Math.cos(ang) * dist, this.py + Math.sin(ang) * dist, 50);
+        this.supplyDrop = { x: pt.x, y: pt.y, radius: 74, timer: 20.0, maxTimer: 20.0 };
+        if (SFX.supplyDrop) SFX.supplyDrop();
+        else SFX.chestOpen();
+        this.spawnBurst(pt.x, pt.y, "#fde047", 24);
+        this.showBanner("🪂 돌발 공중 보급 투하!! 20초 내 회수 시 전설 유물 3택1 + 80G!", 3.6);
+      } else if (kind === "gold_rush") {
+        if (SFX.chestOpen) SFX.chestOpen();
+        for (let i = 0; i < 4; i += 1) {
+          const a = (Math.PI * 2 * i) / 4 + 0.4;
+          const pt = this.findOpenPoint(this.px + Math.cos(a) * 280, this.py + Math.sin(a) * 280, 34);
+          this.spawnEnemyAt(pt.x, pt.y, "gold");
+        }
+        this.showBanner("👑 돌발 이벤트: 황금 오리 대행진!! 놓치기 전에 골드 폭탄을 쓸어담아라!", 3.6);
+      } else {
+        if (SFX.bossWarn) SFX.bossWarn();
+        this.shakeTimer = 0.25;
+        for (let i = 0; i < 10; i += 1) {
+          const a = (Math.PI * 2 * i) / 10;
+          const pt = this.findOpenPoint(this.px + Math.cos(a) * 320, this.py + Math.sin(a) * 320, 30);
+          this.spawnEnemyAt(pt.x, pt.y, i % 3 === 0 ? "dash" : "normal");
+        }
+        this.addFever(28);
+        this.showBanner("🌀 돌발 경보: 360° 포위 돌격!! 돌파하며 피버 게이지를 폭발시켜라!", 3.4);
+      }
+      this.emitHud();
+    }
+
+    openRelicChoices() {
+      const pool = CFG.relics || [];
+      if (!pool.length) return;
+      const unowned = pool.filter((r) => !this.hasRelic(r.id));
+      const src = unowned.length >= 3 ? unowned : pool;
+      const picks = [...src].sort(() => Math.random() - 0.5).slice(0, 3);
+      this.mode = "relic";
+      this.emitHud();
+      if (typeof this.cb.onRelicPick === "function") {
+        this.cb.onRelicPick(picks);
+      } else {
+        this.applyRelicChoice(picks[0].id);
+      }
+    }
+
+    applyRelicChoice(relicId) {
+      const rCfg = (CFG.relics || []).find((r) => r.id === relicId);
+      if (rCfg && !this.hasRelic(relicId)) {
+        this.relics.push(relicId);
+      }
+      if (SFX.synergyEvo) SFX.synergyEvo();
+      else SFX.upgrade();
+      this.spawnBurst(this.px, this.py, "#c084fc", 26);
+      if (rCfg) {
+        this.showBanner(`🎲 전술 유물 장착!! ${rCfg.icon} ${rCfg.name} — ${rCfg.desc}`, 3.4);
+      }
+      this.mode = "playing";
+      this.lastAt = performance.now();
+      this.invulnTimer = Math.max(this.invulnTimer, 1.1);
+      this.saveCurrentRun(false);
+      this.emitHud();
     }
 
     getStageConfig() {
@@ -444,7 +563,11 @@
       this.gems.push({ kind: "medkit", x: m.x + 28, y: m.y + 18, val: Math.round(this.maxHp * 0.28) });
       this.showBanner(m.fact || `${m.icon} ${m.title} 해결 완료!`, 3.6);
 
-      // 대량 보너스 경험치 지급 + 영구 탐험가 EXP 적립!
+      // 대량 보너스 경험치 지급 + 영구 탐험가 EXP & 미션 통계 & 피버 적립!
+      if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+        window.SURV_STORAGE.addStat(this.saveState, "totalMissions", 1);
+      }
+      this.addFever(25);
       this.grantExp(Math.round(this.expNeed * 0.62));
       this.awardAccountExp(Math.round(65 * mult));
 
@@ -711,6 +834,18 @@
       this.streakTimer = 0;
       this.lastStreakMilestone = 0;
       this.weaponEvolved = false;
+      this.synergies = [];
+      this.relics = [];
+      this.fever = 0;
+      this.feverTimer = 0;
+      this.fieldEventCd = 22;
+      this.fieldEventSeq = 0;
+      this.supplyDrop = null;
+      this.buddyCd = 8;
+      this.buddyTimer = 0;
+      this.buddyTickCd = 0;
+      this.buddyHero = null;
+      this.flameMines = [];
       this.hitStopUntil = 0;
 
       this.skillLevels = { main_up: 1 };
@@ -790,6 +925,10 @@
         skillLevels: { ...this.skillLevels },
         activeSlots: [...this.activeSlots],
         weaponEvolved: !!this.weaponEvolved,
+        synergies: [...(this.synergies || [])],
+        relics: [...(this.relics || [])],
+        fever: Math.round(this.fever || 0),
+        feverTimer: Number((this.feverTimer || 0).toFixed(1)),
         justDodgeCount: this.justDodgeCount || 0,
         stagePhase: this.stagePhase,
         stageBossSpawned: !!this.stageBossSpawned,
@@ -892,6 +1031,16 @@
       this.skillLevels = { main_up: 1, ...(run.skillLevels || {}) };
       this.activeSlots = (Array.isArray(run.activeSlots) && run.activeSlots.length) ? [...run.activeSlots] : ["main_up"];
       this.weaponEvolved = !!run.weaponEvolved;
+      this.synergies = Array.isArray(run.synergies) ? [...run.synergies] : [];
+      this.relics = Array.isArray(run.relics) ? [...run.relics] : [];
+      this.fever = Math.max(0, Math.min(100, Number(run.fever) || 0));
+      this.feverTimer = Math.max(0, Number(run.feverTimer) || 0);
+      this.fieldEventCd = 20;
+      this.supplyDrop = null;
+      this.buddyCd = 8;
+      this.buddyTimer = 0;
+      this.buddyHero = null;
+      this.flameMines = [];
 
       this.streakCount = 0;
       this.streakTimer = 0;
@@ -1049,16 +1198,43 @@
       if (Math.hypot(mv.x, mv.y) > 0.1) this.dashDir = { x: mv.x, y: mv.y };
       else this.dashDir = { x: Math.cos(this.facingAngle), y: Math.sin(this.facingAngle) };
 
-      // ⚡ 아슬아슬 회피 (Near-Miss Just-Dodge!): 적이 지근거리(<125px)로 덮칠 때 대시 회피 시 에너지 +15 환급 & 짜릿한 쾌감!
+      // 🔥 불꽃 질주 부츠 유물: 대시 경로에 화염 지뢰 투하!
+      if (this.hasRelic("flame_trail")) {
+        for (let k = 0; k < 3; k += 1) {
+          this.flameMines.push({
+            x: this.px + this.dashDir.x * (k * 28),
+            y: this.py + this.dashDir.y * (k * 28),
+            r: 56,
+            life: 4.0,
+            tickCd: 0,
+          });
+        }
+      }
+
+      // ⚡ 아슬아슬 회피 (Near-Miss Just-Dodge!): 적이 지근거리(<125px)로 덮칠 때 대시 회피 시 에너지 +15 환급 & 피버 충전 & 번개 반격!
       const nearThreat = this.enemies.some((e) => e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) < 125 + e.radius * 0.4)
         || this.enemyBullets.some((eb) => Math.hypot(eb.x - this.px, eb.y - this.py) < 110);
       if (nearThreat) {
         this.justDodgeCount += 1;
         this.energy = Math.min(this.maxEnergy, this.energy + 15);
+        if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+          window.SURV_STORAGE.addStat(this.saveState, "totalJustDodges", 1);
+        }
+        this.addFever(this.hasRelic("dodge_bolt") ? 34 : 16);
         if (SFX.justDodge) SFX.justDodge();
         else SFX.dash();
         this.spawnBurst(this.px, this.py, "#38bdf8", 22);
         this.floatTexts.push({ x: this.px, y: this.py - 46, text: "⚡ 아슬아슬 회피! +15⚡", color: "#38bdf8", life: 1.15, big: true });
+        if (this.hasRelic("dodge_bolt")) {
+          const zaps = [...this.enemies]
+            .filter((e) => e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) < 320)
+            .slice(0, 5);
+          zaps.forEach((z) => {
+            this.damageEnemy(z, 420, 0, 0, false, true);
+            this.lightningArcs.push({ x1: this.px, y1: this.py - 18, x2: z.x, y2: z.y - 12, life: 0.34 });
+          });
+          this.floatTexts.push({ x: this.px, y: this.py - 72, text: "⚡ 번개 반격 폭격!!", color: "#fde047", life: 1.1, big: true });
+        }
       } else {
         SFX.dash();
         this.spawnBurst(this.px, this.py, "#38bdf8", 14);
@@ -1191,10 +1367,11 @@
       return best;
     }
 
-    damageEnemy(e, rawDmg, knockX = 0, knockY = 0, chill = false) {
+    damageEnemy(e, rawDmg, knockX = 0, knockY = 0, chill = false, noChain = false) {
       if (e.hp <= 0) return;
       const ps = this.getPermStats();
-      const isCrit = Math.random() < ps.critChance;
+      const critBonus = (this.feverTimer > 0 ? 0.30 : 0) + (this.hasRelic("lucky_jackpot") ? 0.12 : 0);
+      const isCrit = Math.random() < (ps.critChance + critBonus);
       const dmg = Math.round(rawDmg * ps.atkMult * (isCrit ? 1.85 : 1.0));
 
       e.hp -= dmg;
@@ -1209,17 +1386,32 @@
         if (this.floatTexts.length < 28) {
           this.floatTexts.push({ x: e.x + (Math.random() - 0.5) * 16, y: e.y - 32, text: `💥 ${dmg}!`, color: "#fde047", life: 0.8, big: true });
         }
+        // 💥 치명타 연쇄 폭탄 유물: 주변 95px 적에게 광역 폭발!
+        if (!noChain && this.hasRelic("crit_boom")) {
+          this.spawnBurst(e.x, e.y, "#fb923c", 10);
+          for (const other of this.enemies) {
+            if (other !== e && other.hp > 0 && Math.hypot(other.x - e.x, other.y - e.y) <= 95 + other.radius) {
+              this.damageEnemy(other, 125, 0, 0, false, true);
+            }
+          }
+        }
       } else if (this.floatTexts.length < 22 && Math.random() < 0.45) {
         this.floatTexts.push({ x: e.x + (Math.random() - 0.5) * 14, y: e.y - 24, text: `${dmg}`, color: "#ffffff", life: 0.65 });
       }
 
       if (e.hp <= 0) {
         const stMult = (this.getStageConfig().rewardMult || 1.0);
+        const goldBoost = ps.goldMult * (this.hasRelic("lucky_jackpot") ? 1.4 : 1.0) * (this.feverTimer > 0 ? 2.0 : 1.0);
         this.kills += 1;
-        this.runGold += Math.round((e.isBoss ? 150 : e.isMissionElite ? 70 : e.kind === "gold" ? 80 : 4) * stMult);
+        this.runGold += Math.round((e.isBoss ? 150 : e.isMissionElite ? 70 : e.kind === "gold" ? 80 : 4) * stMult * goldBoost);
         this.streakCount += 1;
-        this.streakTimer = 3.2;
+        this.streakTimer = 3.5;
         this.checkKillStreak();
+        if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+          window.SURV_STORAGE.addStat(this.saveState, "totalKills", 1);
+          if (e.isBoss) window.SURV_STORAGE.addStat(this.saveState, "totalBossKills", 1);
+        }
+        this.addFever(e.isBoss ? 45 : e.isMissionElite ? 22 : e.kind === "gold" ? 14 : 4.2);
 
         SFX.kill();
         this.spawnBurst(e.x, e.y, e.isBoss ? "#facc15" : e.isMissionElite ? "#e879f9" : e.kind === "gold" ? "#fde047" : "#86efac", e.isBoss ? 38 : e.isMissionElite ? 28 : 11);
@@ -1271,7 +1463,8 @@
     }
 
     grantExp(amount) {
-      this.exp += amount;
+      const feverExpMult = this.feverTimer > 0 ? 1.75 : 1.0;
+      this.exp += Math.round(amount * feverExpMult);
       if (this.exp >= this.expNeed) {
         this.exp -= this.expNeed;
         this.level += 1;
@@ -1283,9 +1476,24 @@
 
     openLevelUpChoices() {
       this.mode = "levelup";
+      // ✨ 시너지 조건(보조무기 Lv.3 + 패시브 Lv.2) 충족 시 보라빛 전설 진화 카드 최우선 노출!
+      const readySyns = (CFG.synergies || []).filter((syn) => (
+        !this.hasSynergy(syn.id)
+        && (this.skillLevels[syn.reqA] || 0) >= syn.reqALv
+        && (this.skillLevels[syn.reqB] || 0) >= syn.reqBLv
+      )).map((syn) => ({
+        id: syn.id,
+        icon: syn.icon,
+        nextLv: "★시너지",
+        name: `✨ [시너지 진화] ${syn.name}`,
+        desc: syn.desc,
+        isEvo: true,
+        isSynergy: true,
+      }));
+
       const pool = CFG.skills.filter((s) => (this.skillLevels[s.id] || 0) < s.maxLv);
       const shuffled = [...pool].sort(() => Math.random() - 0.5);
-      const picks = shuffled.slice(0, 3).map((s) => {
+      const normalPicks = shuffled.slice(0, Math.max(0, 3 - readySyns.length)).map((s) => {
         const nextLv = (this.skillLevels[s.id] || 0) + 1;
         const isEvo = s.id === "main_up" && nextLv === 5;
         return {
@@ -1296,6 +1504,10 @@
           isEvo,
         };
       });
+      const picks = [...readySyns.slice(0, 2), ...normalPicks].slice(0, 3);
+      if (!picks.length) {
+        picks.push({ id: "heal", icon: "➕", nextLv: "MAX", name: "긴급 완전 회복", desc: "체력 50% 회복 & 피버 +30%!", isEvo: false });
+      }
       this.emitHud();
       if (typeof this.cb.onLevelUp === "function") {
         this.cb.onLevelUp(this.level, picks);
@@ -1303,21 +1515,36 @@
     }
 
     applySkillChoice(skillId) {
-      const cur = this.skillLevels[skillId] || 0;
-      this.skillLevels[skillId] = cur + 1;
-      if (skillId === "main_up" && this.skillLevels[skillId] >= 5 && !this.weaponEvolved) {
-        this.weaponEvolved = true;
-        SFX.ultSquad();
-        this.showBanner(`🌟 초월 각성!! ${this.hero.evolvedName}!!`, 3.2);
-      }
-      if (!this.activeSlots.includes(skillId) && skillId !== "heal" && skillId !== "haste") {
-        if (this.activeSlots.length < 3) this.activeSlots.push(skillId);
-      }
-      if (skillId === "heal") {
-        this.maxHp += 700;
-        this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.4));
-        SFX.heal();
-        this.floatTexts.push({ x: this.px, y: this.py - 56, text: "❤️ HP 대폭 회복!", color: "#86efac", life: 1.1 });
+      const synCfg = (CFG.synergies || []).find((s) => s.id === skillId);
+      if (synCfg) {
+        if (!this.hasSynergy(synCfg.id)) this.synergies.push(synCfg.id);
+        if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+          window.SURV_STORAGE.addStat(this.saveState, "totalSynergies", 1);
+        }
+        if (SFX.synergyEvo) SFX.synergyEvo();
+        else SFX.ultSquad();
+        this.spawnBurst(this.px, this.py, "#c084fc", 36);
+        this.showBanner(`✨ 시너지 진화 완성!! ${synCfg.icon} ${synCfg.name}!!`, 3.6);
+      } else {
+        const cur = this.skillLevels[skillId] || 0;
+        this.skillLevels[skillId] = cur + 1;
+        if (skillId === "main_up" && this.skillLevels[skillId] >= 5 && !this.weaponEvolved) {
+          this.weaponEvolved = true;
+          if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+            window.SURV_STORAGE.addStat(this.saveState, "totalSynergies", 1);
+          }
+          SFX.ultSquad();
+          this.showBanner(`🌟 초월 각성!! ${this.hero.evolvedName}!!`, 3.2);
+        }
+        if (!this.activeSlots.includes(skillId) && skillId !== "heal" && skillId !== "haste") {
+          if (this.activeSlots.length < 3) this.activeSlots.push(skillId);
+        }
+        if (skillId === "heal") {
+          this.maxHp += 700;
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.4));
+          SFX.heal();
+          this.floatTexts.push({ x: this.px, y: this.py - 56, text: "❤️ HP 대폭 회복!", color: "#86efac", life: 1.1 });
+        }
       }
       this.mode = "playing";
       this.lastAt = performance.now();
@@ -1380,6 +1607,111 @@
         if (this.streakTimer <= 0) { this.streakCount = 0; this.lastStreakMilestone = 0; }
       }
 
+      // 🔥 FEVER OVERDRIVE 타이머 & 🪂 돌발 현장 이벤트 타이머!
+      if (this.feverTimer > 0) {
+        this.feverTimer = Math.max(0, this.feverTimer - dtSec);
+      } else if (this.fever > 0 && this.streakTimer <= 0) {
+        this.fever = Math.max(0, this.fever - dtSec * 1.4);
+      }
+      const feverRate = this.feverTimer > 0 ? 1.6 : 1.0;
+
+      this.fieldEventCd -= dtSec;
+      if (this.fieldEventCd <= 0 && !this.supplyDrop) {
+        this.fieldEventCd = 28 + Math.random() * 7;
+        this.triggerFieldEvent();
+      }
+
+      // 🪂 공중 보급상자 회수 판정 (20초 내 도착 시 전설 유물 3택1 + 80G + 회복!)
+      if (this.supplyDrop) {
+        this.supplyDrop.timer -= dtSec;
+        if (Math.hypot(this.px - this.supplyDrop.x, this.py - this.supplyDrop.y) <= this.supplyDrop.radius) {
+          const sx = this.supplyDrop.x;
+          const sy = this.supplyDrop.y;
+          this.supplyDrop = null;
+          const stMult = this.getStageConfig().rewardMult || 1.0;
+          const dropGold = Math.round(80 * stMult);
+          this.runGold += dropGold;
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.25));
+          this.addFever(30);
+          if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
+            window.SURV_STORAGE.addStat(this.saveState, "totalSupplyDrops", 1);
+          }
+          SFX.chestOpen();
+          this.spawnBurst(sx, sy, "#facc15", 34);
+          this.floatTexts.push({ x: sx, y: sy - 44, text: `🪂 보급 회수! +${dropGold}G`, color: "#fde047", life: 1.4, big: true });
+          this.openRelicChoices();
+          return;
+        } else if (this.supplyDrop.timer <= 0) {
+          this.supplyDrop = null;
+          this.showBanner("🪂 공중 보급상자가 사라졌습니다! 다음 투하를 노리세요!", 2.4);
+        }
+      }
+
+      // 🐉 4형제 상시 지원군 유물: 10초마다 다른 형제가 4초간 합동 지원 사격!
+      if (this.hasRelic("buddy_assist")) {
+        if (this.buddyTimer > 0) {
+          this.buddyTimer = Math.max(0, this.buddyTimer - dtSec);
+          this.buddyTickCd -= dtSec;
+          if (this.buddyTickCd <= 0 && this.buddyHero) {
+            this.buddyTickCd = 0.34;
+            const a = this.elapsed * 3.4;
+            const bx = this.px + Math.cos(a) * 76;
+            const by = this.py - 8 + Math.sin(a) * 76;
+            const t = this.findNearestEnemy(440);
+            const aim = t ? Math.atan2(t.y - by, t.x - bx) : a;
+            this.bullets.push({
+              kind: this.buddyHero.id === "gwiryeong" ? "ice" : this.buddyHero.id === "ttungryong" ? "donut" : "gold",
+              x: bx, y: by,
+              vx: Math.cos(aim) * 13, vy: Math.sin(aim) * 13,
+              r: this.buddyHero.id === "ttungryong" ? 12 : 8,
+              dmg: 120,
+              splash: this.buddyHero.id === "ttungryong" ? 85 : 0,
+              chill: this.buddyHero.id === "gwiryeong",
+              life: 0.85,
+            });
+          }
+          if (this.buddyTimer <= 0) this.buddyHero = null;
+        } else {
+          this.buddyCd -= dtSec;
+          if (this.buddyCd <= 0) {
+            this.buddyCd = 10.0;
+            const mates = CFG.heroes.filter((h) => h.id !== this.hero.id);
+            this.buddyHero = mates[Math.floor(Math.random() * mates.length)] || mates[0];
+            this.buddyTimer = 4.2;
+            this.buddyTickCd = 0;
+            this.floatTexts.push({ x: this.px, y: this.py - 64, text: `🐉 ${this.buddyHero.name} 지원 출격!`, color: "#fde047", life: 1.2, big: true });
+          }
+        }
+      }
+
+      // 🔥 불꽃 질주 부츠 유물 화염 지뢰 업데이트!
+      for (let i = this.flameMines.length - 1; i >= 0; i -= 1) {
+        const fm = this.flameMines[i];
+        fm.life -= dtSec;
+        fm.tickCd -= dtSec;
+        if (fm.tickCd <= 0) {
+          fm.tickCd = 0.28;
+          for (const e of this.enemies) {
+            if (e.hp > 0 && Math.hypot(e.x - fm.x, e.y - fm.y) <= fm.r + e.radius) {
+              this.damageEnemy(e, 75, 0, 0, false, true);
+            }
+          }
+          if (this.particles.length < 180) {
+            this.particles.push({
+              x: fm.x + (Math.random() - 0.5) * 32,
+              y: fm.y + (Math.random() - 0.5) * 32,
+              vx: (Math.random() - 0.5) * 0.8,
+              vy: -1.4 - Math.random() * 1.2,
+              r: 5 + Math.random() * 4,
+              color: Math.random() < 0.5 ? "#fb923c" : "#facc15",
+              life: 0.55,
+              isFlame: true,
+            });
+          }
+        }
+        if (fm.life <= 0) this.flameMines.splice(i, 1);
+      }
+
       const hasteLv = this.skillLevels.haste || 0;
       this.energy = Math.min(this.maxEnergy, this.energy + CFG.world.energyRegen * (1 + hasteLv * 0.25) * dtSec);
 
@@ -1429,7 +1761,7 @@
       }
       const mv = this.getMoveDirection();
       const playerEnt = { x: this.px, y: this.py };
-      const ultSpeedBoost = this.ultTimer > 0 ? 1.32 : 1.0;
+      const ultSpeedBoost = (this.ultTimer > 0 ? 1.32 : 1.0) * (this.feverTimer > 0 ? 1.25 : 1.0);
 
       if (this.dashTimer > 0) {
         this.dashTimer = Math.max(0, this.dashTimer - dtSec);
@@ -1528,7 +1860,7 @@
       }
 
       const mainLv = this.skillLevels.main_up || 1;
-      const overdrive = this.fireHeld ? 1.38 : 1.0;
+      const overdrive = (this.fireHeld ? 1.38 : 1.0) * feverRate;
       this.flameActive = false;
 
       if (this.hero.weaponType === "flamethrower") {
@@ -1636,33 +1968,49 @@
         }
       }
 
-      // 4) 보조 스킬
+      // 4) 보조 스킬 (+ ✨ V13 무기 시너지 진화 3종!)
       const scatterLv = this.skillLevels.scatter || 0;
       if (scatterLv > 0) {
-        this.scatterCd -= dtSec;
+        const synMini = this.hasSynergy("syn_minigun");
+        this.scatterCd -= dtSec * feverRate;
         if (this.scatterCd <= 0 && nearest) {
-          this.scatterCd = Math.max(0.42, 1.02 - scatterLv * 0.11);
+          this.scatterCd = synMini ? 0.34 : Math.max(0.42, 1.02 - scatterLv * 0.11);
           const a0 = Math.atan2(nearest.y - this.py, nearest.x - this.px);
-          for (let i = -1; i <= 1; i += 1) {
-            const a = a0 + i * 0.24;
-            this.bullets.push({ kind: "gold", x: this.px, y: this.py - 8, vx: Math.cos(a) * 13, vy: Math.sin(a) * 13, r: 7, dmg: 58 + scatterLv * 22, life: 0.75 });
+          if (synMini) {
+            for (let i = 0; i < 6; i += 1) {
+              const a = a0 + (i - 2.5) * 0.14;
+              this.bullets.push({ kind: "gold", x: this.px, y: this.py - 8, vx: Math.cos(a) * 16, vy: Math.sin(a) * 16, r: 8, dmg: 92 + scatterLv * 28, pierce: 2, life: 0.85 });
+            }
+          } else {
+            for (let i = -1; i <= 1; i += 1) {
+              const a = a0 + i * 0.24;
+              this.bullets.push({ kind: "gold", x: this.px, y: this.py - 8, vx: Math.cos(a) * 13, vy: Math.sin(a) * 13, r: 7, dmg: 58 + scatterLv * 22, life: 0.75 });
+            }
           }
         }
       }
 
       const orbitLv = this.skillLevels.orbit || 0;
       if (orbitLv > 0) {
-        this.orbitAngle += (3.2 + orbitLv * 0.35) * dtSec;
-        const count = 1 + orbitLv;
-        const orbR = 92;
+        const synSaw = this.hasSynergy("syn_thunder_saw");
+        this.orbitAngle += (synSaw ? 6.2 : (3.2 + orbitLv * 0.35)) * feverRate * dtSec;
+        const count = synSaw ? 6 : (1 + orbitLv);
+        const orbR = synSaw ? 112 : 92;
         for (let i = 0; i < count; i += 1) {
           const a = this.orbitAngle + (Math.PI * 2 * i) / count;
           const ox = this.px + Math.cos(a) * orbR;
           const oy = this.py - 8 + Math.sin(a) * orbR;
           for (const e of this.enemies) {
-            if (e.hitCd <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + 16) {
-              e.hitCd = 0.28;
-              this.damageEnemy(e, 68 + orbitLv * 26, (e.x - ox) * 0.3, (e.y - oy) * 0.3, false);
+            if (e.hitCd <= 0 && Math.hypot(e.x - ox, e.y - oy) < e.radius + (synSaw ? 20 : 16)) {
+              e.hitCd = synSaw ? 0.20 : 0.28;
+              this.damageEnemy(e, (synSaw ? 115 : 68) + orbitLv * 28, (e.x - ox) * 0.3, (e.y - oy) * 0.3, false);
+              if (synSaw) {
+                const chainT = this.enemies.find((o) => o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 180);
+                if (chainT) {
+                  this.damageEnemy(chainT, 95, 0, 0, false, true);
+                  this.lightningArcs.push({ x1: e.x, y1: e.y - 10, x2: chainT.x, y2: chainT.y - 10, life: 0.2 });
+                }
+              }
             }
           }
         }
@@ -1670,7 +2018,7 @@
 
       const novaLv = this.skillLevels.nova || 0;
       if (novaLv > 0) {
-        this.novaCd -= dtSec;
+        this.novaCd -= dtSec * feverRate;
         if (this.novaCd <= 0 && this.enemies.length > 0) {
           this.novaCd = Math.max(1.2, 2.5 - novaLv * 0.24);
           const targets = [...this.enemies].sort(() => Math.random() - 0.5).slice(0, 2 + novaLv);
@@ -1685,11 +2033,20 @@
 
       const missileLv = this.skillLevels.missile || 0;
       if (missileLv > 0) {
-        this.missileCd -= dtSec;
+        const synNuke = this.hasSynergy("syn_cluster_nuke");
+        this.missileCd -= dtSec * feverRate;
         if (this.missileCd <= 0 && nearest) {
-          this.missileCd = Math.max(0.85, 1.9 - missileLv * 0.18);
+          this.missileCd = synNuke ? 0.72 : Math.max(0.85, 1.9 - missileLv * 0.18);
           const a = Math.atan2(nearest.y - this.py, nearest.x - this.px);
-          this.bullets.push({ kind: "donut", x: this.px, y: this.py - 12, vx: Math.cos(a) * 10, vy: Math.sin(a) * 10, r: 12, dmg: 140 + missileLv * 45, splash: 112, life: 1.2 });
+          this.bullets.push({
+            kind: "donut", x: this.px, y: this.py - 12,
+            vx: Math.cos(a) * 11, vy: Math.sin(a) * 11,
+            r: synNuke ? 15 : 12,
+            dmg: (synNuke ? 210 : 140) + missileLv * 45,
+            splash: synNuke ? 145 : 112,
+            cluster: synNuke,
+            life: 1.2,
+          });
         }
       }
 
@@ -1734,7 +2091,7 @@
         }
         if (!hit) {
           for (const e of this.enemies) {
-            if (e.hp > 0 && Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.r) {
+            if (e.hp > 0 && (!b.hitSet || !b.hitSet.has(e)) && Math.hypot(e.x - b.x, e.y - b.y) < e.radius + b.r) {
               if (b.splash) {
                 SFX.boom();
                 this.spawnBurst(b.x, b.y, "#f472b6", 18);
@@ -1743,11 +2100,35 @@
                     this.damageEnemy(other, b.dmg, 0, 0, false);
                   }
                 }
+                // ☢️ 메가 클러스터 폭격 시너지: 2차 분열 폭탄 4발 투하!
+                if (b.cluster) {
+                  for (let k = 0; k < 4; k += 1) {
+                    const ca = (Math.PI * 2 * k) / 4 + 0.4;
+                    this.bullets.push({
+                      kind: "donut",
+                      x: b.x + Math.cos(ca) * 16,
+                      y: b.y + Math.sin(ca) * 16,
+                      vx: Math.cos(ca) * 7.5,
+                      vy: Math.sin(ca) * 7.5,
+                      r: 9,
+                      dmg: Math.round(b.dmg * 0.55),
+                      splash: 82,
+                      life: 0.38,
+                    });
+                  }
+                }
+                hit = true;
               } else {
                 this.damageEnemy(e, b.dmg, b.vx * 0.4, b.vy * 0.4, !!b.chill);
+                if (b.pierce && b.pierce > 0) {
+                  b.pierce -= 1;
+                  if (!b.hitSet) b.hitSet = new Set();
+                  b.hitSet.add(e);
+                } else {
+                  hit = true;
+                }
               }
-              hit = true;
-              break;
+              if (hit) break;
             }
           }
         }
@@ -1860,21 +2241,36 @@
           e.y += (dy / dist) * spd * dt60;
           e.aiTimer -= dtSec;
           if (e.aiTimer <= 0) {
-            e.aiTimer = 3.6;
-            e.bossPattern = (e.bossPattern + 1) % 2;
+            e.aiTimer = 3.2;
+            e.bossPattern = (e.bossPattern + 1) % 3;
             if (e.bossPattern === 0) {
               // 보스 패턴 1: 플레이어 위치에 빨간 경고 링 -> 1.0초 후 얼음 충격파!
               SFX.dashWarn();
               this.telegraphs.push({ x: this.px, y: this.py, r: 108, timer: 1.05, maxTimer: 1.05, dmg: 480 });
-            } else {
-              // 보스 패턴 2: 8방향 아이스 스파이크 탄막!
+            } else if (e.bossPattern === 1) {
+              // 보스 패턴 2: 10방향 아이스 스파이크 원형 탄막!
               SFX.snowball();
-              for (let k = 0; k < 8; k += 1) {
-                const a = (Math.PI * 2 * k) / 8 + this.elapsed * 0.5;
+              for (let k = 0; k < 10; k += 1) {
+                const a = (Math.PI * 2 * k) / 10 + this.elapsed * 0.5;
                 this.enemyBullets.push({
                   x: e.x, y: e.y - 16,
-                  vx: Math.cos(a) * 5.4, vy: Math.sin(a) * 5.4,
+                  vx: Math.cos(a) * 5.6, vy: Math.sin(a) * 5.6,
                   r: 11, dmg: 320, color: "#a855f7", life: 2.6,
+                });
+              }
+            } else {
+              // 보스 패턴 3: 3연속 운석 낙하 레드존 폭격! (대시 회피 손맛 극대화!)
+              SFX.dashWarn();
+              for (let k = 0; k < 3; k += 1) {
+                const ma = (Math.PI * 2 * k) / 3 + Math.random() * 0.6;
+                const md = k === 0 ? 15 : 105 + Math.random() * 55;
+                this.telegraphs.push({
+                  x: this.px + Math.cos(ma) * md,
+                  y: this.py + Math.sin(ma) * md,
+                  r: 86,
+                  timer: 1.15 + k * 0.18,
+                  maxTimer: 1.15 + k * 0.18,
+                  dmg: 420,
                 });
               }
             }
@@ -1929,9 +2325,14 @@
         if (d < 32) {
           if (g.kind === "exp") {
             SFX.gem();
+            if (this.hasRelic("gold_vamp")) {
+              this.hp = Math.min(this.maxHp, this.hp + 26);
+              this.addFever(1.8);
+            }
             this.grantExp(g.val);
           } else if (g.kind === "medkit") {
             this.hp = Math.min(this.maxHp, this.hp + g.val);
+            if (this.hasRelic("gold_vamp")) this.addFever(10);
             SFX.heal();
             const foods = this.getStageConfig().foodDrops || [{ icon: "🍜", name: "쌀국수" }];
             const food = foods[Math.floor(Math.random() * foods.length)];
@@ -1942,12 +2343,18 @@
             this.floatTexts.push({ x: this.px, y: this.py - 50, text: "🧲 전체 보석 흡입!!", color: "#38bdf8", life: 1.1 });
           } else if (g.kind === "chest") {
             SFX.chestOpen();
-            this.runGold += g.val;
-            this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.35));
+            const goldBonus = Math.round(g.val * ps.goldMult * (this.hasRelic("lucky_jackpot") ? 1.4 : 1.0));
+            this.runGold += goldBonus;
+            this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.35) + (this.hasRelic("gold_vamp") ? 120 : 0));
             this.energy = this.maxEnergy;
+            this.addFever(20);
             this.spawnBurst(this.px, this.py, "#facc15", 26);
-            this.floatTexts.push({ x: this.px, y: this.py - 56, text: `🎁 보물상자 +${g.val}G & 에너지 MAX!`, color: "#fef08a", life: 1.3, big: true });
-            if (g.isBossChest) this.grantExp(this.expNeed);
+            this.floatTexts.push({ x: this.px, y: this.py - 56, text: `🎁 보물상자 +${goldBonus}G & 에너지 MAX!`, color: "#fef08a", life: 1.3, big: true });
+            if (g.isBossChest) {
+              this.gems.splice(i, 1);
+              this.openRelicChoices();
+              return;
+            }
           }
           this.gems.splice(i, 1);
           if (this.mode !== "playing") return;
@@ -2505,6 +2912,16 @@
         drawEdgeGlow("right", ed.right);
         drawEdgeGlow("top", ed.top);
 
+        // 🔥 FEVER OVERDRIVE 황금빛 외곽 오라! (8초 광폭화 도파민!)
+        if (this.feverTimer > 0) {
+          const fav = 0.22 + 0.14 * Math.sin(now * 14);
+          const fg = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.34, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.72);
+          fg.addColorStop(0, "rgba(250, 204, 21, 0)");
+          fg.addColorStop(1, `rgba(250, 204, 21, ${fav})`);
+          ctx.fillStyle = fg;
+          ctx.fillRect(0, 0, vw, vh);
+        }
+
         // 위험 수치가 높거나 HP가 35% 미만일 때 외곽 심장박동 붉은 비네트!
         if (this.dangerLevel > 0.40) {
           const vigA = Math.min(0.36, (this.dangerLevel - 0.35) * 0.48 * edgePulse);
@@ -2564,6 +2981,24 @@
             ctx.beginPath(); ctx.arc(px2, py2, this.exitPortal.radius, 0, Math.PI * 2); ctx.fill();
             ctx.strokeStyle = "#facc15"; ctx.lineWidth = 4.5;
             ctx.stroke();
+            ctx.restore();
+          }
+          if (this.supplyDrop) {
+            const sx2 = this.supplyDrop.x - this.px + vw * 0.5;
+            const sy2 = this.supplyDrop.y - this.py + vh * 0.5;
+            ctx.save();
+            ctx.fillStyle = "rgba(250, 204, 21, 0.26)";
+            ctx.beginPath(); ctx.arc(sx2, sy2, this.supplyDrop.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#fde047"; ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.restore();
+          }
+          for (const fm of this.flameMines) {
+            const fx = fm.x - this.px + vw * 0.5;
+            const fy = fm.y - this.py + vh * 0.5;
+            ctx.save();
+            ctx.fillStyle = "rgba(249, 115, 22, 0.34)";
+            ctx.beginPath(); ctx.arc(fx, fy, fm.r, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
           }
         }
@@ -2627,8 +3062,23 @@
           );
         }
 
-        // 화면 밖 보스(👑) · 미션(💎/🛡️) · 탈출 포탈(🚪) · 황금 보물상자(🎁) 방향 나침반 화살표!
+        if (this.supplyDrop) {
+          const sd = this.supplyDrop;
+          const pct = Math.max(0, Math.min(1, sd.timer / Math.max(1, sd.maxTimer)));
+          drawWorldTag(sd.x, sd.y, 4.6, `🪂 공중 보급 (${Math.ceil(sd.timer)}s)`, "#facc15", pct);
+        }
+
+        // 화면 밖 보스(👑) · 미션(💎/🛡️) · 탈출 포탈(🚪) · 공중보급(🪂) · 황금 보물상자(🎁) 방향 나침반 화살표!
         const targets = [];
+        if (this.supplyDrop) {
+          targets.push({
+            x: this.supplyDrop.x,
+            y: this.supplyDrop.y,
+            icon: "🪂",
+            color: "#facc15",
+            distM: Math.round(Math.hypot(this.supplyDrop.x - this.px, this.supplyDrop.y - this.py) / 14),
+          });
+        }
         for (const m of this.missions) {
           if (!m.done) {
             targets.push({
@@ -2955,6 +3405,15 @@
         rctx.beginPath(); rctx.arc(c + rx * clamp, c + ry * clamp, e.isBoss ? 4.8 : e.isMissionElite ? 4.0 : 2.6, 0, Math.PI * 2); rctx.fill();
       }
 
+      if (this.supplyDrop) {
+        const srx = (this.supplyDrop.x - this.px) * scale;
+        const sry = (this.supplyDrop.y - this.py) * scale;
+        const sd = Math.hypot(srx, sry);
+        const sClamp = sd > r - 6 ? (r - 6) / sd : 1;
+        rctx.fillStyle = "#fde047";
+        rctx.beginPath(); rctx.arc(c + srx * sClamp, c + sry * sClamp, 4.4, 0, Math.PI * 2); rctx.fill();
+      }
+
       // 내 위치 노란 방향 화살표
       rctx.save();
       rctx.translate(c, c);
@@ -3031,10 +3490,18 @@
         elapsed: Math.floor(this.elapsed),
         wave: this.waveIdx + 1,
         weaponEvolved: this.weaponEvolved,
+        fever: Math.round(this.fever || 0),
+        feverTimer: Number((this.feverTimer || 0).toFixed(1)),
+        streakCount: this.streakCount || 0,
+        synergies: [...(this.synergies || [])],
+        relics: (this.relics || []).map((id) => (CFG.relics || []).find((r) => r.id === id)).filter(Boolean),
         boss: activeBoss ? { name: activeBoss.bossTitle, hp: Math.max(0, Math.round(activeBoss.hp)), maxHp: activeBoss.maxHp } : null,
         activeSlots: this.activeSlots.map((id) => {
           const s = CFG.skills.find((x) => x.id === id) || CFG.skills[0];
-          return { ...s, lv: this.skillLevels[id] || 1, evolved: id === "main_up" && this.weaponEvolved };
+          const synEvo = (id === "scatter" && this.hasSynergy("syn_minigun"))
+            || (id === "orbit" && this.hasSynergy("syn_thunder_saw"))
+            || (id === "missile" && this.hasSynergy("syn_cluster_nuke"));
+          return { ...s, lv: this.skillLevels[id] || 1, evolved: (id === "main_up" && this.weaponEvolved) || synEvo };
         }),
       });
     }
@@ -3084,6 +3551,12 @@
         py: Math.round(this.py),
         flameActive: this.flameActive,
         weaponEvolved: this.weaponEvolved,
+        fever: Math.round(this.fever || 0),
+        feverTimer: Number((this.feverTimer || 0).toFixed(2)),
+        streakCount: this.streakCount || 0,
+        synergies: [...(this.synergies || [])],
+        relics: [...(this.relics || [])],
+        hasSupplyDrop: !!this.supplyDrop,
         skillLevels: { ...this.skillLevels },
         saveState: JSON.parse(JSON.stringify(this.saveState)),
       };

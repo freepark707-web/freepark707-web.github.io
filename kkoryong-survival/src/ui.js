@@ -14,6 +14,9 @@
   const hudHpFill = document.getElementById("hud-hp-fill");
   const hudHpTxt = document.getElementById("hud-hp-txt");
   const hudEnFill = document.getElementById("hud-en-fill");
+  const hudFvFill = document.getElementById("hud-fv-fill");
+  const hudFvTxt = document.getElementById("hud-fv-txt");
+  const hudRelics = document.getElementById("hud-relics");
   const hudWave = document.getElementById("hud-wave");
   const hudTime = document.getElementById("hud-time");
   const hudKills = document.getElementById("hud-kills");
@@ -64,7 +67,16 @@
   const resumeMeta = document.getElementById("resume-meta");
   const btnDiscardRun = document.getElementById("btn-discard-run");
   const lobbySaveTime = document.getElementById("lobby-save-time");
+  const btnOpenQuests = document.getElementById("btn-open-quests");
+  const questBadge = document.getElementById("quest-badge");
   const btnOpenSave = document.getElementById("btn-open-save");
+
+  const questModal = document.getElementById("quest-modal");
+  const questList = document.getElementById("quest-list");
+  const btnCloseQuests = document.getElementById("btn-close-quests");
+
+  const relicModal = document.getElementById("relic-modal");
+  const relicChoices = document.getElementById("relic-choices");
 
   const saveModal = document.getElementById("save-modal");
   const saveSummary = document.getElementById("save-summary");
@@ -115,6 +127,7 @@
 
   let saveState = STORAGE.load();
   let lastSlotsSig = "";
+  let lastRelicsSig = "";
 
   function renderArmory(container) {
     container.innerHTML = "";
@@ -158,6 +171,31 @@
     hudEnFill.style.width = `${enPct}%`;
     hudEnFill.classList.toggle("is-full", enPct >= 100);
     btnUlt.classList.toggle("is-ready", !!info.ultReady);
+
+    if (hudFvFill && hudFvTxt) {
+      const isFv = (info.feverTimer || 0) > 0;
+      const fvPct = isFv ? Math.min(100, (info.feverTimer / 8.0) * 100) : Math.max(0, Math.min(100, info.fever || 0));
+      hudFvFill.style.width = `${fvPct}%`;
+      hudFvFill.classList.toggle("is-fever", isFv);
+      const comboTxt = (info.streakCount || 0) >= 3 ? ` · ${info.streakCount} COMBO!` : "";
+      hudFvTxt.textContent = isFv
+        ? `🔥 FEVER x2! (${info.feverTimer}s)${comboTxt}`
+        : `FEVER ${info.fever || 0}%${comboTxt}`;
+    }
+
+    if (hudRelics && Array.isArray(info.relics)) {
+      const rSig = info.relics.map((r) => r.id).join("|");
+      if (rSig !== lastRelicsSig) {
+        lastRelicsSig = rSig;
+        if (info.relics.length > 0) {
+          hudRelics.hidden = false;
+          hudRelics.innerHTML = info.relics.map((r) => `<span class="relic-chip" title="${r.name}: ${r.desc}">${r.icon} ${r.name.split(" ")[0]}</span>`).join("");
+        } else {
+          hudRelics.hidden = true;
+          hudRelics.innerHTML = "";
+        }
+      }
+    }
 
     hudWave.textContent = `WAVE ${info.wave}`;
     hudTime.textContent = fmtTime(info.elapsed);
@@ -211,7 +249,7 @@
       btn.innerHTML = `
         <span class="lvup-ico">${pk.icon}</span>
         <div>
-          <div class="lvup-name">${pk.name} (Lv.${pk.nextLv})</div>
+          <div class="lvup-name">${pk.name}${pk.isSynergy ? "" : ` (Lv.${pk.nextLv})`}</div>
           <div class="lvup-desc">${pk.desc}</div>
         </div>
       `;
@@ -222,6 +260,30 @@
       lvupChoices.appendChild(btn);
     });
     levelupModal.hidden = false;
+  }
+
+  function onRelicPick(picks) {
+    if (!relicModal || !relicChoices) return;
+    levelupModal.hidden = true;
+    relicChoices.innerHTML = "";
+    picks.forEach((rk) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lvup-choice is-evo";
+      btn.innerHTML = `
+        <span class="lvup-ico">${rk.icon}</span>
+        <div>
+          <div class="lvup-name">🎲 ${rk.name}</div>
+          <div class="lvup-desc">${rk.desc}</div>
+        </div>
+      `;
+      btn.addEventListener("click", () => {
+        relicModal.hidden = true;
+        engine.applyRelicChoice(rk.id);
+      });
+      relicChoices.appendChild(btn);
+    });
+    relicModal.hidden = false;
   }
 
   let nextStageToLaunch = "hotungmau";
@@ -276,6 +338,7 @@
   const engine = new window.KkoryongSurvivalEngine(survCanvas, radarCanvas, {
     onHudUpdate,
     onLevelUp,
+    onRelicPick,
     onStageClear,
     onGameOver,
     onSaveUpdated: (st) => {
@@ -400,6 +463,76 @@
     resumeBox.hidden = false;
   }
 
+  function renderQuestBadge() {
+    const cnt = STORAGE.getClaimableQuestCount ? STORAGE.getClaimableQuestCount(saveState) : 0;
+    if (questBadge) {
+      questBadge.textContent = String(cnt);
+      questBadge.hidden = cnt <= 0;
+    }
+    if (btnOpenQuests) {
+      btnOpenQuests.classList.toggle("has-claim", cnt > 0);
+    }
+  }
+
+  function renderQuestModal() {
+    if (!questList) return;
+    const qs = CFG.quests || [];
+    const stats = (saveState && saveState.stats) || {};
+    const claimed = (saveState && saveState.claimedQuests) || {};
+    const sorted = [...qs].sort((a, b) => {
+      const aC = !!claimed[a.id];
+      const bC = !!claimed[b.id];
+      const aR = !aC && (Number(stats[a.stat]) || 0) >= a.target;
+      const bR = !bC && (Number(stats[b.stat]) || 0) >= b.target;
+      if (aR !== bR) return aR ? -1 : 1;
+      if (aC !== bC) return aC ? 1 : -1;
+      return 0;
+    });
+    questList.innerHTML = "";
+    sorted.forEach((q) => {
+      const cur = Math.min(q.target, Number(stats[q.stat]) || 0);
+      const isClaimed = !!claimed[q.id];
+      const isReady = !isClaimed && cur >= q.target;
+      const pct = Math.min(100, Math.round((cur / Math.max(1, q.target)) * 100));
+      const row = document.createElement("div");
+      row.className = "quest-row" + (isReady ? " is-ready" : "") + (isClaimed ? " is-claimed" : "");
+      row.innerHTML = `
+        <div class="quest-info">
+          <div class="quest-name">${q.icon} ${q.name} <small style="color:#94a3b8;">(${cur}/${q.target})</small></div>
+          <div class="quest-desc">${q.desc} · 보상 🪙+${q.rewardGold}G · ⭐+${q.rewardExp}EXP</div>
+          <div class="quest-prog-track"><div class="quest-prog-fill" style="width:${pct}%"></div></div>
+        </div>
+        <button type="button" class="btn-claim-quest" ${isReady ? "" : "disabled"}>
+          ${isClaimed ? "✅ 완료" : isReady ? "🎁 수령!" : `${pct}%`}
+        </button>
+      `;
+      const cBtn = row.querySelector(".btn-claim-quest");
+      if (isReady && cBtn) {
+        cBtn.addEventListener("click", () => {
+          SFX.unlock();
+          const res = STORAGE.claimQuest(saveState, q.id);
+          if (res.ok) {
+            if (SFX.stageClear) SFX.stageClear();
+            else SFX.upgrade();
+            refreshLobby();
+            renderQuestModal();
+          }
+        });
+      }
+      questList.appendChild(row);
+    });
+  }
+
+  function openQuestModal() {
+    const fresh = STORAGE.load();
+    if (fresh && fresh.savedAt >= (saveState.savedAt || 0)) {
+      saveState = fresh;
+      engine.saveState = saveState;
+    }
+    renderQuestModal();
+    if (questModal) questModal.hidden = false;
+  }
+
   function refreshLobby() {
     recKills.textContent = saveState.bestKills;
     recTime.textContent = fmtTime(saveState.bestTimeSec);
@@ -432,6 +565,7 @@
     renderArmory(lobbyArmory);
     renderResumeBox();
     updateSaveTimeLabel();
+    renderQuestBadge();
   }
 
   function startBattle() {
@@ -440,6 +574,8 @@
     gameoverModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
+    if (questModal) questModal.hidden = true;
+    if (relicModal) relicModal.hidden = true;
     hudLayer.hidden = false;
     engine.startGame(saveState);
   }
@@ -454,6 +590,8 @@
     gameoverModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
+    if (questModal) questModal.hidden = true;
+    if (relicModal) relicModal.hidden = true;
     hudLayer.hidden = false;
     engine.resumeGame(saveState);
     syncCameraButtons();
@@ -461,7 +599,7 @@
 
   function openLobby() {
     // 전투 중 로비로 돌아갈 때는 진행 상황을 안전하게 자동 저장!
-    if (engine.mode === "playing" || engine.mode === "levelup") {
+    if (engine.mode === "playing" || engine.mode === "levelup" || engine.mode === "relic") {
       engine.saveCurrentRun(false);
     }
     engine.mode = "lobby";
@@ -470,6 +608,8 @@
     gameoverModal.hidden = true;
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
+    if (questModal) questModal.hidden = true;
+    if (relicModal) relicModal.hidden = true;
     lobbyModal.hidden = false;
     refreshLobby();
   }
@@ -544,6 +684,12 @@
     btnQuickSave.addEventListener("click", () => {
       SFX.unlock();
       engine.saveCurrentRun(true);
+    });
+  }
+  if (btnOpenQuests) btnOpenQuests.addEventListener("click", openQuestModal);
+  if (btnCloseQuests) {
+    btnCloseQuests.addEventListener("click", () => {
+      if (questModal) questModal.hidden = true;
     });
   }
   if (btnOpenSave) btnOpenSave.addEventListener("click", openSaveModal);
@@ -843,6 +989,10 @@
     resumeBattle,
     openLobby,
     openSaveModal,
+    openQuestModal,
+    triggerEvent: (kind) => engine.triggerFieldEvent(kind),
+    activateFever: () => engine.activateFever(),
+    openRelics: () => engine.openRelicChoices(),
     saveNow: () => engine.saveCurrentRun(true),
     exportCode: () => STORAGE.encodeSaveCode(saveState),
     importCode: (code) => {

@@ -141,6 +141,17 @@
     saveOk() {
       [659, 988].forEach((f, i) => tone(f, 0.12, "sine", 0.16, i * 0.06));
     },
+    feverStart() {
+      [440, 554, 659, 880, 1108, 1318, 1760].forEach((f, i) => tone(f, 0.19, "sawtooth", 0.16, i * 0.04));
+      noise(0.22, 0.16, 0.04, 2600);
+    },
+    supplyDrop() {
+      tone(980, 0.24, "sine", 0.14, 0, 390);
+      [587, 880, 1175].forEach((f, i) => tone(f, 0.15, "triangle", 0.18, 0.22 + i * 0.06));
+    },
+    synergyEvo() {
+      [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.24, "sawtooth", 0.15, i * 0.05));
+    },
     heal() { [587, 880, 1175].forEach((f, i) => tone(f, 0.14, "sine", 0.18, i * 0.05)); },
     gameOver() { [392, 349, 311, 261].forEach((f, i) => tone(f, 0.24, "triangle", 0.2, i * 0.12)); },
   };

@@ -4,9 +4,21 @@
   const CFG = window.SURV_CONFIG;
   const CODE_PREFIX = "KKORYONG_V11:";
 
+  function createDefaultStats() {
+    return {
+      totalKills: 0,
+      totalFevers: 0,
+      totalJustDodges: 0,
+      totalSupplyDrops: 0,
+      totalMissions: 0,
+      totalSynergies: 0,
+      totalBossKills: 0,
+    };
+  }
+
   function createDefault() {
     return {
-      version: 12,
+      version: 13,
       savedAt: 0,
       playerLevel: 1,
       playerExp: 0,
@@ -18,7 +30,9 @@
       stageId: "goldmark",
       cameraMode: "vamp3d",
       clearedStages: {},
-      permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0 },
+      permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0, fever: 0, greed: 0 },
+      stats: createDefaultStats(),
+      claimedQuests: {},
       activeRun: null,
     };
   }
@@ -131,6 +145,10 @@
       skillLevels,
       activeSlots,
       weaponEvolved: !!raw.weaponEvolved,
+      synergies: Array.isArray(raw.synergies) ? raw.synergies.filter((id) => (CFG.synergies || []).some((s) => s.id === id)) : [],
+      relics: Array.isArray(raw.relics) ? raw.relics.filter((id) => (CFG.relics || []).some((r) => r.id === id)) : [],
+      fever: Math.max(0, Math.min(100, Number(raw.fever) || 0)),
+      feverTimer: Math.max(0, Math.min(15, Number(raw.feverTimer) || 0)),
       justDodgeCount: Math.max(0, Math.floor(Number(raw.justDodgeCount) || 0)),
       stagePhase: validPhase,
       stageBossSpawned: !!raw.stageBossSpawned,
@@ -159,8 +177,19 @@
     }
     const bestLv = Math.max(1, Math.floor(Number(raw.bestLevel) || 1));
     const pLv = Math.max(bestLv, Math.floor(Number(raw.playerLevel) || 1));
+    const rawStats = (raw.stats && typeof raw.stats === "object") ? raw.stats : {};
+    const stats = createDefaultStats();
+    Object.keys(stats).forEach((k) => {
+      stats[k] = Math.max(0, Math.floor(Number(rawStats[k]) || 0));
+    });
+    const cq = {};
+    if (raw.claimedQuests && typeof raw.claimedQuests === "object") {
+      Object.keys(raw.claimedQuests).forEach((k) => {
+        if (raw.claimedQuests[k]) cq[k] = true;
+      });
+    }
     const st = {
-      version: 12,
+      version: 13,
       savedAt: Math.max(0, Number(raw.savedAt) || 0),
       playerLevel: pLv,
       playerExp: Math.max(0, Math.floor(Number(raw.playerExp) || 0)),
@@ -177,7 +206,11 @@
         hp: Math.max(0, Math.min(10, Math.floor(Number(pu.hp) || 0))),
         crit: Math.max(0, Math.min(8, Math.floor(Number(pu.crit) || 0))),
         magnet: Math.max(0, Math.min(8, Math.floor(Number(pu.magnet) || 0))),
+        fever: Math.max(0, Math.min(8, Math.floor(Number(pu.fever) || 0))),
+        greed: Math.max(0, Math.min(8, Math.floor(Number(pu.greed) || 0))),
       },
+      stats,
+      claimedQuests: cq,
       activeRun: sanitizeRun(raw.activeRun),
     };
     if (!isStageUnlocked(st, st.stageId)) {
@@ -198,13 +231,40 @@
 
   function save(st) {
     try {
-      st.version = 12;
+      st.version = 13;
       st.savedAt = Date.now();
       localStorage.setItem(CFG.storageKey, JSON.stringify(st));
       return true;
     } catch (_e) {
       return false;
     }
+  }
+
+  function addStat(st, key, delta = 1) {
+    if (!st) return 0;
+    if (!st.stats || typeof st.stats !== "object") st.stats = createDefaultStats();
+    st.stats[key] = Math.max(0, (Number(st.stats[key]) || 0) + Math.max(0, Math.floor(delta || 0)));
+    return st.stats[key];
+  }
+
+  function getClaimableQuestCount(st) {
+    const qs = CFG.quests || [];
+    const stats = (st && st.stats) || {};
+    const claimed = (st && st.claimedQuests) || {};
+    return qs.filter((q) => !claimed[q.id] && (Number(stats[q.stat]) || 0) >= q.target).length;
+  }
+
+  function claimQuest(st, questId) {
+    const q = (CFG.quests || []).find((x) => x.id === questId);
+    if (!q || !st) return { ok: false };
+    if (!st.claimedQuests) st.claimedQuests = {};
+    if (st.claimedQuests[q.id]) return { ok: false };
+    const cur = (st.stats && Number(st.stats[q.stat])) || 0;
+    if (cur < q.target) return { ok: false };
+    st.claimedQuests[q.id] = true;
+    st.gold += Math.max(0, Math.floor(q.rewardGold || 0));
+    const prog = grantAccountExp(st, q.rewardExp || 0, 1);
+    return { ok: true, quest: q, ...prog };
   }
 
   function saveActiveRun(st, runSnapshot) {
@@ -371,6 +431,9 @@
     isStageUnlocked,
     getNextLockedStage,
     grantAccountExp,
+    addStat,
+    getClaimableQuestCount,
+    claimQuest,
     getUpgradeCost,
     buyPermUpgrade,
     recordResult,
