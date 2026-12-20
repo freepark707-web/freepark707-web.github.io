@@ -1996,7 +1996,8 @@
       const hasBoss = engine.enemies.some((e) => e.isBoss && e.hp > 0);
       const crowdPull = hasBoss ? 1.12 : engine.enemies.length >= 24 ? 1.06 : 1.0;
       const ultPull = engine.ultTimer > 0 ? 1.08 : 1.0;
-      const zMult = zoom * crowdPull * ultPull;
+      const punchZ = 1 - Math.min(0.09, engine.camPunchZoom || 0);
+      const zMult = zoom * crowdPull * ultPull * punchZ;
 
       let baseDist, baseH, lookAhead, lookY, baseFov;
       if (isVamp) {
@@ -2039,8 +2040,11 @@
       let shakeX = 0;
       let shakeY = 0;
       if (engine.shakeTimer > 0) {
-        shakeX = (Math.random() - 0.5) * 0.42;
-        shakeY = (Math.random() - 0.5) * 0.34;
+        const pwr = Math.min(2.6, engine.shakePower || 1.0);
+        const decay = Math.min(1, engine.shakeTimer * 4.5);
+        const amp = 0.42 * pwr * decay;
+        shakeX = (Math.random() - 0.5) * amp + (engine.shakeDirX || 0) * amp * 0.45;
+        shakeY = (Math.random() - 0.5) * (amp * 0.85) + (engine.shakeDirY || 0) * amp * 0.35;
       }
 
       this.camera.position.set(this.camPos.x + shakeX, this.camPos.y + shakeY, this.camPos.z);
@@ -2211,12 +2215,15 @@
           slot.spMat.needsUpdate = true;
         }
         const sz = (e.isBoss ? 5.9 : e.isMiniBoss ? 3.85 : e.isMissionElite ? 3.45 : e.kind === "gold" ? 2.85 : e.kind === "dash" ? 2.6 : 2.38) * (isVamp ? 1.15 : 1.0);
-        slot.sp.scale.set(sz * 0.9, sz, 1);
+        const sq = Math.max(0, e.hitSquash || 0);
+        const sxSq = 1 + sq * 0.34;
+        const sySq = 1 - sq * 0.24;
+        slot.sp.scale.set(sz * 0.9 * sxSq, sz * sySq, 1);
         slot.sp.position.y = 0.08 + hop;
-        slot.spMat.rotation = Math.sin(e.wobble) * 0.1;
+        slot.spMat.rotation = Math.sin(e.wobble) * 0.1 + (sq > 0 ? (Math.sin(sq * 22) * 0.14 * sq) : 0);
 
         if (e.hurtFlash > 0) {
-          slot.spMat.color.set(0xffffff);
+          slot.spMat.color.set(0xfff59d);
         } else if (e.chillTimer > 0) {
           slot.spMat.color.set(0x7dd3fc);
         } else if (e.isMissionElite) {

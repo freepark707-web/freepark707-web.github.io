@@ -198,6 +198,8 @@
       this.telegraphs = [];
       this.gems = [];
       this.particles = [];
+      this.impactRings = [];
+      this.hitSparks = [];
       this.lightningArcs = [];
       this.floatTexts = [];
       this.ghosts = [];
@@ -205,6 +207,13 @@
       this.snowflakes = [];
       this.spawnTimer = 0;
       this.shakeTimer = 0;
+      this.shakePower = 1.0;
+      this.shakeDirX = 0;
+      this.shakeDirY = 0;
+      this.camPunchZoom = 0;
+      this.slowMoTimer = 0;
+      this.juiceFlashTimer = 0;
+      this.juiceFlashColor = "#fde047";
       this.hitFlash = 0;
       this.bannerText = "";
       this.bannerTimer = 0;
@@ -1188,6 +1197,12 @@
       this.ultTickCd = 0;
       this.invulnTimer = 0.8;
       this.shakeTimer = 0;
+      this.shakePower = 1.0;
+      this.shakeDirX = 0;
+      this.shakeDirY = 0;
+      this.camPunchZoom = 0;
+      this.slowMoTimer = 0;
+      this.juiceFlashTimer = 0;
       this.hitFlash = 0;
       this.goldDuckCd = 20;
 
@@ -1197,6 +1212,8 @@
       this.telegraphs = [];
       this.gems = [];
       this.particles = [];
+      this.impactRings = [];
+      this.hitSparks = [];
       this.lightningArcs = [];
       this.floatTexts = [];
       this.ghosts = [];
@@ -1407,6 +1424,12 @@
       this.ultTickCd = 0;
       this.invulnTimer = 2.2; // 이어하기 직후 안전 무적 2.2초!
       this.shakeTimer = 0;
+      this.shakePower = 1.0;
+      this.camPunchZoom = 0;
+      this.slowMoTimer = 0;
+      this.juiceFlashTimer = 0;
+      this.impactRings = [];
+      this.hitSparks = [];
       this.hitFlash = 0;
       this.goldDuckCd = 18;
       this.autoSaveCd = 10.0;
@@ -1726,6 +1749,54 @@
       return best;
     }
 
+    // ===== 💥 타격 임팩트 심화 (Game Juice: 히트스톱 · 방향 쉐이크 · 줌펀치 · 슬로모 · 충격파링 · 스파크!) =====
+    triggerJuice(opts = {}) {
+      if (opts.shake) {
+        this.shakeTimer = Math.max(this.shakeTimer || 0, opts.shake);
+        this.shakePower = Math.max(this.shakePower || 1.0, opts.power || 1.0);
+        if (typeof opts.dirX === "number") this.shakeDirX = opts.dirX;
+        if (typeof opts.dirY === "number") this.shakeDirY = opts.dirY;
+      }
+      if (opts.zoomPunch) {
+        this.camPunchZoom = Math.min(0.085, Math.max(this.camPunchZoom || 0, opts.zoomPunch));
+      }
+      if (opts.hitStopMs) {
+        const until = performance.now() + opts.hitStopMs;
+        if (until > (this.hitStopUntil || 0)) this.hitStopUntil = until;
+      }
+      if (opts.slowMo) {
+        this.slowMoTimer = Math.max(this.slowMoTimer || 0, opts.slowMo);
+      }
+      if (opts.flashColor) {
+        this.juiceFlashColor = opts.flashColor;
+        this.juiceFlashTimer = Math.max(this.juiceFlashTimer || 0, opts.flashDur || 0.22);
+      }
+    }
+
+    spawnImpactRing(x, y, maxR = 64, color = "#fde047", lineW = 4.5, maxLife = 0.28) {
+      if (!this.impactRings) this.impactRings = [];
+      if (this.impactRings.length >= 26) this.impactRings.shift();
+      this.impactRings.push({ x, y, r: 8, maxR, color, lineW, life: maxLife, maxLife });
+    }
+
+    spawnHitSparks(x, y, baseAngle = 0, count = 6, color = "#fde047", speed = 13) {
+      if (!this.hitSparks) this.hitSparks = [];
+      for (let i = 0; i < count; i += 1) {
+        if (this.hitSparks.length >= 72) this.hitSparks.shift();
+        const spread = count >= 8 ? (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35 : baseAngle + (Math.random() - 0.5) * 1.15;
+        const spd = speed * (0.65 + Math.random() * 0.75);
+        this.hitSparks.push({
+          x, y,
+          vx: Math.cos(spread) * spd,
+          vy: Math.sin(spread) * spd,
+          len: 11 + Math.random() * 14,
+          color,
+          life: 0.22 + Math.random() * 0.12,
+          maxLife: 0.34,
+        });
+      }
+    }
+
     damageEnemy(e, rawDmg, knockX = 0, knockY = 0, chill = false, noChain = false, forceCrit = false, chillSec = 1.6) {
       if (e.hp <= 0) return;
       const ps = this.getPermStats();
@@ -1735,28 +1806,49 @@
       const dmg = Math.round(rawDmg * ps.atkMult * bs.atkMult * (isCrit ? 1.85 : 1.0));
 
       e.hp -= dmg;
-      e.hurtFlash = 0.12;
+      e.hurtFlash = isCrit ? 0.15 : 0.11;
+      e.hitSquash = Math.min(1.15, Math.max(e.hitSquash || 0, isCrit ? 1.0 : 0.62));
       if (chill) e.slowTimer = Math.max(e.slowTimer || 0, chillSec);
       const kScale = e.isBoss ? 0.18 : 1.0;
       e.x += knockX * kScale;
       e.y += knockY * kScale;
 
+      const hitAng = (Math.abs(knockX) + Math.abs(knockY) > 0.1)
+        ? Math.atan2(knockY, knockX)
+        : Math.atan2(e.y - this.py, e.x - this.px);
+
       if (isCrit) {
         SFX.crit();
-        if (this.floatTexts.length < 28) {
-          this.floatTexts.push({ x: e.x + (Math.random() - 0.5) * 16, y: e.y - 32, text: `💥 ${dmg}!`, color: "#fde047", life: 0.8, big: true });
+        this.spawnImpactRing(e.x, e.y, e.isBoss ? 92 : 62, "#fde047", 5.0, 0.24);
+        this.spawnHitSparks(e.x, e.y, hitAng, 6, "#fde047", 14.5);
+        this.triggerJuice({
+          shake: 0.11,
+          power: e.isBoss ? 1.55 : 1.15,
+          dirX: Math.cos(hitAng),
+          dirY: Math.sin(hitAng),
+          zoomPunch: 0.032,
+          hitStopMs: e.isBoss ? 30 : 22,
+        });
+        if (this.floatTexts.length < 30) {
+          this.floatTexts.push({ x: e.x + (Math.random() - 0.5) * 16, y: e.y - 32, text: `💥 ${dmg}!`, color: "#fde047", stroke: "#7f1d1d", life: 0.85, age: 0, big: true, crit: true });
         }
         // 💥 치명타 연쇄 폭탄 유물: 주변 95px 적에게 광역 폭발!
         if (!noChain && this.hasRelic("crit_boom")) {
           this.spawnBurst(e.x, e.y, "#fb923c", 10);
+          this.spawnImpactRing(e.x, e.y, 96, "#fb923c", 5.5, 0.3);
           for (const other of this.enemies) {
             if (other !== e && other.hp > 0 && Math.hypot(other.x - e.x, other.y - e.y) <= 95 + other.radius) {
               this.damageEnemy(other, 125, 0, 0, false, true);
             }
           }
         }
-      } else if (this.floatTexts.length < 22 && Math.random() < 0.45) {
-        this.floatTexts.push({ x: e.x + (Math.random() - 0.5) * 14, y: e.y - 24, text: `${dmg}`, color: "#ffffff", life: 0.65 });
+      } else {
+        if (Math.random() < 0.55) {
+          this.spawnHitSparks(e.x, e.y, hitAng, 2, chill ? "#7dd3fc" : "#fef08a", 10.5);
+        }
+        if (this.floatTexts.length < 24 && Math.random() < 0.5) {
+          this.floatTexts.push({ x: e.x + (Math.random() - 0.5) * 14, y: e.y - 24, text: `${dmg}`, color: chill ? "#bae6fd" : "#ffffff", life: 0.68, age: 0 });
+        }
       }
 
       if (e.hp <= 0) {
@@ -1774,8 +1866,18 @@
         }
         this.addFever(e.isBoss ? 45 : e.isMissionElite ? 22 : e.kind === "gold" ? 14 : 4.2);
 
-        SFX.kill();
-        this.spawnBurst(e.x, e.y, e.isBoss ? "#facc15" : e.isMissionElite ? "#e879f9" : e.kind === "gold" ? "#fde047" : "#86efac", e.isBoss ? 38 : e.isMissionElite ? 28 : 11);
+        if (e.isBoss || e.isMiniBoss) {
+          if (SFX.bossKill) SFX.bossKill();
+          else SFX.kill();
+        } else if (SFX.killPop) {
+          SFX.killPop(this.streakCount);
+        } else {
+          SFX.kill();
+        }
+        const popColor = e.isBoss ? "#facc15" : e.isMissionElite ? "#e879f9" : e.kind === "gold" ? "#fde047" : "#4ade80";
+        this.spawnBurst(e.x, e.y, popColor, e.isBoss ? 42 : e.isMissionElite ? 30 : 13);
+        this.spawnImpactRing(e.x, e.y, e.isBoss ? 175 : e.isMiniBoss ? 125 : e.isMissionElite ? 95 : 50, popColor, e.isBoss ? 8 : 4, e.isBoss ? 0.5 : 0.24);
+        this.spawnHitSparks(e.x, e.y, 0, e.isBoss ? 18 : e.isMissionElite ? 10 : 5, popColor, e.isBoss ? 18 : 13);
 
         if (e.isMissionElite && e.missionId) {
           const mm = this.missions.find((m) => m.id === e.missionId);
@@ -1793,13 +1895,14 @@
           this.gems.push({ kind: "chest", x: e.x, y: e.y, val: chestVal, isBossChest: !!(e.isBoss || e.isMiniBoss) });
           if (e.isMiniBoss) {
             this.miniBossKills += 1;
-            this.hitStopUntil = performance.now() + 70;
-            this.shakeTimer = 0.32;
+            this.triggerJuice({ shake: 0.36, power: 1.85, zoomPunch: 0.06, hitStopMs: 75, slowMo: 0.24, flashColor: "#f59e0b", flashDur: 0.28 });
+            this.spawnImpactRing(e.x, e.y, 155, "#ffffff", 6, 0.38);
             this.addFever(30);
             this.showBanner(`🎉 미니보스 [${e.bossTitle}] 격파!! 황금 보물상자 & 전술 유물을 획득하세요!`, 3.4);
           } else if (e.isBoss) {
-            this.hitStopUntil = performance.now() + 90;
-            this.shakeTimer = 0.45;
+            this.triggerJuice({ shake: 0.52, power: 2.3, zoomPunch: 0.08, hitStopMs: 95, slowMo: 0.35, flashColor: "#fde047", flashDur: 0.4 });
+            this.spawnImpactRing(e.x, e.y, 230, "#ffffff", 7, 0.55);
+            this.spawnImpactRing(e.x, e.y, 130, "#fb923c", 6, 0.38);
             if (!this.stageClearedThisRun && !(this.exitPortal && this.exitPortal.open)) {
               this.openExitPortal(e.x, e.y);
             } else {
@@ -1835,6 +1938,9 @@
           this.streakBanner = m.txt;
           this.streakBannerTimer = 2.4;
           this.energy = Math.min(this.maxEnergy, this.energy + 18);
+          if (SFX.comboMilestone) SFX.comboMilestone();
+          this.triggerJuice({ shake: 0.16, power: 1.25, zoomPunch: 0.04, flashColor: "#facc15", flashDur: 0.22 });
+          this.spawnImpactRing(this.px, this.py, 115, "#facc15", 5, 0.32);
           break;
         }
       }
@@ -2143,9 +2249,13 @@
             });
           }
         }
-        if (SFX.shot) SFX.shot();
-        this.spawnBurst(this.px + Math.cos(aimAngle) * 18, this.py + Math.sin(aimAngle) * 18, "#fde047", 8);
-        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🔫 산탄 발사!", color: "#fde047", life: 0.7 });
+        if (SFX.manualWeapon) SFX.manualWeapon("scatter");
+        else if (SFX.shoot) SFX.shoot();
+        this.triggerJuice({ shake: 0.14, power: 1.35, dirX: -Math.cos(aimAngle), dirY: -Math.sin(aimAngle), zoomPunch: 0.036, flashColor: "#fde047", flashDur: 0.14 });
+        this.spawnImpactRing(this.px + Math.cos(aimAngle) * 20, this.py + Math.sin(aimAngle) * 20, 62, "#fde047", 4.5, 0.22);
+        this.spawnHitSparks(this.px + Math.cos(aimAngle) * 22, this.py + Math.sin(aimAngle) * 22, aimAngle, 8, "#fde047", 15);
+        this.spawnBurst(this.px + Math.cos(aimAngle) * 18, this.py + Math.sin(aimAngle) * 18, "#fde047", 10);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🔫 산탄 발사!", color: "#fde047", life: 0.72, age: 0, big: true });
         this.emitHud();
         return true;
       }
@@ -2164,6 +2274,7 @@
           targets.forEach((t) => {
             this.damageEnemy(t, dmg, 0, 0, false, false, !!(ef && ef.forceCrit));
             this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: t.x, y2: t.y - 10, life: 0.36 });
+            this.spawnImpactRing(t.x, t.y, 68, "#38bdf8", 4.5, 0.25);
           });
         } else {
           // 주변에 적이 없어도 시원한 전방 번개 연출!
@@ -2172,9 +2283,13 @@
             this.lightningArcs.push({ x1: this.px, y1: this.py - 20, x2: this.px + Math.cos(a) * 210, y2: this.py + Math.sin(a) * 210, life: 0.32 });
           }
         }
-        if (SFX.boom) SFX.boom();
-        this.spawnBurst(this.px, this.py, "#38bdf8", 12);
-        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "⚡ 번개 폭격!", color: "#7dd3fc", life: 0.75 });
+        if (SFX.manualWeapon) SFX.manualWeapon("nova");
+        else if (SFX.boom) SFX.boom();
+        this.triggerJuice({ shake: 0.2, power: 1.55, zoomPunch: 0.048, hitStopMs: 26, flashColor: "#38bdf8", flashDur: 0.18 });
+        this.spawnImpactRing(this.px, this.py, 115, "#7dd3fc", 5.5, 0.28);
+        this.spawnHitSparks(this.px, this.py, 0, 12, "#7dd3fc", 16);
+        this.spawnBurst(this.px, this.py, "#38bdf8", 14);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "⚡ 번개 폭격!", color: "#7dd3fc", life: 0.78, age: 0, big: true });
         this.emitHud();
         return true;
       }
@@ -2189,13 +2304,17 @@
         const rad = baseRad * szMult * (ef ? ef.radiusMult : 1.0);
         const dmg = ef ? Math.round(baseDmg * ef.dmgMult) : baseDmg;
         this.iceWaves.push({ x: this.px, y: this.py, maxR: rad, life: 1.0, evo: !!ef });
-        if (SFX.snowball) SFX.snowball();
+        if (SFX.manualWeapon) SFX.manualWeapon("ice_ring");
+        else if (SFX.snowball) SFX.snowball();
+        this.triggerJuice({ shake: 0.18, power: 1.45, zoomPunch: 0.044, hitStopMs: 22, flashColor: "#bae6fd", flashDur: 0.18 });
+        this.spawnImpactRing(this.px, this.py, rad, "#7dd3fc", 6.5, 0.34);
+        this.spawnHitSparks(this.px, this.py, 0, 14, "#e0f2fe", 15);
         for (const e of this.enemies) {
           if (e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) <= rad + e.radius) {
             this.damageEnemy(e, dmg, 0, 0, true, false, false, chillSec);
           }
         }
-        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "❄️ 빙결 폭발!", color: "#bae6fd", life: 0.75 });
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "❄️ 빙결 폭발!", color: "#bae6fd", life: 0.78, age: 0, big: true });
         this.emitHud();
         return true;
       }
@@ -2221,9 +2340,13 @@
             life: 1.25,
           });
         }
-        if (SFX.boom) SFX.boom();
-        this.spawnBurst(this.px, this.py, "#f472b6", 10);
-        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🚀 로켓 발사!", color: "#f9a8d4", life: 0.75 });
+        if (SFX.manualWeapon) SFX.manualWeapon("missile");
+        else if (SFX.boom) SFX.boom();
+        this.triggerJuice({ shake: 0.2, power: 1.6, dirX: -Math.cos(aimAngle), dirY: -Math.sin(aimAngle), zoomPunch: 0.045, flashColor: "#f472b6", flashDur: 0.16 });
+        this.spawnImpactRing(this.px, this.py, 78, "#f472b6", 5, 0.26);
+        this.spawnHitSparks(this.px, this.py, aimAngle, 9, "#f9a8d4", 14);
+        this.spawnBurst(this.px, this.py, "#f472b6", 12);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🚀 로켓 발사!", color: "#f9a8d4", life: 0.78, age: 0, big: true });
         this.emitHud();
         return true;
       }
@@ -2231,9 +2354,13 @@
       if (skillId === "orbit") {
         this.orbitBurstCd = 6.0;
         this.orbitBurstTimer = 3.0;
-        if (SFX.dash) SFX.dash();
-        this.spawnBurst(this.px, this.py, "#38bdf8", 16);
-        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🌪️ 광폭 회오리 3초!", color: "#67e8f9", life: 0.9 });
+        if (SFX.manualWeapon) SFX.manualWeapon("orbit");
+        else if (SFX.dash) SFX.dash();
+        this.triggerJuice({ shake: 0.18, power: 1.4, zoomPunch: 0.04, flashColor: "#38bdf8", flashDur: 0.2 });
+        this.spawnImpactRing(this.px, this.py, 130, "#67e8f9", 5.5, 0.34);
+        this.spawnHitSparks(this.px, this.py, 0, 12, "#67e8f9", 15);
+        this.spawnBurst(this.px, this.py, "#38bdf8", 18);
+        this.floatTexts.push({ x: this.px, y: this.py - 48, text: "🌪️ 광폭 회오리 3초!", color: "#67e8f9", life: 0.9, age: 0, big: true });
         this.emitHud();
         return true;
       }
@@ -2268,6 +2395,11 @@
     }
 
     update(dtSec) {
+      const rawDt = dtSec;
+      if (this.slowMoTimer > 0) {
+        this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+        dtSec = rawDt * 0.34;
+      }
       const dt60 = dtSec * 60;
 
       for (const sf of this.snowflakes) {
@@ -2290,15 +2422,40 @@
         if (this.tryTriggerPendingLevelUp(false)) return;
       }
       if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dtSec);
-      if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dtSec);
-      if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dtSec * 2.2);
-      if (this.evoFlashTimer > 0) this.evoFlashTimer = Math.max(0, this.evoFlashTimer - dtSec);
-      if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dtSec);
-      if (this.streakBannerTimer > 0) this.streakBannerTimer = Math.max(0, this.streakBannerTimer - dtSec);
+      if (this.shakeTimer > 0) {
+        this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
+        if (this.shakeTimer <= 0) { this.shakePower = 1.0; this.shakeDirX = 0; this.shakeDirY = 0; }
+      }
+      if (this.camPunchZoom > 0) this.camPunchZoom = Math.max(0, this.camPunchZoom - rawDt * 0.28);
+      if (this.juiceFlashTimer > 0) this.juiceFlashTimer = Math.max(0, this.juiceFlashTimer - rawDt);
+      if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - rawDt * 2.2);
+      if (this.evoFlashTimer > 0) this.evoFlashTimer = Math.max(0, this.evoFlashTimer - rawDt);
+      if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - rawDt);
+      if (this.streakBannerTimer > 0) this.streakBannerTimer = Math.max(0, this.streakBannerTimer - rawDt);
       if (this.wallBumpCd > 0) this.wallBumpCd -= dtSec;
       for (let i = this.iceWaves.length - 1; i >= 0; i -= 1) {
         this.iceWaves[i].life -= dtSec * 1.9;
         if (this.iceWaves[i].life <= 0) this.iceWaves.splice(i, 1);
+      }
+      if (this.impactRings) {
+        for (let i = this.impactRings.length - 1; i >= 0; i -= 1) {
+          const ir = this.impactRings[i];
+          ir.life -= rawDt;
+          const p = 1 - Math.max(0, ir.life / Math.max(0.05, ir.maxLife));
+          ir.r = 8 + (ir.maxR - 8) * (1 - Math.pow(1 - p, 2.4));
+          if (ir.life <= 0) this.impactRings.splice(i, 1);
+        }
+      }
+      if (this.hitSparks) {
+        for (let i = this.hitSparks.length - 1; i >= 0; i -= 1) {
+          const sp = this.hitSparks[i];
+          sp.x += sp.vx * dt60;
+          sp.y += sp.vy * dt60;
+          sp.vx *= 0.88;
+          sp.vy *= 0.88;
+          sp.life -= rawDt;
+          if (sp.life <= 0) this.hitSparks.splice(i, 1);
+        }
       }
 
       const bs = this.getBuildStats();
@@ -2870,6 +3027,7 @@
         if (e.hp <= 0) { this.enemies.splice(i, 1); continue; }
         if (e.hitCd > 0) e.hitCd -= dtSec;
         if (e.hurtFlash > 0) e.hurtFlash -= dtSec;
+        if (e.hitSquash > 0) e.hitSquash = Math.max(0, e.hitSquash - dtSec * 6.8);
         if (e.slowTimer > 0) e.slowTimer -= dtSec;
         e.wobble += dtSec * (e.isBoss ? 6 : 9.5);
 
@@ -3301,7 +3459,8 @@
       }
       for (let i = this.floatTexts.length - 1; i >= 0; i -= 1) {
         const ft = this.floatTexts[i];
-        ft.y -= 1.2 * dt60;
+        ft.age = (ft.age || 0) + dtSec;
+        ft.y -= (ft.age < 0.16 ? 2.1 : 1.05) * dt60;
         ft.life -= dtSec * 1.1;
         if (ft.life <= 0) this.floatTexts.splice(i, 1);
       }
@@ -3425,19 +3584,67 @@
         this.renderer3d.render(this);
         ctx.clearRect(0, 0, vw, vh);
 
-        // 3D 공간 좌표 -> 선명한 2D 데미지/크리티컬/골드 팝업 투영!
+        // 💥 3D 투영 충격파 링 (타격/크리티컬/수동무기/보스 격파 임팩트!)
+        if (this.impactRings && this.impactRings.length) {
+          for (const ir of this.impactRings) {
+            const pt = this.renderer3d.projectToScreen(ir.x, ir.y, 0.35);
+            if (!pt) continue;
+            const alpha = Math.max(0, Math.min(1, ir.life / Math.max(0.05, ir.maxLife)));
+            const rx = ir.r * 0.85;
+            const ry = ir.r * 0.48;
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.92;
+            ctx.strokeStyle = ir.color;
+            ctx.lineWidth = Math.max(1.5, ir.lineW * alpha);
+            ctx.beginPath();
+            ctx.ellipse(pt.x, pt.y, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // ⚡ 3D 투영 방향성 네온 히트 스파크!
+        if (this.hitSparks && this.hitSparks.length) {
+          ctx.save();
+          ctx.lineCap = "round";
+          for (const sp of this.hitSparks) {
+            const pt = this.renderer3d.projectToScreen(sp.x, sp.y, 1.3);
+            if (!pt) continue;
+            const alpha = Math.max(0, Math.min(1, sp.life / Math.max(0.05, sp.maxLife)));
+            const ang = Math.atan2(sp.vy, sp.vx);
+            const ln = sp.len * alpha;
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = sp.color;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(pt.x, pt.y);
+            ctx.lineTo(pt.x - Math.cos(ang) * ln, pt.y - Math.sin(ang) * ln * 0.72);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3D 공간 좌표 -> 탄성 팝핑 2D 데미지/크리티컬/골드 팝업 투영!
         for (const ft of this.floatTexts) {
           const pt = this.renderer3d.projectToScreen(ft.x, ft.y, 2.9 + (1 - ft.life) * 1.6);
           if (!pt) continue;
+          const age = ft.age || 0;
+          const popScale = age < 0.14 ? (1.58 - (age / 0.14) * 0.58) : 1.0;
           ctx.save();
-          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
-          ctx.font = ft.big ? "900 17px Pretendard, sans-serif" : "900 13.5px Pretendard, sans-serif";
+          ctx.translate(pt.x, pt.y);
+          ctx.scale(popScale, popScale);
+          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.15));
+          ctx.font = ft.crit
+            ? "900 19px Pretendard, sans-serif"
+            : ft.big
+              ? "900 17px Pretendard, sans-serif"
+              : "900 13.5px Pretendard, sans-serif";
           ctx.textAlign = "center";
-          ctx.strokeStyle = "#0f172a";
-          ctx.lineWidth = 4.5;
-          ctx.strokeText(ft.text, pt.x, pt.y);
+          ctx.strokeStyle = ft.stroke || "#0f172a";
+          ctx.lineWidth = ft.crit ? 5.2 : 4.5;
+          ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, pt.x, pt.y);
+          ctx.fillText(ft.text, 0, 0);
           ctx.restore();
         }
 
@@ -3681,15 +3888,51 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
+      // 💥 2D 모드 충격파 링 & 방향성 히트 스파크
+      if (this.impactRings && this.impactRings.length) {
+        for (const ir of this.impactRings) {
+          const alpha = Math.max(0, Math.min(1, ir.life / Math.max(0.05, ir.maxLife)));
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.strokeStyle = ir.color;
+          ctx.lineWidth = Math.max(1.5, ir.lineW * alpha);
+          ctx.beginPath();
+          ctx.arc(ir.x, ir.y, ir.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      if (this.hitSparks && this.hitSparks.length) {
+        ctx.save();
+        ctx.lineCap = "round";
+        for (const sp of this.hitSparks) {
+          const alpha = Math.max(0, Math.min(1, sp.life / Math.max(0.05, sp.maxLife)));
+          const ang = Math.atan2(sp.vy, sp.vx);
+          const ln = sp.len * alpha;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = sp.color;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y);
+          ctx.lineTo(sp.x - Math.cos(ang) * ln, sp.y - Math.sin(ang) * ln);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       ctx.textAlign = "center";
       for (const ft of this.floatTexts) {
+        const age = ft.age || 0;
+        const popScale = age < 0.14 ? (1.55 - (age / 0.14) * 0.55) : 1.0;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, ft.life);
-        ctx.font = ft.big ? "900 18px Pretendard, sans-serif" : "900 14px Pretendard, sans-serif";
-        ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 4;
-        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.translate(ft.x, ft.y);
+        ctx.scale(popScale, popScale);
+        ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.15));
+        ctx.font = ft.crit ? "900 20px Pretendard, sans-serif" : ft.big ? "900 18px Pretendard, sans-serif" : "900 14px Pretendard, sans-serif";
+        ctx.strokeStyle = ft.stroke || "#0f172a"; ctx.lineWidth = ft.crit ? 5 : 4;
+        ctx.strokeText(ft.text, 0, 0);
         ctx.fillStyle = ft.color;
-        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.fillText(ft.text, 0, 0);
         ctx.restore();
       }
 
@@ -4169,6 +4412,18 @@
         ctx.restore();
       }
 
+      if (this.juiceFlashTimer > 0) {
+        ctx.save();
+        const a = Math.min(0.32, this.juiceFlashTimer * 1.2);
+        const grad = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.34, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.68);
+        grad.addColorStop(0, "rgba(0,0,0,0)");
+        grad.addColorStop(1, this.juiceFlashColor || "#fde047");
+        ctx.globalAlpha = a;
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, vw, vh);
+        ctx.restore();
+      }
+
       if (this.evoFlashTimer > 0) {
         ctx.save();
         ctx.globalAlpha = Math.min(0.62, this.evoFlashTimer * 0.78);
@@ -4327,7 +4582,9 @@
       ctx.translate(e.x, e.y - size * 0.42 - bob);
       if (!faceLeft) ctx.scale(-1, 1);
       ctx.rotate(tilt);
-      if (e.hurtFlash > 0) ctx.filter = "brightness(2.2)";
+      const sq2d = Math.max(0, e.hitSquash || 0);
+      if (sq2d > 0) ctx.scale(1 + sq2d * 0.32, 1 - sq2d * 0.22);
+      if (e.hurtFlash > 0) ctx.filter = "brightness(2.4)";
       else if (e.kind === "gold") ctx.filter = "sepia(1) saturate(4) hue-rotate(5deg) brightness(1.15)";
       else if (e.kind === "dash") ctx.filter = "hue-rotate(-25deg) saturate(1.6)";
       else if (e.kind === "sniper") ctx.filter = "hue-rotate(155deg) saturate(1.4)";

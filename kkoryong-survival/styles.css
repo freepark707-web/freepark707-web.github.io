@@ -34,48 +34,52 @@ html, body {
 }
 
 /* 📱 아이폰 Zalo/카톡 세로 고정 인앱 브라우저에서도 90° 강제 가로 와이드 화면 완벽 구동! */
+/* (iOS WebKit 버그 방지: .app-stage만 fixed, 내부 모든 요소는 absolute + % 단위 사용!) */
 html.is-rotated-landscape .app-stage {
   width: var(--app-w);
   height: var(--app-h);
-  transform: translateX(var(--raw-w, 100vw)) rotate(90deg);
-  transform-origin: top left;
+  -webkit-transform: translate3d(var(--raw-w, 100vw), 0, 0) rotate(90deg);
+  transform: translate3d(var(--raw-w, 100vw), 0, 0) rotate(90deg);
+  -webkit-transform-origin: 0 0;
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
 [hidden] { display: none !important; }
 
 #surv-3d-canvas {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
-  width: var(--app-w, 100vw);
-  height: var(--app-h, 100dvh);
+  width: 100%;
+  height: 100%;
   display: block;
   z-index: 0;
 }
 
 #surv-canvas {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
-  width: var(--app-w, 100vw);
-  height: var(--app-h, 100dvh);
+  width: 100%;
+  height: 100%;
   display: block;
   z-index: 1;
 }
 
 .hud-layer {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
-  width: var(--app-w, 100vw);
-  height: var(--app-h, 100dvh);
+  width: 100%;
+  height: 100%;
   z-index: 10;
   pointer-events: none;
 }
 
 /* ===== 좌상단 영웅 HP/에너지 바 ===== */
 .hud-hero-box {
-  position: fixed;
+  position: absolute;
   top: 10px;
   left: 10px;
   display: flex;
@@ -156,11 +160,11 @@ html.is-rotated-landscape .app-stage {
 
 /* ===== 🧭 상단 중앙 탐험 미션 트래커 HUD ===== */
 .mission-hud {
-  position: fixed;
+  position: absolute;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: min(440px, calc(100vw - 260px));
+  max-width: min(440px, calc(100% - 260px));
   background: rgba(15, 23, 42, 0.86);
   border: 2px solid #38bdf8;
   border-radius: 999px;
@@ -198,13 +202,13 @@ html.is-rotated-landscape .app-stage {
     top: 72px;
     left: 10px;
     transform: none;
-    max-width: calc(100vw - 110px);
+    max-width: calc(100% - 110px);
   }
 }
 
 /* ===== 상단 보스 HP 바 (모바일 세로 우상단 레이더/버튼 회피) ===== */
 .boss-bar-wrap {
-  position: fixed;
+  position: absolute;
   top: 80px;
   left: 10px;
   right: 108px;
@@ -263,7 +267,7 @@ html.is-rotated-landscape .app-stage {
 
 /* ===== 우상단 레이더 미니맵 ===== */
 .hud-radar-box {
-  position: fixed;
+  position: absolute;
   top: 10px;
   right: 10px;
   display: flex;
@@ -324,7 +328,7 @@ html.is-rotated-landscape .app-stage {
 
 /* ===== 좌하단 360° 가상 조이스틱 ===== */
 .joystick-zone {
-  position: fixed;
+  position: absolute;
   left: 16px;
   bottom: 72px;
   width: 116px;
@@ -363,7 +367,7 @@ html.is-rotated-landscape .app-stage {
 
 /* ===== 우하단 🐉 궁극기 + 🏃 대시 + 🎯 화염 오버드라이브 ===== */
 .action-cluster {
-  position: fixed;
+  position: absolute;
   right: 14px;
   bottom: 76px;
   display: flex;
@@ -439,7 +443,7 @@ html.is-rotated-landscape .app-stage {
 
 /* ===== 하단 중앙 스킬 3슬롯 + 세그먼트 노란 EXP 바 ===== */
 .bottom-exp-dock {
-  position: fixed;
+  position: absolute;
   left: 12px;
   right: 12px;
   bottom: 10px;
@@ -527,7 +531,7 @@ body.is-modal-open .skill-slots { pointer-events: none !important; }
 }
 
 .exp-bar-wrap {
-  width: min(460px, 94vw);
+  width: min(460px, 94%);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -549,11 +553,11 @@ body.is-modal-open #hud-layer * {
 }
 
 .modal-backdrop {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
-  width: var(--app-w, 100vw);
-  height: var(--app-h, 100dvh);
+  width: 100%;
+  height: 100%;
   z-index: 40;
   background: rgba(15, 23, 42, 0.68);
   backdrop-filter: blur(4px);
@@ -571,8 +575,8 @@ body.is-modal-open #hud-layer * {
   border-radius: 22px;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
   padding: 14px;
-  width: min(460px, 95vw);
-  max-height: calc(var(--app-h, 100dvh) - 18px);
+  width: min(460px, 95%);
+  max-height: calc(100% - 16px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
@@ -1208,7 +1212,7 @@ body.is-modal-open #hud-layer * {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 58vh;
+  max-height: 58%;
   overflow-y: auto;
   text-align: left;
 }
@@ -1265,7 +1269,7 @@ body.is-modal-open #hud-layer * {
 
 /* ===== 🎬 Phase B: 상단 런 기승전결(Arc) 타임라인 HUD ===== */
 .arc-hud {
-  position: fixed;
+  position: absolute;
   top: 44px;
   left: 50%;
   transform: translateX(-50%);
@@ -1276,7 +1280,7 @@ body.is-modal-open #hud-layer * {
   border: 1.6px solid rgba(56, 189, 248, 0.55);
   border-radius: 999px;
   padding: 3px 10px;
-  width: min(440px, 64vw);
+  width: min(440px, 64%);
   pointer-events: none;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
 }
@@ -1394,7 +1398,7 @@ body.is-modal-open #hud-layer * {
 
 /* ===== 📚 한·베 이중언어 명소 교육 인트로 카드 ===== */
 .edu-intro-card {
-  width: min(560px, 95vw);
+  width: min(560px, 95%);
   border-color: #38bdf8;
   gap: 8px;
 }
@@ -1736,6 +1740,8 @@ html.is-rotated-landscape .act-dash { width: 40px; height: 40px; font-size: 17px
 html.is-rotated-landscape .act-fire { width: 58px; height: 58px; font-size: 24px; }
 html.is-rotated-landscape .bottom-exp-dock { left: 50%; right: auto; transform: translateX(-50%); bottom: 4px; width: 48%; gap: 3px; }
 html.is-rotated-landscape .skill-slot.is-manual { width: 48px; height: 48px; border-radius: 12px; }
+html.is-rotated-landscape .modal-backdrop { padding: 6px; }
+html.is-rotated-landscape .modal-card { max-height: 95%; padding: 8px 11px; gap: 5px; }
 html.is-rotated-landscape .lobby-card { width: min(680px, 94%); padding: 8px 11px; gap: 5px; }
 html.is-rotated-landscape .lobby-top-bar { flex-direction: row; justify-content: space-between; width: 100%; }
 html.is-rotated-landscape .stage-toggle-bar.is-3col { grid-template-columns: repeat(4, 1fr); gap: 4px; }

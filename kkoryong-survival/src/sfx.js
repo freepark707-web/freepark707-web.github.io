@@ -86,8 +86,50 @@
     toggleMute() { muted = !muted; if (muted) stopBgm(); else startBgm(); return muted; },
     flame() { noise(0.08, 0.09, 0, 1400); },
     shoot() { tone(520, 0.07, "triangle", 0.14, 0, 220); },
-    crit() { tone(1180, 0.09, "sawtooth", 0.17, 0, 1760); },
+    crit() {
+      // 묵직한 저음 펀치 + 쨍한 크리스탈 크리티컬 핑 이중 레이어!
+      tone(160, 0.085, "triangle", 0.22, 0, 48);
+      tone(1240, 0.10, "sawtooth", 0.15, 0, 1980);
+      noise(0.055, 0.14, 0, 2600);
+    },
     boom() { tone(140, 0.24, "sawtooth", 0.24, 0, 42); noise(0.22, 0.22, 0, 950); },
+    killPop(combo = 1) {
+      const step = Math.min(14, Math.max(0, combo - 1));
+      const baseF = 430 + step * 42;
+      tone(baseF, 0.065, "triangle", 0.15, 0, baseF * 1.48);
+      tone(baseF * 1.5, 0.05, "sine", 0.08, 0.015, baseF * 2.0);
+    },
+    bossKill() {
+      // 웅장한 슬로모 베이스 드롭 + 황금 팡파르!
+      tone(165, 0.45, "sawtooth", 0.28, 0, 34);
+      noise(0.38, 0.26, 0, 1200);
+      [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, 0.24, "triangle", 0.21, 0.1 + i * 0.055));
+    },
+    manualWeapon(kind) {
+      if (kind === "scatter") {
+        tone(135, 0.13, "sawtooth", 0.25, 0, 44);
+        noise(0.11, 0.24, 0, 1800);
+      } else if (kind === "nova") {
+        tone(1480, 0.16, "sawtooth", 0.18, 0, 240);
+        tone(110, 0.2, "triangle", 0.24, 0.02, 42);
+        noise(0.16, 0.22, 0, 3200);
+      } else if (kind === "ice_ring") {
+        [1568, 2093, 2637].forEach((f, i) => tone(f, 0.14, "sine", 0.14, i * 0.025, f * 1.12));
+        noise(0.14, 0.16, 0, 3600);
+      } else if (kind === "missile") {
+        tone(220, 0.18, "sawtooth", 0.22, 0, 740);
+        tone(120, 0.16, "triangle", 0.22, 0, 48);
+        noise(0.14, 0.18, 0, 1400);
+      } else if (kind === "orbit") {
+        tone(320, 0.24, "sine", 0.18, 0, 980);
+        noise(0.22, 0.16, 0, 2400);
+      } else {
+        tone(520, 0.09, "triangle", 0.18, 0, 220);
+      }
+    },
+    comboMilestone() {
+      [659, 880, 1175, 1568].forEach((f, i) => tone(f, 0.13, "triangle", 0.18, i * 0.04));
+    },
     dash() { noise(0.14, 0.18, 0, 2800); tone(360, 0.14, "sine", 0.16, 0, 880); },
     dashWarn() { tone(620, 0.09, "square", 0.11, 0, 460); },
     snowball() { tone(360, 0.08, "sine", 0.12, 0, 210); },

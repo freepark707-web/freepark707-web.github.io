@@ -210,6 +210,13 @@
     let downX = 0;
     let downY = 0;
     let moved = false;
+    let lastFireAt = 0;
+    const safeRun = () => {
+      const nowTs = performance.now();
+      if (nowTs - lastFireAt < 260) return;
+      lastFireAt = nowTs;
+      onSelect();
+    };
     el.addEventListener("pointerdown", (e) => {
       downX = e.clientX;
       downY = e.clientY;
@@ -222,11 +229,11 @@
       if (moved) return;
       if (performance.now() - openedAt < 140) return;
       e.preventDefault();
-      onSelect();
+      safeRun();
     });
     el.addEventListener("click", (e) => {
       e.preventDefault();
-      onSelect();
+      safeRun();
     });
   }
 
@@ -900,7 +907,9 @@
     renderQuestBadge();
   }
 
-  // ===== 📱 모바일 실제 가시 뷰포트 동기화 + 전체화면(주소창/하단바 숨김) + 카톡 인앱 탈출 =====
+  let userChosePortrait = false;
+
+  // ===== 📱 모바일 실제 가시 뷰포트 동기화 + 전체화면(주소창/하단바 숨김) + 아이폰 Zalo 90° 자동 가로모드 =====
   function isKakaoInApp() {
     return /KAKAOTALK/i.test(navigator.userAgent || "");
   }
@@ -910,7 +919,17 @@
   }
 
   function isIosDevice() {
-    return /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    const ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    return navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+  }
+
+  function isInAppBrowser() {
+    const ua = navigator.userAgent || "";
+    if (/Zalo|KAKAOTALK|FBAN|FBAV|Instagram|Line|MicroMessenger|WebView|\bwv\b/i.test(ua)) return true;
+    // 아이폰 Zalo 등 iOS WKWebView 인앱 브라우저는 UA에 'Zalo'를 빼고 'Safari/'도 누락되는 경우가 많음!
+    if (isIosDevice() && !/Safari\//i.test(ua)) return true;
+    return false;
   }
 
   function isRotatedLandscape() {
@@ -930,7 +949,9 @@
   }
 
   function toggleRotateLandscape(forceVal) {
-    forcedLandscape = typeof forceVal === "boolean" ? forceVal : !forcedLandscape;
+    const next = typeof forceVal === "boolean" ? forceVal : !forcedLandscape;
+    forcedLandscape = next;
+    userChosePortrait = !next;
     syncRotateUi();
     syncViewportMetrics();
     return forcedLandscape;
@@ -1017,6 +1038,13 @@
     const vv = window.visualViewport;
     const rawW = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 420));
     const rawH = Math.max(240, Math.round((vv && vv.height) || window.innerHeight || 840));
+
+    // 📱 아이폰 Zalo / 카톡 / iOS 세로 고정 인앱 브라우저에서는 접속 즉시 자동으로 90° 가로화면 진입!
+    if (rawH > rawW && !forcedLandscape && !userChosePortrait && (isZaloInApp() || isInAppBrowser() || isIosDevice())) {
+      forcedLandscape = true;
+      syncRotateUi();
+    }
+
     const shouldRotate = forcedLandscape && rawH > rawW;
     const w = shouldRotate ? rawH : rawW;
     const h = shouldRotate ? rawW : rawH;
@@ -1033,12 +1061,24 @@
     document.documentElement.classList.toggle("is-fullscreen", !!getFullscreenElement());
 
     if (zaloRotateBanner) {
-      zaloRotateBanner.hidden = !(rawH > rawW && !shouldRotate && (isZaloInApp() || isIosDevice()));
+      zaloRotateBanner.hidden = !(rawH > rawW && !shouldRotate && (isZaloInApp() || isInAppBrowser() || isIosDevice()));
     }
 
     if (typeof engine !== "undefined" && engine && engine.resize) {
       engine.resize();
     }
+  }
+
+  // 📱 폰을 가로로 눕힐 때(기울기 센서 지원 환경) 자동으로 90° 가로모드 복귀!
+  if (typeof window.DeviceOrientationEvent !== "undefined") {
+    window.addEventListener("deviceorientation", (ev) => {
+      if (typeof ev.gamma !== "number") return;
+      const rawW = window.innerWidth || 420;
+      const rawH = window.innerHeight || 840;
+      if (rawH > rawW && !forcedLandscape && Math.abs(ev.gamma) > 48) {
+        toggleRotateLandscape(true);
+      }
+    }, { passive: true });
   }
 
   if (kakaoOpenBanner && isKakaoInApp()) {
@@ -1050,22 +1090,22 @@
     });
   }
   if (btnZaloRotate) {
-    btnZaloRotate.addEventListener("click", () => {
+    bindModalTap(btnZaloRotate, () => {
       SFX.unlock();
       toggleRotateLandscape(true);
-    });
+    }, 0);
   }
   if (btnLobbyRotate) {
-    btnLobbyRotate.addEventListener("click", () => {
+    bindModalTap(btnLobbyRotate, () => {
       SFX.unlock();
       toggleRotateLandscape();
-    });
+    }, 0);
   }
   if (btnRotateHud) {
-    btnRotateHud.addEventListener("click", () => {
+    bindModalTap(btnRotateHud, () => {
       SFX.unlock();
       toggleRotateLandscape();
-    });
+    }, 0);
   }
   if (btnFullscreen) {
     btnFullscreen.addEventListener("click", () => {
