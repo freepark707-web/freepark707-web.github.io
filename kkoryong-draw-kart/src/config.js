@@ -249,7 +249,7 @@
         hopFreq: 0.0,
         chassisSquashAmp: 0.00,
         spinStyle: "roll",
-        offroadResist: 0.04,
+        offroadResist: 0.08,
         tumbleChancePerSec: 0.008,
         chaosSurgeChance: 0.00,
         statBars: { speed: 100, stability: 100, funny: 8, bounce: 0 },
@@ -615,9 +615,9 @@
       aiSpeedGlobalMult: 1.00,      // AI 최고속도 전역 배율 (직접 조절!)
       rubberBandStrength: 1.00,     // 양방향 러버밴딩 전역 강도 (0.0=OFF, 1.0=기본, 1.5=강함)
       aiDifficulties: {
-        easy:   { label: "🐣 쉬움(약)", playerSpeedMult: 0.88, speedMult: 0.94, itemUseChance: 0.65, rubberBehind: 0.10, rubberAhead: 0.08, cornerSkill: 0.82, boostPadSeek: 0.60, offroadMistake: 0.05 },
-        normal: { label: "🐥 보통(중)", playerSpeedMult: 0.96, speedMult: 1.01, itemUseChance: 0.84, rubberBehind: 0.14, rubberAhead: 0.05, cornerSkill: 0.94, boostPadSeek: 0.85, offroadMistake: 0.015 },
-        hard:   { label: "🦖 어려움(강)", playerSpeedMult: 1.05, speedMult: 1.07, itemUseChance: 0.95, rubberBehind: 0.17, rubberAhead: 0.03, cornerSkill: 1.00, boostPadSeek: 0.96, offroadMistake: 0.00 },
+        easy:   { label: "🐣 쉬움(약)", playerSpeedMult: 0.90, speedMult: 0.90, itemUseChance: 0.55, rubberBehind: 0.06, rubberAhead: 0.14, cornerSkill: 0.72, boostPadSeek: 0.35, offroadMistake: 0.07 },
+        normal: { label: "🐥 보통(중)", playerSpeedMult: 0.98, speedMult: 1.00, itemUseChance: 0.72, rubberBehind: 0.11, rubberAhead: 0.11, cornerSkill: 0.85, boostPadSeek: 0.58, offroadMistake: 0.025 },
+        hard:   { label: "🦖 어려움(강)", playerSpeedMult: 1.05, speedMult: 1.07, itemUseChance: 0.88, rubberBehind: 0.14, rubberAhead: 0.05, cornerSkill: 0.96, boostPadSeek: 0.84, offroadMistake: 0.00 },
       },
       aiShapePool: ["wheel", "legs", "spring", "star", "square", "triangle", "chaos"],
       aiItemUse: {

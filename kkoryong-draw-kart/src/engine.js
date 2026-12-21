@@ -241,7 +241,7 @@
         climbStartZ: 0,
         knockVx: 0,
         knockVz: 0,
-        aiSkillOffset: isPlayer ? 0 : (gridIdx === 1 ? 0.032 : (gridIdx === 2 ? 0.008 : -0.015)),
+        aiSkillOffset: isPlayer ? 0 : (gridIdx === 1 ? 0.018 : (gridIdx === 2 ? 0.000 : -0.022)),
         landSquashTimer: 0,
         oversteerRiskSec: 0,
         ragOffX: 0,
@@ -305,8 +305,15 @@
       this.player = pl;
 
       others.forEach((rc, idx) => {
-        const candidatePool = aiPool.filter((s) => s !== pl.shapeId);
-        const shapeId = candidatePool[(idx * 2 + Math.floor(Math.random() * 2)) % candidatePool.length] || aiPool[idx % aiPool.length];
+        // AI 1명은 빠른 축(동그라미/별/스프링), 나머지는 다양한 개성 모양으로 배정해 공정하고 재밌는 레이스 구성!
+        const fastPool = ["wheel", "star", "spring"];
+        const funPool = aiPool.filter((s) => s !== "wheel");
+        let shapeId;
+        if (idx === 0) {
+          shapeId = this.aiDifficulty === "hard" ? "wheel" : fastPool[Math.floor(Math.random() * fastPool.length)];
+        } else {
+          shapeId = funPool[(idx * 2 + Math.floor(Math.random() * funPool.length)) % funPool.length] || aiPool[idx % aiPool.length];
+        }
         const preset = window.DRAW_CLASSIFIER.getPresetDrawing(shapeId);
         const aiDraw = {
           shapeId,
@@ -1006,7 +1013,8 @@
           targetSquash = arc < 0.22
             ? (1 - squashAmp * (1 - arc / 0.22))
             : (1 + squashAmp * 0.65 * Math.sin(arc * Math.PI));
-          targetSpeedPulse = 1 + pulseAmp * (arc < 0.32 ? 0.85 : -0.15);
+          // 착지 순간 탄성 추진(+) · 최고점 부유(-)가 균형 맞아 평균 속도는 스프링 고유 속도를 유지!
+          targetSpeedPulse = 1 + pulseAmp * (arc < 0.32 ? 0.55 : -0.26);
         } else if (pattern === "star_grip") {
           // ⭐ 별바퀴: 5박자 톱니 경쾌한 그립 톡톡
           const g5 = Math.abs(Math.sin(r.wheelSpin * 2.5));
@@ -1155,27 +1163,27 @@
       r.yaw = normalizeAngle(r.yaw + yawDelta);
       r.visualSlipYaw += (targetSlip - r.visualSlipYaw) * (1 - Math.exp(-8.5 * dtSec));
 
-      // 6) ★ 자동 전진 목표 속도 & 경쟁력 있는 AI + 자연스러운 양방향 러버밴딩 + 벽 없는 이탈 감속
+      // 6) ★ 자동 전진 목표 속도 & 공정한 모양별 AI 밸런스 (AI도 자기 모양 속도를 그대로 따름 — 동그라미 > 발·스프링 > 네모·세모!)
       let targetSpeed = baseMax;
       if (!r.isPlayer) {
-        // AI가 느린 모양(다리·네모·카오스)을 뽑아도 플레이어(바퀴)와 동등한 실력 기준 속도가 되도록 공정 보정!
-        const playerWheelBase = (this.cfg.shapes && this.cfg.shapes.wheel && this.cfg.shapes.wheel.speedMult) || 1.07;
-        const aiShapeMult = Math.max(playerWheelBase, sc.speedMult || 1.0);
-        const aiQualParity = Math.max(r.qualSpeedBonus || 0, this.player ? (this.player.qualSpeedBonus || 0) * 0.85 : 0.025);
+        // AI는 실제 탑승한 모양의 speedMult를 공정하게 적용! (느린 모양이 동그라미를 직선에서 무작정 추월하는 불공정 제거!)
+        const rawAiShape = sc.speedMult || 1.0;
+        const aiShapeMult = 1 + (rawAiShape - 1) * gSpeedScale;
+        const aiQualParity = clamp(r.qualSpeedBonus || 0, -0.02, 0.03);
         const aiGlobalMult = typeof this.cfg.race.aiSpeedGlobalMult === "number" ? this.cfg.race.aiSpeedGlobalMult : 1.0;
         const skillMult = 1 + (r.aiSkillOffset || 0);
-        targetSpeed = baseMaxRaw * (Number(activeDiff.playerSpeedMult) || 0.96) * aiShapeMult * (1 + aiQualParity) * (activeDiff.speedMult || 1.01) * aiGlobalMult * skillMult;
+        targetSpeed = baseMaxRaw * (Number(activeDiff.playerSpeedMult) || 0.98) * aiShapeMult * (1 + aiQualParity) * (activeDiff.speedMult || 0.97) * aiGlobalMult * skillMult;
 
-        // 양방향 러버밴딩 (비례 보간 — 티나지 않으면서 긴장감 있는 진짜 승부!)
+        // 양방향 러버밴딩 (플레이어가 뒤처지면 AI가 살짝 기다려줘 역전 가능, 크게 앞서면 AI가 은근히 추격!)
         if (this.player && !this.player.finished) {
           const rbStr = typeof this.cfg.race.rubberBandStrength === "number" ? this.cfg.race.rubberBandStrength : 1.0;
           const gap = r.progress - this.player.progress; // 음수=AI 뒤처짐, 양수=AI 앞섬
-          if (gap < -0.02 && rbStr > 0) {
-            const behindRatio = clamp((-gap - 0.02) / 0.16, 0, 1);
-            targetSpeed *= (1 + (activeDiff.rubberBehind || 0.14) * behindRatio * rbStr);
-          } else if (gap > 0.03 && rbStr > 0) {
-            const aheadRatio = clamp((gap - 0.03) / 0.20, 0, 1);
-            targetSpeed *= (1 - (activeDiff.rubberAhead || 0.06) * aheadRatio * rbStr);
+          if (gap < -0.03 && rbStr > 0) {
+            const behindRatio = clamp((-gap - 0.03) / 0.18, 0, 1);
+            targetSpeed *= (1 + (activeDiff.rubberBehind || 0.09) * behindRatio * rbStr);
+          } else if (gap > 0.02 && rbStr > 0) {
+            const aheadRatio = clamp((gap - 0.02) / 0.16, 0, 1);
+            targetSpeed *= (1 - (activeDiff.rubberAhead || 0.11) * aheadRatio * rbStr);
           }
         }
       }
