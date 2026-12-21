@@ -1892,9 +1892,10 @@
       const cMetal = typeof fin.chassisMetalness === "number" ? fin.chassisMetalness : 0.16;
       const racerList = this.cfg.racers || [];
       const racerIdx = Math.max(0, racerList.findIndex((rc) => rc.id === racer.id));
-      const chassisHex = racer.racerCfg.chassisColor || "#22c55e";
-      const trimHex = racer.racerCfg.trimColor || "#facc15";
-      const bodyTex = makeKartBodyTexture(chassisHex, trimHex, racerIdx + 1);
+      const chassisHex = racer.kartChassisColor || racer.racerCfg.chassisColor || "#22c55e";
+      const trimHex = racer.kartTrimColor || racer.racerCfg.trimColor || "#facc15";
+      const kartNum = racer.kartNumber || (racerIdx + 1);
+      const bodyTex = makeKartBodyTexture(chassisHex, trimHex, kartNum);
 
       const opaqueOpts = { transparent: false, opacity: 1.0, depthWrite: true, depthTest: true };
       const mainMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, map: bodyTex, roughness: cRough, metalness: cMetal });
@@ -2392,10 +2393,15 @@
           rig.wheelGroupR.scale.set(1, 1, 1);
         }
 
-        // 모양별 차체 좌우 뒤뚱 횡이동(waddleSwayX) + 탄성 스쿼시&스트레치(chassisSquash)!
+        // 모양별 차체 좌우 뒤뚱 횡이동(waddleSwayX) + 탄성 스쿼시&스트레치(chassisSquash) + 차 바꿔타기 팝 연출!
         const swayX = r.fallState === "riding" ? (r.waddleSwayX || 0) : 0;
-        const bodySqY = r.fallState === "riding" ? Math.max(0.78, Math.min(1.24, r.chassisSquash || 1.0)) : 1.0;
-        const bodySqXZ = 1 / Math.sqrt(Math.max(0.75, bodySqY));
+        let bodySqY = r.fallState === "riding" ? Math.max(0.78, Math.min(1.24, r.chassisSquash || 1.0)) : 1.0;
+        let bodySqXZ = 1 / Math.sqrt(Math.max(0.75, bodySqY));
+        if (r.swapFxTimer > 0) {
+          const pop = 1 + Math.sin(r.swapFxTimer * 18.0) * 0.10 * Math.min(1, r.swapFxTimer);
+          bodySqY *= pop;
+          bodySqXZ *= pop;
+        }
         rig.bodyGroup.position.x = swayX;
         rig.bodyGroup.scale.set(bodySqXZ, bodySqY, bodySqXZ);
 

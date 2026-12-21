@@ -124,6 +124,14 @@
       if (!this._comedySoundsAllowed()) return;
       [880, 1046, 784, 1175].forEach((f, i) => this._tone(f, f * 1.04, 0.08, "sine", 0.07, i * 0.07));
     }
+    kartSwap() {
+      if (!this._comedySoundsAllowed()) return;
+      // 🤪 "띠요옹~ 뿅! 띠링!" 차 바꿔타기 코믹 스위치 효과음!
+      this._tone(330, 740, 0.12, "triangle", 0.15, 0.00);
+      this._tone(740, 420, 0.11, "triangle", 0.14, 0.11);
+      this._tone(587, 1175, 0.16, "sine", 0.16, 0.21);
+      this._tone(1046, 1318, 0.12, "sine", 0.11, 0.34);
+    }
 
     tumble() { this.crashTumble(); }
     recoverHop() { this.pyongMount(); }

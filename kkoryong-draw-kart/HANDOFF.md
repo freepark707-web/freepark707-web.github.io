@@ -1,8 +1,16 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V9 완료 (그린 모양별 움직임 차별화 + 아이폰 가로모드 완전 대응 + V7 물리/충돌/AI 4종 & V5 깔끔한 비주얼 100% 유지 · 미커밋)**
-> 사전 백업: `_backups\pre_v9_shape_motion_profiles_20261221` (V8 백업), `_backups\pre_v8_iphone_landscape_20261221` (V7 백업)
+> 상태: **V10 완료 (충돌·헤롱 시 "차 바꿔타기" 개그 추가 + V9 모양별 움직임 차별화 + 아이폰 가로모드 + V7 물리/충돌/AI & V5 깔끔한 비주얼 100% 유지 · 미커밋)**
+> 사전 백업: `_backups\pre_v10_kart_swap_comedy_20261221` (V9 백업), `_backups\pre_v9_shape_motion_profiles_20261221` (V8 백업)
+
+---
+
+## 0-E. V10 충돌·헤롱 시 "차 바꿔타기" 개그 (`2026-12-21`)
+- **동작 (`config.comedy.kartSwap`, `src/engine.js`, `src/renderer3d.js`, `src/sfx.js`, `src/ui.js`)**:
+  - 카트 충돌(또는 근접 동시 헤롱/다운) 시 조건(`chance`, `minImpactSpeed`, `maxProximityDist`, `cooldownSec`, `includePlayer`, `preferDifferentShape`)이 맞으면 두 라이더의 차 바꿔타기가 예약되고, 복귀(`falling → climbing`) 순간 서로의 **카트 차체 색상·번호 + 3D 그린 바퀴/발·다리/스프링 + 모양별 움직임 물리**가 통째로 교환됨!
+  - 명확한 연출: `"🔄 아이쿠! 차 바꿔탔다!! 🛞→🦵발·다리 😂"` 콜아웃 배너 + 코믹 스위치 효과음(`SFX.kartSwap`) + 황금/하늘 먼지 스파크 + HUD 배지 황금 강조(`.veh-pill.is-swapped` + `"🔄 차 바꿔탐!"`).
+  - 각 라이더의 위치·랩·진행률·순위는 건드리지 않아 바꿔타기로 경기가 꼬이거나 못 끝나는 현상 0%!
 
 ---
 

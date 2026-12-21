@@ -187,6 +187,8 @@
       const qualSpeedBonus = dqCfg.enabled !== false ? (qual - 0.5) * (dqCfg.maxSpeedBonus || 0.06) : 0;
       const qualStabBonus = dqCfg.enabled !== false ? (qual - 0.5) * (dqCfg.maxStabilityBonus || 0.08) : 0;
 
+      const racersList = this.cfg.racers || [];
+      const kartNumIdx = Math.max(0, racersList.findIndex((rc) => rc.id === racerCfg.id));
       return {
         id: racerCfg.id,
         name: racerCfg.name,
@@ -199,6 +201,14 @@
         qualStabBonus,
         normalizedStrokes: drawingData.normalizedStrokes,
         drawSignature: drawingData.signature,
+        kartChassisColor: racerCfg.chassisColor || "#22c55e",
+        kartTrimColor: racerCfg.trimColor || "#facc15",
+        kartNumber: kartNumIdx + 1,
+        kartOwnerName: racerCfg.name,
+        pendingSwapPartnerId: null,
+        swapFxTimer: 0,
+        lastSwapAt: -999,
+        swapCount: 0,
 
         x: sp.x + sp.rx * latOffset,
         z: sp.z + sp.rz * latOffset,
@@ -326,8 +336,115 @@
       this.calloutText = "";
       this.calloutTimer = 0;
       this.pairBumpCd = new Map();
+      this.lastGlobalSwapAt = -999;
+      this.totalSwapCount = 0;
+      this.lastSwapEvent = null;
       this.mode = "countdown";
       this._emitHud();
+    }
+
+    // 🔄 [V10] 충돌·헤롱 상태의 가까운 두 라이더 "차 바꿔타기" 예약 판정 (확률·충돌세기·쿨다운·플레이어포함 Config 준수!)
+    _tryQueueKartSwap(a, b, impactSpeed = 0, forceBypassChance = false) {
+      const ksCfg = (this.cfg.comedy && this.cfg.comedy.kartSwap) || {};
+      if (ksCfg.enabled === false || (this.cfg.comedy && this.cfg.comedy.enabled === false)) return false;
+      if (!a || !b || a.id === b.id || a.finished || b.finished) return false;
+      if (ksCfg.includePlayer === false && (a.isPlayer || b.isPlayer)) return false;
+      if (a.pendingSwapPartnerId || b.pendingSwapPartnerId) return false;
+
+      const minSpd = typeof ksCfg.minImpactSpeed === "number" ? ksCfg.minImpactSpeed : 8.5;
+      if (!forceBypassChance && impactSpeed < minSpd) return false;
+
+      const maxDist = typeof ksCfg.maxProximityDist === "number" ? ksCfg.maxProximityDist : 14.0;
+      if (!forceBypassChance && Math.hypot(a.x - b.x, a.z - b.z) > maxDist) return false;
+
+      const cdSec = typeof ksCfg.cooldownSec === "number" ? ksCfg.cooldownSec : 12.0;
+      if (typeof this.lastGlobalSwapAt !== "number") this.lastGlobalSwapAt = -999;
+      if ((this.raceTime - this.lastGlobalSwapAt) < cdSec) return false;
+      if ((this.raceTime - (a.lastSwapAt || -999)) < cdSec) return false;
+      if ((this.raceTime - (b.lastSwapAt || -999)) < cdSec) return false;
+
+      if (ksCfg.preferDifferentShape !== false && a.shapeId === b.shapeId) return false;
+
+      const chance = typeof ksCfg.chance === "number" ? clamp(ksCfg.chance, 0, 1) : 0.45;
+      if (!forceBypassChance && Math.random() >= chance) return false;
+
+      a.pendingSwapPartnerId = b.id;
+      b.pendingSwapPartnerId = a.id;
+      return true;
+    }
+
+    // 🔄 [V10] 헤롱 복귀 시 실제 차 바꿔타기 실행 (3D 차체·번호·그린 바퀴 + 모양별 핸들링 물리까지 통째로 교환!)
+    _executeKartSwap(a, b) {
+      if (!a || !b || a.id === b.id) return false;
+      const ksCfg = (this.cfg.comedy && this.cfg.comedy.kartSwap) || {};
+      a.pendingSwapPartnerId = null;
+      b.pendingSwapPartnerId = null;
+
+      const oldAShape = a.shapeCfg;
+      const oldBShape = b.shapeCfg;
+      const swapKeys = [
+        "shapeId", "shapeCfg", "normalizedStrokes",
+        "quality", "qualSpeedBonus", "qualStabBonus",
+        "kartChassisColor", "kartTrimColor", "kartNumber", "kartOwnerName",
+      ];
+      for (const k of swapKeys) {
+        const tmp = a[k];
+        a[k] = b[k];
+        b[k] = tmp;
+      }
+
+      this.totalSwapCount = (this.totalSwapCount || 0) + 1;
+      a.drawSignature = `swap_${this.totalSwapCount}_${a.id}_${a.shapeId}_${a.kartNumber}`;
+      b.drawSignature = `swap_${this.totalSwapCount}_${b.id}_${b.shapeId}_${b.kartNumber}`;
+
+      const fxDur = Math.max(0.5, Number(ksCfg.swapFxDurationSec) || 1.6);
+      for (const r of [a, b]) {
+        r.bouncePhase = 0;
+        r.prevBounceCycle = 0;
+        r.waddleSwayX = 0;
+        r.chassisSquash = 1.0;
+        r.oversteerRiskSec = 0;
+        r.lastSwapAt = this.raceTime;
+        r.swapFxTimer = fxDur;
+        r.swapCount = (r.swapCount || 0) + 1;
+        if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+          this.renderer3d.spawnDustBurst(r.x, 1.5, r.z, "#38bdf8", 8);
+          this.renderer3d.spawnDustBurst(r.x, 1.8, r.z, "#fde047", 6);
+        }
+      }
+      this.lastGlobalSwapAt = this.raceTime;
+
+      const bannerDur = Math.max(0.8, Number(ksCfg.bannerDurationSec) || 2.1);
+      const involvesPlayer = a.isPlayer || b.isPlayer;
+      const pl = a.isPlayer ? a : (b.isPlayer ? b : null);
+      const partner = a.isPlayer ? b : (b.isPlayer ? a : null);
+
+      if (involvesPlayer && pl && partner) {
+        const oldIcon = a.isPlayer ? oldAShape.icon : oldBShape.icon;
+        const newIcon = pl.shapeCfg.icon;
+        const newShort = pl.shapeCfg.shortName || pl.shapeCfg.name;
+        const templates = ksCfg.callouts || ["🔄 아이쿠! 차 바꿔탔다!! {oldIcon}→{newIcon} 😂"];
+        const tpl = templates[Math.floor(Math.random() * templates.length)];
+        const formatted = tpl
+          .replace(/\{oldIcon\}/g, oldIcon)
+          .replace(/\{newIcon\}/g, `${newIcon}${newShort}`)
+          .replace(/\{partner\}/g, partner.name);
+        this.showCallout(formatted, bannerDur);
+        if (typeof this.sfx.kartSwap === "function") this.sfx.kartSwap();
+      } else {
+        this.showCallout(`🔄 ${a.name}↔${b.name} 차 바꿔탐!! (${a.shapeCfg.icon}↔${b.shapeCfg.icon}) 😂`, Math.min(1.6, bannerDur));
+      }
+
+      this.lastSwapEvent = {
+        at: Number(this.raceTime.toFixed(2)),
+        aId: a.id,
+        bId: b.id,
+        aNewShape: a.shapeId,
+        bNewShape: b.shapeId,
+        involvesPlayer,
+      };
+      this._emitHud();
+      return true;
     }
 
     returnToDrawPad() {
@@ -573,6 +690,7 @@
       if (r.panicTimer > 0) r.panicTimer = Math.max(0, r.panicTimer - dtSec);
       if (r.panicCd > 0) r.panicCd = Math.max(0, r.panicCd - dtSec);
       if (r.landSquashTimer > 0) r.landSquashTimer = Math.max(0, r.landSquashTimer - dtSec);
+      if (r.swapFxTimer > 0) r.swapFxTimer = Math.max(0, r.swapFxTimer - dtSec);
       if (r.itemRollingTimer > 0) r.itemRollingTimer = Math.max(0, r.itemRollingTimer - dtSec);
 
       // ★ 래그돌 떨어짐(느리고 또렷하게!) → 스스로 기어올라 "벌떡!" 재탑승 상태머신!
@@ -608,6 +726,19 @@
         r.ragOffZ = clamp(r.ragOffZ, -3.4, 2.0);
 
         if (r.fallTimer <= 0) {
+          // 🔄 예약된 "차 바꿔타기"가 있으면 복귀 순간 서로의 차로 바꿔 탑승!!
+          let didSwap = false;
+          if (r.pendingSwapPartnerId) {
+            const partner = this.racers.find((o) => o.id === r.pendingSwapPartnerId);
+            if (partner && !partner.finished) {
+              didSwap = this._executeKartSwap(r, partner);
+              if (partner.fallState === "falling") {
+                partner.fallTimer = Math.min(partner.fallTimer, 0.04);
+              }
+            } else {
+              r.pendingSwapPartnerId = null;
+            }
+          }
           // 자동으로 기어올라 "벌떡!" 다시 탑승 시작!
           const climbDur = Math.max(0.35, r.customClimbDur || Number(cCfg.climbBackDurationSec) || 1.15);
           r.customClimbDur = null;
@@ -617,7 +748,7 @@
           r.climbStartX = r.ragOffX;
           r.climbStartY = r.ragOffY;
           r.climbStartZ = r.ragOffZ;
-          if (r.isPlayer) {
+          if (r.isPlayer && !didSwap && r.swapFxTimer <= 0) {
             const rLines = cCfg.recoverCallouts || ["영차! 벌떡! 다시 탑승! 뿅! ✨"];
             this.showCallout(rLines[Math.floor(Math.random() * rLines.length)], Math.min(1.8, climbDur + 0.35));
           }
@@ -1318,6 +1449,9 @@
         isOffroad: pl.isOffroad,
         fallState: pl.fallState,
         isDizzy: pl.dizzyTimer > 0,
+        swapFxOn: pl.swapFxTimer > 0,
+        swapCount: pl.swapCount || 0,
+        kartOwnerName: pl.kartOwnerName || pl.name,
         shapeIcon: pl.shapeCfg.icon,
         shapeName: pl.shapeCfg.name,
         drifting: pl.drifting,
@@ -1353,9 +1487,16 @@
         },
         savedPrefs: this.prefs ? { ...this.prefs } : null,
         raceTime: Number(this.raceTime.toFixed(2)),
+        totalSwapCount: this.totalSwapCount || 0,
+        lastSwapEvent: this.lastSwapEvent || null,
         player: pl ? {
           id: pl.id,
           shapeId: pl.shapeId,
+          kartNumber: pl.kartNumber,
+          kartOwnerName: pl.kartOwnerName,
+          swapCount: pl.swapCount || 0,
+          swapFxTimer: Number((pl.swapFxTimer || 0).toFixed(2)),
+          pendingSwapPartnerId: pl.pendingSwapPartnerId || null,
           quality: pl.quality,
           x: Number(pl.x.toFixed(2)),
           z: Number(pl.z.toFixed(2)),
@@ -1490,9 +1631,29 @@
                 this.triggerRagdollFall(a, msg, true, { ...commonOpts, fallDir: -1 });
                 this.triggerRagdollFall(b, msg, true, { ...commonOpts, fallDir: 1 });
 
+                // 🔄 [V10] 충돌 후 헤롱 복귀 시 확률·쿨다운 조건 충족하면 "차 바꿔타기" 예약!
+                this._tryQueueKartSwap(a, b, maxSpd, false);
+
                 if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
                   this.renderer3d.spawnDustBurst((a.x + b.x) * 0.5, 1.35, (a.z + b.z) * 0.5, "#fde047", 9);
                 }
+              }
+            }
+          }
+        }
+
+        // 🔄 [V10] 아이템 피격 등으로 근처 2명이 동시에 헤롱(falling) 상태일 때도 확률·쿨다운에 따라 차 바꿔타기 예약!
+        const ksProx = (this.cfg.comedy && this.cfg.comedy.kartSwap) || {};
+        if (ksProx.enabled !== false) {
+          const maxProx = typeof ksProx.maxProximityDist === "number" ? ksProx.maxProximityDist : 14.0;
+          for (let i = 0; i < this.racers.length; i += 1) {
+            const a = this.racers[i];
+            if (a.fallState !== "falling" || a.pendingSwapPartnerId || a.finished) continue;
+            for (let j = i + 1; j < this.racers.length; j += 1) {
+              const b = this.racers[j];
+              if (b.fallState !== "falling" || b.pendingSwapPartnerId || b.finished) continue;
+              if (Math.hypot(a.x - b.x, a.z - b.z) <= maxProx) {
+                this._tryQueueKartSwap(a, b, Math.max(a.speed, b.speed, Number(ksProx.minImpactSpeed) || 8.5), false);
               }
             }
           }

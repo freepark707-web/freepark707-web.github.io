@@ -222,6 +222,13 @@ html.is-rotated-landscape .app-root {
 .veh-pill {
   font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
   background: rgba(56, 189, 248, 0.25); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5);
+  transition: transform 0.15s, background 0.15s;
+}
+.veh-pill.is-swapped {
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #0f172a; border-color: #ffffff;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.85);
+  transform: scale(1.08);
 }
 .spd-row { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #cbd5e1; }
 .spd-row b { font-size: 15px; color: #ffffff; font-variant-numeric: tabular-nums; }

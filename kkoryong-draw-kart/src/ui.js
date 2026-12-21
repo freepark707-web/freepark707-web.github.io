@@ -82,12 +82,18 @@
       hudRank.textContent = String(info.rank);
       hudRankTotal.textContent = `/ ${info.totalRacers}위`;
       hudLap.textContent = `LAP ${info.lap}/${info.totalLaps}`;
-      hudVehicleBadge.textContent = `${info.shapeIcon} ${info.shapeName}`;
+      hudVehicleBadge.textContent = info.swapFxOn
+        ? `🔄 ${info.shapeIcon} ${info.shapeName}`
+        : `${info.shapeIcon} ${info.shapeName}`;
+      hudVehicleBadge.classList.toggle("is-swapped", !!info.swapFxOn);
       hudSpeed.textContent = String(info.speedKmh);
       hudOffroad.hidden = !info.isOffroad;
       hudShield.hidden = !info.shieldOn;
       if (hudComic) {
-        if (info.fallState === "falling") {
+        if (info.swapFxOn) {
+          hudComic.hidden = false;
+          hudComic.textContent = "🔄 차 바꿔탐!";
+        } else if (info.fallState === "falling") {
           hudComic.hidden = false;
           hudComic.textContent = "🤪 우당탕! 데굴!";
         } else if (info.fallState === "climbing") {

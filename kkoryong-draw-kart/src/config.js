@@ -190,6 +190,23 @@
         startGraceSec: 1.6,         // 출발 직후 2x2 밀착 그리드 보호 시간
         callouts: ["💥 꽈당! 둘 다 우당탕! 🤪", "💥 아이쿠! 박치기 데굴! 💫", "💥 부딪쳤다! 같이 벌떡! 😂"],
       },
+      // ★ [V10] 충돌·헤롱 복귀 시 가까운 두 라이더 "차 바꿔타기" 개그 Config!
+      kartSwap: {
+        enabled: true,              // 충돌 시 차 바꿔타기 개그 ON/OFF
+        chance: 0.45,               // 발동 확률 (0.0~1.0 — 매번은 아니고 짜릿하게!)
+        minImpactSpeed: 8.5,        // 발동 조건: 충돌 세기 임계값 (두 카트 중 최고속도 기준)
+        maxProximityDist: 14.0,     // 헤롱(다운) 상태 두 라이더가 서로 가까워야 하는 최대 거리
+        cooldownSec: 12.0,          // 연속 발동 방지 쿨다운 (바꾸자마자 또 바꾸기 방지!)
+        bannerDurationSec: 2.1,     // "🔄 차 바꿔탐!" 연출 콜아웃 지속 시간
+        swapFxDurationSec: 1.6,     // 바꿔탄 직후 카트 반짝임 + HUD 배지 강조 시간
+        includePlayer: true,        // 플레이어 포함 여부 (true: 나도 갑자기 뒤뚱차로 바뀔 수 있음!)
+        preferDifferentShape: true, // 서로 다른 모양일 때 발동 (핸들링 대반전 체감 극대화!)
+        callouts: [
+          "🔄 아이쿠! 차 바꿔탔다!! {oldIcon}→{newIcon} 😂",
+          "🔄 어?! 내 차가 아닌데?! {oldIcon}→{newIcon} 🤪",
+          "🔄 앗! 헷갈려서 차 바꿔탐!! {oldIcon}→{newIcon} 💫",
+        ],
+      },
     },
 
     // ===== 1. ★ 모양별 움직임 프로필 (속도 · 좌우뒤뚱 · 상하바운스 · 안정성/핸들링 100% Config 노출!) =====
