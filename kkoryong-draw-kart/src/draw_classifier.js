@@ -13,8 +13,8 @@
   const PRESET_STROKES = {
     wheel: [(() => {
       const pts = [];
-      for (let i = 0; i <= 18; i += 1) {
-        const a = (Math.PI * 2 * i) / 18;
+      for (let i = 0; i <= 36; i += 1) {
+        const a = (Math.PI * 2 * i) / 36;
         pts.push({ x: Math.cos(a) * 42, y: Math.sin(a) * 42 });
       }
       return pts;

@@ -721,6 +721,7 @@
       : [[{ x: -1, y: 0 }, { x: 1, y: 0 }]];
     const capGeo = new THREE.SphereGeometry(tubeR * 1.04, 12, 10);
     let maxRadial = 0.72 * partScale;
+    const hullPoints = [];
 
     for (const rawStroke of strokes) {
       if (!rawStroke || rawStroke.length < 2) continue;
@@ -735,12 +736,13 @@
         }
       }
       if (pts3.length < 2) continue;
+      for (const v of pts3) hullPoints.push(v);
       const isClosed = pts3.length >= 6 && pts3[0].distanceTo(pts3[pts3.length - 1]) < 0.28 * partScale;
       if (isClosed) pts3.pop();
 
       if (THREE.CatmullRomCurve3 && THREE.TubeGeometry && pts3.length >= 2) {
         const curve = new THREE.CatmullRomCurve3(pts3, isClosed, "centripetal", 0.5);
-        const segs = Math.max(14, Math.min(44, pts3.length * 2));
+        const segs = Math.max(18, Math.min(48, pts3.length * 2));
         const tubeGeo = new THREE.TubeGeometry(curve, segs, tubeR, 10, isClosed);
         const tubeMesh = new THREE.Mesh(tubeGeo, mat);
         tubeMesh.castShadow = castShadow;
@@ -752,8 +754,10 @@
         group.add(cStart, cEnd);
       }
     }
-    // ★ 360도 회전해도 바퀴 끝단이 절대 도로를 뚫지 않도록 실제 회전 최대 반경을 100% 정확히 저장!
-    group.userData.wheelRadius = Math.max(0.85, maxRadial + tubeR + 0.04);
+    // ★ 실제 3D 정점 기반 접지 측정 데이터 저장 (Box3 AABB의 회전 시 √2 사각 팽창으로 동그라미가 퉁퉁 튀는 버그 원천 제거!)
+    group.userData.wheelRadius = Math.max(0.85, maxRadial + tubeR + 0.02);
+    group.userData.hullPoints = hullPoints;
+    group.userData.hullTubeR = tubeR;
     return group;
   }
 
@@ -2221,6 +2225,25 @@
       return rig;
     }
 
+    // ★ 실제 3D 바퀴 정점의 월드 최저 Y 계산 (Box3 AABB의 회전 시 √2 팽창으로 원형 바퀴가 4박자 퉁퉁 튀던 버그 100% 해결!)
+    _getWheelActualMinY(wheelGroup) {
+      const pts = wheelGroup && wheelGroup.userData && wheelGroup.userData.hullPoints;
+      if (!pts || !pts.length) {
+        return this._tmpBox.setFromObject(wheelGroup).min.y;
+      }
+      const e = wheelGroup.matrixWorld.elements;
+      const m1 = e[1], m5 = e[5], m9 = e[9], m13 = e[13];
+      const worldScaleY = Math.hypot(m1, m5, m9) || 1.0;
+      const tubePad = (wheelGroup.userData.hullTubeR || 0.20) * worldScaleY;
+      let minY = Infinity;
+      for (let i = 0; i < pts.length; i += 1) {
+        const p = pts[i];
+        const wy = m1 * p.x + m5 * p.y + m9 * p.z + m13 - tubePad;
+        if (wy < minY) minY = wy;
+      }
+      return minY;
+    }
+
     render(engine, dtSec) {
       if (!this.ready) return;
       const now = performance.now() * 0.001;
@@ -2405,7 +2428,7 @@
         rig.bodyGroup.position.x = swayX;
         rig.bodyGroup.scale.set(bodySqXZ, bodySqY, bodySqXZ);
 
-        // ★ [수정 1] 1차 오일러 하한 + 2차 실제 월드 바운딩박스(Box3) 정밀 접지 클램프 (어떤 각도/바운스에서도 바닥 뚫림 0%!)
+        // ★ [수정 1 + V11] 실제 3D 정점 기반 정밀 접지 클램프 (동그라미 바퀴는 퉁퉁 0% 유리처럼 매끈하게, 모든 모양 바닥 관통 0%!)
         const rx = rig.bodyGroup.rotation.x;
         const ry = rig.bodyGroup.rotation.y;
         const rz = rig.bodyGroup.rotation.z;
@@ -2420,12 +2443,15 @@
         const y3L = x2L * Math.sin(rz) + y1 * Math.cos(rz);
         const y3R = x2R * Math.sin(rz) + y1 * Math.cos(rz);
         const minClearanceY = Math.max(0, gY - (Math.min(y3L, y3R) - wRad));
-        const clampedHopY = Math.min(maxBounceH, Math.max(0, (r.hopY + r.driftHopY) * bounceScale));
+        const isSmoothWheel = r.shapeCfg && r.shapeCfg.bouncePattern === "smooth";
+        const clampedHopY = isSmoothWheel && r.fallState === "riding"
+          ? Math.min(maxBounceH, Math.max(0, r.driftHopY * bounceScale))
+          : Math.min(maxBounceH, Math.max(0, (r.hopY + r.driftHopY) * bounceScale));
         let bodyY = Math.max(minClearanceY, clampedHopY);
         rig.bodyGroup.position.y = bodyY;
         rig.root.updateMatrixWorld(true);
-        const minWL = this._tmpBox.setFromObject(rig.wheelGroupL).min.y;
-        const minWR = this._tmpBox.setFromObject(rig.wheelGroupR).min.y;
+        const minWL = this._getWheelActualMinY(rig.wheelGroupL);
+        const minWR = this._getWheelActualMinY(rig.wheelGroupR);
         const actualMinY = Math.min(minWL, minWR);
         if (actualMinY < gY) {
           const rootScale = rig.root.scale.y || 1.0;
