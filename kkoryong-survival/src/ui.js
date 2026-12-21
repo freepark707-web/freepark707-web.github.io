@@ -55,6 +55,10 @@
   const btnZaloRotate = document.getElementById("btn-zalo-rotate");
   const stageGrid = document.getElementById("stage-grid");
   const stageDesc = document.getElementById("stage-desc");
+  const diffGrid = document.getElementById("diff-grid");
+  const diffDesc = document.getElementById("diff-desc");
+  const introDiffGrid = document.getElementById("intro-diff-grid");
+  const introDiffDesc = document.getElementById("intro-diff-desc");
   const camOptVamp = document.getElementById("cam-opt-vamp");
   const camOptTps = document.getElementById("cam-opt-tps");
   const camOptTop = document.getElementById("cam-opt-top");
@@ -403,7 +407,8 @@
       }
     }
 
-    hudWave.textContent = `ST.${info.stageNum || 1} · W${info.wave}`;
+    const diffBadge = (info.difficulty && info.difficulty.shortName) ? ` · ${info.difficulty.shortName}` : "";
+    hudWave.textContent = `ST.${info.stageNum || 1} · W${info.wave}${diffBadge}`;
     hudTime.textContent = fmtTime(info.elapsed);
     hudKills.textContent = info.kills;
     hudGold.textContent = `${info.runGold}G`;
@@ -758,7 +763,9 @@
     const nextCfg = (CFG.stages || []).find((x) => x.id === nextStageToLaunch);
     const nextUnlocked = nextCfg ? STORAGE.isStageUnlocked(saveState, nextCfg) : true;
     const effLv = STORAGE.getEffectiveLevel(saveState);
-    if (scTitle) scTitle.textContent = `${st.icon || "🏙️"} ${st.name || "지역"} 해방 완료!`;
+    const diffObj = res.difficulty || engine.getDifficultyConfig();
+    const diffTag = diffObj ? ` [${diffObj.shortName}]` : "";
+    if (scTitle) scTitle.textContent = `${st.icon || "🏙️"} ${st.name || "지역"}${diffTag} 해방 완료!`;
     if (scStamp) scStamp.textContent = `🛂 ${st.stampLabel || "STAMPED"} · CLEAR!`;
     if (scPostcard) {
       const unlockLine = (res.unlockedStages && res.unlockedStages.length > 0)
@@ -1213,6 +1220,62 @@
     if (petModal) petModal.hidden = false;
   }
 
+  function renderDifficultyBar(containerEl, descEl) {
+    if (!containerEl) return;
+    const diffRoot = (CFG && CFG.difficulties) || {};
+    const list = Array.isArray(diffRoot.list) ? diffRoot.list : [];
+    const curId = STORAGE.sanitizeDifficultyId
+      ? STORAGE.sanitizeDifficultyId(saveState.difficultyId)
+      : (saveState.difficultyId || diffRoot.defaultId || "easy");
+    saveState.difficultyId = curId;
+    containerEl.innerHTML = "";
+    list.forEach((d) => {
+      const active = d.id === curId;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.diffId = d.id;
+      btn.className = `diff-opt-btn is-${d.id}${active ? " is-active" : ""}`;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.innerHTML = `
+        <span class="diff-check">✓</span>
+        <span class="diff-ico">${d.icon}</span>
+        <span class="diff-name">${d.name}</span>
+        <span class="diff-stars">${d.stars || ""}</span>
+      `;
+      btn.addEventListener("click", () => {
+        SFX.unlock();
+        SFX.gem();
+        saveState.difficultyId = d.id;
+        engine.setDifficulty(d.id);
+        renderDifficultySelector();
+      });
+      containerEl.appendChild(btn);
+    });
+    if (descEl) {
+      const curD = list.find((d) => d.id === curId) || list[0];
+      if (curD) {
+        const spP = Math.round((curD.spawnSpeedMult || 1) * 100);
+        const mxP = Math.round((curD.maxEnemiesMult || 1) * 100);
+        const hpP = Math.round((curD.enemyHpMult || 1) * 100);
+        const dmgP = Math.round((curD.enemyDmgMult || 1) * 100);
+        descEl.innerHTML = `
+          <div>${curD.icon} <b>${curD.name} (${curD.subLabel || ""})</b> — ${curD.desc}</div>
+          <div class="diff-stat-tags">
+            <span class="diff-stat-pill">⚡ 스폰 ${spP}%</span>
+            <span class="diff-stat-pill">👾 적 수 ${mxP}%</span>
+            <span class="diff-stat-pill">❤️ 적 체력 ${hpP}%</span>
+            <span class="diff-stat-pill">💥 적 공격 ${dmgP}%</span>
+          </div>
+        `;
+      }
+    }
+  }
+
+  function renderDifficultySelector() {
+    renderDifficultyBar(diffGrid, diffDesc);
+    renderDifficultyBar(introDiffGrid, introDiffDesc);
+  }
+
   function refreshLobby() {
     applyLanguage();
     recKills.textContent = saveState.bestKills;
@@ -1250,6 +1313,7 @@
       : "";
     heroDesc.innerHTML = `${cur.icon} <b>${getHeroName(cur)}</b> [${cur.weaponName}] ${tierBadgeHtml}<br/>${cur.desc}`;
     renderStageSelector();
+    renderDifficultySelector();
     syncCameraButtons();
     renderArmory(lobbyArmory);
     renderResumeBox();
@@ -1518,6 +1582,7 @@
     if (eduViPron) eduViPron.textContent = edu.viPron ? `(${edu.viPron})` : "";
     if (eduKoMean) eduKoMean.textContent = edu.koMeaning || "";
     if (eduBossHint) eduBossHint.textContent = stCfg.bossPatternHint || stCfg.bossName || "";
+    renderDifficultySelector();
     stageIntroModal.hidden = false;
   }
 
@@ -1637,6 +1702,7 @@
     engine.saveState = saveState;
     engine.selectHero(saveState.heroId);
     engine.setStage(saveState.stageId);
+    engine.setDifficulty(saveState.difficultyId);
     engine.setCameraMode(saveState.cameraMode);
     if (SFX.saveOk) SFX.saveOk();
     refreshLobby();
@@ -1879,6 +1945,7 @@
       engine.saveState = saveState;
       engine.selectHero(saveState.heroId);
       engine.setStage(saveState.stageId);
+      engine.setDifficulty(saveState.difficultyId);
       refreshLobby();
       renderSaveModalSummary();
       showSaveStatus("🗑️ 세이브 데이터가 초기화되었습니다.", false);
@@ -2102,6 +2169,7 @@
     setFire: (on) => { engine.fireHeld = !!on; },
     setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
     setStage: (id, force = false) => { const s = engine.setStage(id, force); saveState.stageId = s; renderStageSelector(); syncCameraButtons(); return s; },
+    setDifficulty: (id) => { const d = engine.setDifficulty(id); saveState.difficultyId = d.id; renderDifficultySelector(); return d; },
     setLang,
     resetAll: performFullReset,
     getState: () => engine.getState(),

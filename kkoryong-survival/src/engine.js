@@ -123,6 +123,9 @@
 
       this.mode = "lobby"; // lobby | playing | levelup | gameover
       this.hero = CFG.heroes.find((h) => h.id === this.saveState.heroId) || CFG.heroes[0];
+      this.difficultyId = (window.SURV_STORAGE && window.SURV_STORAGE.sanitizeDifficultyId)
+        ? window.SURV_STORAGE.sanitizeDifficultyId(this.saveState && this.saveState.difficultyId)
+        : ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy");
 
       this.px = TILE_W * 1.5;
       this.py = TILE_H * 0.5;
@@ -596,6 +599,31 @@
       this.emitHud();
     }
 
+    getDifficultyConfig(diffId = null) {
+      const defId = (CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy";
+      const id = diffId || this.difficultyId || (this.saveState && this.saveState.difficultyId) || defId;
+      if (window.SURV_STORAGE && window.SURV_STORAGE.getDifficultyCfg) {
+        return window.SURV_STORAGE.getDifficultyCfg(id);
+      }
+      const list = (CFG && CFG.difficulties && Array.isArray(CFG.difficulties.list)) ? CFG.difficulties.list : [];
+      return list.find((d) => d.id === id) || list[0] || {
+        id: "normal", icon: "🐥🐥", name: "보통", shortName: "🐥🐥보통", subLabel: "중간", stars: "⭐⭐", color: "#facc15",
+        spawnSpeedMult: 1, maxEnemiesMult: 1, enemyHpMult: 1, enemyDmgMult: 1,
+      };
+    }
+
+    setDifficulty(diffId) {
+      const cleanId = (window.SURV_STORAGE && window.SURV_STORAGE.sanitizeDifficultyId)
+        ? window.SURV_STORAGE.sanitizeDifficultyId(diffId)
+        : (diffId || "easy");
+      this.difficultyId = cleanId;
+      if (this.saveState) {
+        this.saveState.difficultyId = cleanId;
+        window.SURV_STORAGE.save(this.saveState);
+      }
+      return this.getDifficultyConfig(cleanId);
+    }
+
     getStageConfig() {
       const list = CFG.stages || [];
       return list.find((s) => s.id === this.stageId) || list[0] || {
@@ -773,8 +801,9 @@
         : ["🛡️ 지역 정예 미니보스", "🛡️ 2차 정예 미니보스"];
       const title = names[idx % names.length];
       const pt = this.findOpenPoint(this.px + (idx % 2 === 0 ? 270 : -270), this.py - 190, 48);
-      const hp = Math.round(120 * (Number(arc.miniBossHpMult) || 11.5) * diff.hpMult * (stCfg.enemyHpMult || 1.0));
-      const dmg = Math.round(165 * (Number(arc.miniBossDmgMult) || 1.55) * diff.dmgMult * (stCfg.enemyDmgMult || 1.0));
+      const diffCfg = this.getDifficultyConfig();
+      const hp = Math.round(120 * (Number(arc.miniBossHpMult) || 7.5) * diff.hpMult * (stCfg.enemyHpMult || 1.0) * (diffCfg.enemyHpMult || 1.0));
+      const dmg = Math.round(165 * (Number(arc.miniBossDmgMult) || 1.2) * diff.dmgMult * (stCfg.enemyDmgMult || 1.0) * (diffCfg.enemyDmgMult || 1.0));
       const mb = {
         x: pt.x,
         y: pt.y,
@@ -932,7 +961,8 @@
           eliteRef: null,
         };
         if (def.type === "elite") {
-          const hp = Math.round(780 * mult);
+          const diffCfgE = this.getDifficultyConfig();
+          const hp = Math.round(780 * mult * (diffCfgE.enemyHpMult || 1.0));
           const elite = {
             x: pt.x,
             y: pt.y,
@@ -951,7 +981,7 @@
             hp,
             maxHp: hp,
             speed: 2.05,
-            damage: 250,
+            damage: Math.round(250 * (diffCfgE.enemyDmgMult || 1.0)),
             hitCd: 0,
             slowTimer: 0,
             hurtFlash: 0,
@@ -1085,13 +1115,14 @@
 
     triggerStageClear() {
       const stCfg = this.getStageConfig();
+      const diffCfgC = this.getDifficultyConfig();
       const bonusGold = stCfg.clearBonusGold || 180;
       const mult = stCfg.rewardMult || 1.0;
       const clearExp = (stCfg.clearExpBonus || 280) + Math.round(this.kills * 4 * mult);
       this.mode = "stageclear";
       if (SFX.stageClear) SFX.stageClear();
       else SFX.chestOpen();
-      const clrRes = window.SURV_STORAGE.recordStageClear(this.saveState, this.stageId, bonusGold, clearExp, this.level);
+      const clrRes = window.SURV_STORAGE.recordStageClear(this.saveState, this.stageId, bonusGold, clearExp, this.level, this.difficultyId);
       const timeInt = Math.floor(this.elapsed);
       const resRec = window.SURV_STORAGE.recordResult(this.saveState, this.kills, timeInt, this.level, this.runGold, 0);
       const unlockedStages = [...(clrRes.unlockedStages || []), ...(resRec.unlockedStages || [])];
@@ -1101,6 +1132,7 @@
       if (typeof this.cb.onStageClear === "function") {
         this.cb.onStageClear({
           stage: stCfg,
+          difficulty: diffCfgC,
           firstClear: clrRes.firstClear,
           bonusGold,
           accountExpGained: clearExp,
@@ -1292,6 +1324,9 @@
       if (this.renderer3d) this.renderer3d.camInitialized = false;
       this.facingAngle = -Math.PI * 0.5;
       this.facingLeft = false;
+      this.difficultyId = (window.SURV_STORAGE && window.SURV_STORAGE.sanitizeDifficultyId)
+        ? window.SURV_STORAGE.sanitizeDifficultyId(this.saveState && this.saveState.difficultyId)
+        : (this.difficultyId || "easy");
       this.maxHp = this.hero.maxHp + ps.hpBonus;
       this.hp = this.maxHp;
       this.energy = 100;
@@ -1423,7 +1458,9 @@
           }
         }
       } else {
-        const initCnt = Math.max(4, Math.floor(Number(scInit.initialEnemyCount) || 8));
+        const diffCfgInit = this.getDifficultyConfig();
+        const baseInitCnt = Math.max(4, Math.floor(Number(scInit.initialEnemyCount) || 8));
+        const initCnt = Math.max(4, Math.round(baseInitCnt * (Number(diffCfgInit.maxEnemiesMult) || 1.0)));
         let spawned = 0;
         for (let i = 0; i < 24 && spawned < initCnt; i += 1) {
           const ang = (Math.PI * 2 * i) / initCnt + (Math.random() - 0.5) * 0.3;
@@ -1456,6 +1493,7 @@
         savedAt: Date.now(),
         heroId: this.hero.id,
         stageId: this.stageId,
+        difficultyId: this.difficultyId || ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy"),
         cameraMode: this.cameraMode,
         cameraYaw: Number((this.cameraYaw || 0).toFixed(3)),
         camZoom: Number((this.camZoom || 1.0).toFixed(3)),
@@ -1538,10 +1576,14 @@
       }
       SFX.unlock();
 
-      // 영웅 & 스테이지 & 카메라 복원
+      // 영웅 & 스테이지 & 난이도 & 카메라 복원
       const foundHero = CFG.heroes.find((h) => h.id === run.heroId) || CFG.heroes[0];
       this.hero = foundHero;
       this.saveState.heroId = foundHero.id;
+      this.difficultyId = (window.SURV_STORAGE && window.SURV_STORAGE.sanitizeDifficultyId)
+        ? window.SURV_STORAGE.sanitizeDifficultyId(run.difficultyId || this.saveState.difficultyId)
+        : "normal";
+      this.saveState.difficultyId = this.difficultyId;
       const validIds = (CFG.stages || []).map((s) => s.id);
       this.stageId = validIds.includes(run.stageId) ? run.stageId : "goldmark";
       this.saveState.stageId = this.stageId;
@@ -1686,7 +1728,8 @@
           eliteRef: null,
         };
         if (def.type === "elite" && !done) {
-          const maxHp = (sm && sm.eliteMaxHp > 0) ? sm.eliteMaxHp : Math.round(780 * mult);
+          const diffCfgR = this.getDifficultyConfig();
+          const maxHp = (sm && sm.eliteMaxHp > 0) ? sm.eliteMaxHp : Math.round(780 * mult * (diffCfgR.enemyHpMult || 1.0));
           const curHp = (sm && sm.eliteHp > 0) ? Math.min(maxHp, sm.eliteHp) : maxHp;
           const elite = {
             x: pt.x,
@@ -1700,7 +1743,7 @@
             hp: curHp,
             maxHp,
             speed: 2.05,
-            damage: 250,
+            damage: Math.round(250 * (diffCfgR.enemyDmgMult || 1.0)),
             hitCd: 0,
             slowTimer: 0,
             hurtFlash: 0,
@@ -1895,13 +1938,16 @@
 
       const stCfg = this.getStageConfig();
       const diff = this.getArcDifficulty();
+      const diffCfg = this.getDifficultyConfig();
       const lvScale = this.getLevelScaling();
       const trait = stCfg.mobTrait || {};
       const stHpMult = (stCfg.enemyHpMult || 1.0) * (trait.hpBonus || 1.0);
       const stDmgMult = stCfg.enemyDmgMult || 1.0;
       const stSpdMult = trait.spdMult || 1.0;
-      const hp = Math.round(baseHp * wCfg.hpMult * stHpMult * diff.hpMult * lvScale.hpMult);
-      const finalDmg = Math.round(dmg * stDmgMult * diff.dmgMult * lvScale.dmgMult);
+      const dHpMult = Number(diffCfg.enemyHpMult) || 1.0;
+      const dDmgMult = Number(diffCfg.enemyDmgMult) || 1.0;
+      const hp = Math.round(baseHp * wCfg.hpMult * stHpMult * diff.hpMult * lvScale.hpMult * dHpMult);
+      const finalDmg = Math.round(dmg * stDmgMult * diff.dmgMult * lvScale.dmgMult * dDmgMult);
       const aggOnSpawn = !!(CFG && CFG.enemyAggro && CFG.enemyAggro.enabled);
       this.enemies.push({
         x: ent.x,
@@ -3877,17 +3923,21 @@
         this.missileCd = Math.max(0, this.missileCd - dtSec * fireRateMult);
       }
 
-      // 5) 웨이브 적 스폰 + 🎬 Phase B 시간 경과 난이도 + 📈 꼬룡이 레벨 연동 변종 확률 반영 (리젠 템포 Config 제어!)
+      // 5) 웨이브 적 스폰 + 🎬 Phase B 시간 경과 난이도 + 🎚️ 선택 난이도 배율 + 📈 꼬룡이 레벨 연동!
       const wCfg = CFG.waves[this.waveIdx] || CFG.waves[0];
       const arcCfgNow = this.getArcConfig();
       const arcDiff = this.getArcDifficulty();
+      const diffCfgS = this.getDifficultyConfig();
       const lvScale = this.getLevelScaling();
       const stTrait = (this.getStageConfig().mobTrait) || {};
-      const maxAliveNow = Math.min(arcDiff.maxAliveCap, wCfg.maxAlive + arcDiff.maxAliveBonus);
-      const minSpawnIv = Math.max(0.35, Number(arcCfgNow.minSpawnIntervalSec) || 0.68);
+      const maxEnMult = Math.max(0.25, Number(diffCfgS.maxEnemiesMult) || 1.0);
+      const spawnSpdMult = Math.max(0.25, Number(diffCfgS.spawnSpeedMult) || 1.0);
+      const capWithDiff = Math.max(8, Math.round(arcDiff.maxAliveCap * maxEnMult));
+      const maxAliveNow = Math.min(capWithDiff, Math.max(6, Math.round((wCfg.maxAlive + arcDiff.maxAliveBonus) * maxEnMult)));
+      const minSpawnIv = Math.max(0.32, (Number(arcCfgNow.minSpawnIntervalSec) || 0.50) / spawnSpdMult);
       this.spawnTimer -= dtSec;
       if (this.spawnTimer <= 0 && this.enemies.length < maxAliveNow) {
-        this.spawnTimer = Math.max(minSpawnIv, wCfg.spawnInterval * arcDiff.spawnIntervalMult);
+        this.spawnTimer = Math.max(minSpawnIv, (wCfg.spawnInterval * arcDiff.spawnIntervalMult) / spawnSpdMult);
         const dashP = Math.min(0.36, wCfg.dashChance + (stTrait.dashBonus || 0) + lvScale.specialBonus * 0.45);
         const sniperP = Math.min(0.32, wCfg.sniperChance + (stTrait.sniperBonus || 0) + lvScale.specialBonus * 0.35);
         const r = Math.random();
@@ -4178,7 +4228,7 @@
         } else if (e.isBoss) {
           // 👑 명소별 진짜 다른 보스 시그니처 AI! (물소 돌진 / 크라켄 촉수 휘두르기 / 드래곤 브레스 등 8종 고유 패턴!)
           const arch = e.bossArchetype || "yeti_avalanche";
-          const bDmg = Math.max(180, Math.round(e.damage * 0.72));
+          const bDmg = Math.max(80, Math.round(e.damage * 0.72));
 
           // 진행 중인 특수 상태 처리 (돌진 / 브레스 스위핑 / 촉수 휩쓸기 / 사자 점프)
           if (e.aiState === "windup") {
@@ -4496,12 +4546,13 @@
             }
             this.grantExp(g.val);
           } else if (g.kind === "medkit") {
-            this.hp = Math.min(this.maxHp, this.hp + g.val);
+            const healAmt = g.val;
+            this.hp = Math.min(this.maxHp, this.hp + healAmt);
             if (this.hasRelic("gold_vamp")) this.addFever(10);
             SFX.heal();
             const foods = this.getStageConfig().foodDrops || [{ icon: "🍜", name: "쌀국수" }];
             const food = foods[Math.floor(Math.random() * foods.length)];
-            this.pushFloatText(this.px, this.py - 50, `${food.icon} ${food.name}! +${g.val}`, "#86efac", { life: 1.15, big: true });
+            this.pushFloatText(this.px, this.py - 50, `${food.icon} ${food.name}! +${healAmt}`, "#86efac", { life: 1.15, big: true });
           } else if (g.kind === "magnet") {
             SFX.levelUp();
             this.gems.forEach((x) => { if (x.kind === "exp" || x.kind === "coin") x.magnetPull = true; });
@@ -6122,6 +6173,22 @@
         runGold: this.runGold,
         elapsed: Math.floor(this.elapsed),
         wave: this.waveIdx + 1,
+        difficulty: (() => {
+          const d = this.getDifficultyConfig();
+          return {
+            id: d.id,
+            icon: d.icon,
+            name: d.name,
+            shortName: d.shortName,
+            subLabel: d.subLabel,
+            stars: d.stars,
+            color: d.color,
+            spawnSpeedMult: d.spawnSpeedMult,
+            maxEnemiesMult: d.maxEnemiesMult,
+            enemyHpMult: d.enemyHpMult,
+            enemyDmgMult: d.enemyDmgMult,
+          };
+        })(),
         weaponEvolved: this.weaponEvolved,
         fever: Math.round(this.fever || 0),
         feverTimer: Number((this.feverTimer || 0).toFixed(1)),
@@ -6170,6 +6237,8 @@
         mode: this.mode,
         cameraMode: this.cameraMode,
         stageId: this.stageId,
+        difficultyId: this.difficultyId || ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy"),
+        difficulty: this.getDifficultyConfig(),
         stagePhase: this.stagePhase,
         missionsDone: this.missions ? this.missions.filter((m) => m.done).length : 0,
         missionsTotal: this.missions ? this.missions.length : 0,

@@ -333,6 +333,56 @@
       ],
     },
 
+    // ===== 🎚️ 난이도 선택 시스템 (🐣🐣 아기 모드 · 🐥🐥 보통 · 🦖🦖 용사 모드) =====
+    // ※ 바뀌는 건 오직 4가지 배율(스폰속도, 동시적수상한, 적체력, 적데미지)만! 맵·무기·구조는 100% 동일!
+    difficulties: {
+      defaultId: "easy",              // 기본값: 처음 켜면 쉬운 쪽 (🐣🐣 아기 모드) — "easy" | "normal" | "hard"
+      list: [
+        {
+          id: "easy",
+          icon: "🐣🐣",
+          name: "아기 모드",
+          shortName: "🐣🐣아기",
+          subLabel: "쉬움",
+          stars: "⭐",
+          color: "#4ade80",
+          desc: "적이 천천히 적게 나오고 약해요! 6세+ 어린이·입문자 추천!",
+          spawnSpeedMult: 0.70,       // 스폰속도 배율 (0.70 = 30% 느리게 리젠)
+          maxEnemiesMult: 0.65,       // 동시적수상한 배율 (0.65 = 화면 동시 적 수 적게)
+          enemyHpMult: 0.65,          // 적체력 배율 (0.65 = 적 HP 65%)
+          enemyDmgMult: 0.60,         // 적데미지 배율 (0.60 = 적 공격력 60%)
+        },
+        {
+          id: "normal",
+          icon: "🐥🐥",
+          name: "보통",
+          shortName: "🐥🐥보통",
+          subLabel: "중간",
+          stars: "⭐⭐",
+          color: "#facc15",
+          desc: "적당한 속도와 수로 신나게 카이팅하는 표준 밸런스!",
+          spawnSpeedMult: 1.00,       // 스폰속도 배율 (표준 1.0배)
+          maxEnemiesMult: 1.00,       // 동시적수상한 배율 (표준 1.0배)
+          enemyHpMult: 1.00,          // 적체력 배율 (표준 1.0배)
+          enemyDmgMult: 1.00,         // 적데미지 배율 (표준 1.0배)
+        },
+        {
+          id: "hard",
+          icon: "🦖🦖",
+          name: "용사 모드",
+          shortName: "🦖🦖용사",
+          subLabel: "어려움",
+          stars: "⭐⭐⭐",
+          color: "#f87171",
+          desc: "강한 적들이 빠르게 대군단으로 몰려와요! 짜릿한 도전!",
+          spawnSpeedMult: 1.28,       // 스폰속도 배율 (1.28 = 28% 빠르게 리젠)
+          maxEnemiesMult: 1.25,       // 동시적수상한 배율 (1.25 = 동시 적 수 +25%)
+          enemyHpMult: 1.40,          // 적체력 배율 (1.40 = 적 HP 140%)
+          enemyDmgMult: 1.35,         // 적데미지 배율 (1.35 = 적 공격력 135%)
+        },
+      ],
+    },
+
     // ===== 🗺️ 적 추적 / 구역 어그로 Config (기본값: 다 몰림 유지 = 뱀서 카이팅 핵심!) =====
     enemyAggro: {
       enabled: false,                    // ★ 기본 OFF: 전방위 추적 유지 → 카이팅 + 떼로 쓸어담기 쾌감 보존! (필요시 true로 실험 가능)

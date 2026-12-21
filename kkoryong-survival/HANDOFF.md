@@ -1,7 +1,7 @@
 # 🤝 꼬룡이 서바이벌! — 인계 문서 (`HANDOFF.md`)
 
-> 최종 갱신: 2026-12-21 09:03 (UTC+7)
-> 현재 상태: **V28 카이팅 몰이 보존 + 초반 완만→후반 54마리 대군단 리젠 커브 · 이벤트 카드 · 스킬 변화/빌드 현황 UI 완료 (GitHub Pages 배포)**
+> 최종 갱신: 2026-12-21 09:23 (UTC+7)
+> 현재 상태: **난이도 선택 시스템 (🐣🐣 아기 모드 / 🐥🐥 보통 / 🦖🦖 용사 모드 · 4배율 전용 · 키즈 직관 UX) + 헤드리스 QA & 스크린샷 검수 완료 (로컬 반영 · 미커밋)**
 
 ---
 
@@ -198,6 +198,24 @@
 - **초반 완만 → 후반 대군단 커브 + 상한 (`waves` / `runArc`)**: Wave 1 `1.25s (max 20)` → Wave 2 `0.92s (32)` → Wave 3 `0.80s (40)` → Wave 4 `0.66s (48)` → Wave 5 `0.68s (54)`, 최소 스폰 하한 `0.50s`, 총 상한 `54`마리.
 - **성의 있는 이벤트 카드 (`fieldEvents` + `#event-card-hud`)**: 황금 공중 보급 / 황금 오리 행진 / 12초 별빛 피버 타임(골드·EXP 2배 + 공속 +25% + 보너스 적 5마리).
 - **스킬 설명 + 변화 확인 (`#levelup-modal` + `#build-modal`)**: 발동 방식 태그 + `Before → After (+Δ)` 변화 박스 + 상단 내 현재 스탯 칩 + HUD `📋` 버튼으로 전투 중 언제든 내 8종 스탯·보유 스킬·다음 레벨 변화 확인.
+
+## 9.12 난이도 선택 시스템 — 🐣🐣 아기 모드 / 🐥🐥 보통 / 🦖🦖 용사 모드 (`2026-12-21`, 로컬 반영 · 미커밋)
+- **사전 백업**: `_backups\pre_difficulty_kids_v2_20261221` (1차 백업: `_backups\pre_difficulty_system_20261221`)
+- **원칙**: 바뀌는 건 오직 **스폰속도(`spawnSpeedMult`) · 동시적수상한(`maxEnemiesMult`) · 적체력(`enemyHpMult`) · 적데미지(`enemyDmgMult`)** 4가지 배율만! 맵·무기·플레이어 체력·회복·보상·게임 구조 100% 동일.
+- **Config (`src/config.js` → `SURV_CONFIG.difficulties`)**: `defaultId: "easy"` (처음 켜면 쉬운 쪽 기본값)
+  - `easy` (🐣🐣 **아기 모드 · 쉬움**, ⭐, 초록): `spawnSpeedMult: 0.70`, `maxEnemiesMult: 0.65`, `enemyHpMult: 0.65`, `enemyDmgMult: 0.60`.
+  - `normal` (🐥🐥 **보통 · 중간**, ⭐⭐, 노랑): 전 항목 `1.00` (V28 카이팅 + 54마리 커브 기준).
+  - `hard` (🦖🦖 **용사 모드 · 어려움**, ⭐⭐⭐, 빨강): `spawnSpeedMult: 1.28`, `maxEnemiesMult: 1.25`, `enemyHpMult: 1.40`, `enemyDmgMult: 1.35`.
+- **키즈 직관 UX & 저장 연동**:
+  - `index.html` / `styles.css` / `src/ui.js`: 로비(`#diff-grid`) + 스테이지 시작 직전 인트로 화면(`#intro-diff-grid`) 양쪽에 큰 아이콘·초록/노랑/빨강 색·별 개수(`⭐`/`⭐⭐`/`⭐⭐⭐`) 3버튼 배치(글 못 읽는 6세+ 어린이도 즉시 선택, 모바일 가로 844×390 무클리핑), 전투 HUD `#hud-wave` 뱃지(`ST.1 · W1 · 🐣🐣아기`).
+  - `src/storage.js` / `src/engine.js`: `saveState.difficultyId`, `saveState.stageBestDiff`, `activeRun.difficultyId` 영구 저장(기존 세이브 100% 호환), 일반·엘리트·미니보스·보스 HP/데미지 및 초기 적 수·스폰 간격·동시 적 상한 4종만 스케일.
+- **헤드리스 QA 검증 (`ALL_KIDS_DIFFICULTY_QA_PASSED`)**:
+  - 기본값 `easy` (`🐣🐣 아기 모드`), 스테이지 시작 화면에서 `hard` 선택 후 리로드 시 `hard` 영구 복원 통과.
+  - 실측 비교 (플레이어 `maxHp` 전원 `4800` 동일, 처치 루프 정상):
+    - `easy`: 초기 적 `5` / 15초 스폰 `9` / W2 동시 상한 `21` / 적 HP `78` / 적 공 `99`
+    - `normal`: 초기 적 `8` / 15초 스폰 `12` / W2 동시 상한 `33` / 적 HP `120` / 적 공 `165`
+    - `hard`: 초기 적 `10` / 15초 스폰 `15` / W2 동시 상한 `41` / 적 HP `168` / 적 공 `223`
+  - 콘솔/페이지/네트워크 에러 **`0`건**, 데스크톱 로비·스테이지 시작 화면·전투 HUD·모바일 가로(844×390) 4장 스크린샷 육안 검수 완료.
 
 ---
 

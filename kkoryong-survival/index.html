@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=28" />
+  <link rel="stylesheet" href="styles.css?v=29" />
 </head>
 <body>
 <div id="app-stage" class="app-stage">
@@ -197,6 +197,9 @@
       <div id="stage-grid" class="stage-toggle-bar is-3col" role="group" aria-label="전투 지역 선택"></div>
       <div id="stage-desc" class="stage-desc"></div>
 
+      <div id="diff-grid" class="diff-toggle-bar" role="group" aria-label="난이도 선택"></div>
+      <div id="diff-desc" class="diff-desc"></div>
+
       <div class="cam-toggle-bar" role="group" aria-label="카메라 각도 선택">
         <button id="cam-opt-vamp" class="cam-opt-btn is-active" type="button">⚔️ 3D 뱀서뷰 (58°)</button>
         <button id="cam-opt-tps" class="cam-opt-btn" type="button">🚶 3D 백뷰 (28°)</button>
@@ -369,6 +372,11 @@
           <div id="edu-boss-hint" class="edu-boss-hint">🦁 사자춤 3연속 점프 스매시!</div>
         </div>
       </div>
+      <div class="intro-diff-wrap">
+        <div class="intro-diff-hdr">🎚️ 난이도 고르기 (아이콘·색으로 바로 선택!)</div>
+        <div id="intro-diff-grid" class="diff-toggle-bar is-intro" role="group" aria-label="스테이지 시작 난이도 선택"></div>
+        <div id="intro-diff-desc" class="diff-desc is-intro"></div>
+      </div>
       <button id="btn-edu-go" class="btn-start-big" type="button">🚀 신나게 탐험 출발!!</button>
     </div>
   </div>
@@ -395,11 +403,11 @@
 
 </div>
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=28"></script>
-  <script src="src/storage.js?v=28"></script>
-  <script src="src/sfx.js?v=28"></script>
-  <script src="src/renderer3d.js?v=28"></script>
-  <script src="src/engine.js?v=28"></script>
-  <script src="src/ui.js?v=28"></script>
+  <script src="src/config.js?v=29"></script>
+  <script src="src/storage.js?v=29"></script>
+  <script src="src/sfx.js?v=29"></script>
+  <script src="src/renderer3d.js?v=29"></script>
+  <script src="src/engine.js?v=29"></script>
+  <script src="src/ui.js?v=29"></script>
 </body>
 </html>

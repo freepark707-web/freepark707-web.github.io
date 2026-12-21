@@ -80,6 +80,22 @@
     return { unlocked, levels, equipped, equipSlots };
   }
 
+  function sanitizeDifficultyId(rawId) {
+    const diffRoot = (CFG && CFG.difficulties) || {};
+    const list = Array.isArray(diffRoot.list) ? diffRoot.list : [];
+    if (list.some((d) => d.id === rawId)) return rawId;
+    return diffRoot.defaultId || "easy";
+  }
+
+  function getDifficultyCfg(diffId) {
+    const diffRoot = (CFG && CFG.difficulties) || {};
+    const list = Array.isArray(diffRoot.list) ? diffRoot.list : [];
+    return list.find((d) => d.id === diffId)
+      || list.find((d) => d.id === (diffRoot.defaultId || "easy"))
+      || list[0]
+      || { id: "normal", icon: "🐥🐥", name: "보통", shortName: "🐥🐥보통", subLabel: "중간", stars: "⭐⭐", color: "#facc15", spawnSpeedMult: 1, maxEnemiesMult: 1, enemyHpMult: 1, enemyDmgMult: 1 };
+  }
+
   function createDefault() {
     return {
       version: 13,
@@ -92,9 +108,11 @@
       gold: 0,
       heroId: "kkoryong",
       stageId: "goldmark",
+      difficultyId: sanitizeDifficultyId(null),
       cameraMode: "vamp3d",
       lang: "ko",
       clearedStages: {},
+      stageBestDiff: {},
       unlockedStages: { goldmark: true },
       permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0, fever: 0, greed: 0 },
       pets: createDefaultPets(),
@@ -206,6 +224,7 @@
       savedAt: Math.max(0, Number(raw.savedAt) || Date.now()),
       heroId: validHero,
       stageId: validStage,
+      difficultyId: sanitizeDifficultyId(raw.difficultyId),
       cameraMode: validCam,
       cameraYaw: Number(raw.cameraYaw) || 0,
       camZoom: Math.max(0.75, Math.min(1.42, Number(raw.camZoom) || 1.0)),
@@ -296,6 +315,12 @@
         if (raw.claimedQuests[k]) cq[k] = true;
       });
     }
+    const sbd = {};
+    if (raw.stageBestDiff && typeof raw.stageBestDiff === "object") {
+      Object.keys(raw.stageBestDiff).forEach((k) => {
+        sbd[k] = sanitizeDifficultyId(raw.stageBestDiff[k]);
+      });
+    }
     const st = {
       version: 13,
       savedAt: Math.max(0, Number(raw.savedAt) || 0),
@@ -307,9 +332,11 @@
       gold: Math.max(0, Math.floor(Number(raw.gold) || 0)),
       heroId: validHero,
       stageId: validStage,
+      difficultyId: sanitizeDifficultyId(raw.difficultyId),
       cameraMode: validCam,
       lang: validLang,
       clearedStages: cs,
+      stageBestDiff: sbd,
       unlockedStages: us,
       permUpgrades: {
         atk: Math.max(0, Math.min(10, Math.floor(Number(pu.atk) || 0))),
@@ -443,12 +470,19 @@
     return { state: st, isNewBest, ...prog };
   }
 
-  function recordStageClear(st, stageId, bonusGold = 0, bonusAccountExp = 0, runLevel = 1) {
+  function recordStageClear(st, stageId, bonusGold = 0, bonusAccountExp = 0, runLevel = 1, diffId = null) {
     if (!st.clearedStages || typeof st.clearedStages !== "object") st.clearedStages = {};
+    if (!st.stageBestDiff || typeof st.stageBestDiff !== "object") st.stageBestDiff = {};
     if (!st.unlockedStages || typeof st.unlockedStages !== "object") st.unlockedStages = { goldmark: true };
     const prevUnlocked = new Set((CFG.stages || []).filter((s) => isStageUnlocked(st, s)).map((s) => s.id));
     const firstClear = !st.clearedStages[stageId];
     st.clearedStages[stageId] = (st.clearedStages[stageId] || 0) + 1;
+    const rankOrder = { easy: 1, normal: 2, hard: 3 };
+    const curDiff = sanitizeDifficultyId(diffId || st.difficultyId);
+    const prevBest = st.stageBestDiff[stageId];
+    if (!prevBest || (rankOrder[curDiff] || 0) >= (rankOrder[prevBest] || 0)) {
+      st.stageBestDiff[stageId] = curDiff;
+    }
     // 🔓 Phase B: 스테이지 클리어 시 다음 명소 즉시 해금 + 다음 스테이지 권장 레벨 최소 보장!
     const stCfg = (CFG.stages || []).find((s) => s.id === stageId);
     let minNextLv = 1;
@@ -653,6 +687,8 @@
     buyPermUpgrade,
     getPetCfg,
     getPetUpgradeCost,
+    getDifficultyCfg,
+    sanitizeDifficultyId,
     expandPetSlot,
     unlockPet,
     upgradePet,

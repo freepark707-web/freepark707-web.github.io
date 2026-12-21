@@ -1,7 +1,7 @@
 # 📜 꼬룡이 서바이벌! (Kkoryong Survival) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_survival`
-> 마지막 갱신: 2026-12-21 (V27 적 리젠 완화 · 구역 어그로 AI · 이벤트 카드 · 스킬 변화/빌드 현황 UI 완료)
+> 마지막 갱신: 2026-12-21 (난이도 선택 시스템 3단계 쉬움/보통/어려움 완료 · V28 카이팅 커브 보존)
 
 ---
 
@@ -109,3 +109,15 @@
 - **스킬 상세 설명 & 변화 확인**:
   - 레벨업 카드마다 발동 방식(`🤖 자동 공격` / `👆 버튼 발사` / `🪐 상시 회전` / `✨ 상시 패시브`) + `Before → After (+Δ)` 변화 표 + 상단 내 현재 스탯 칩.
   - HUD 우상단 `📋` 버튼 → 일시정지 `#build-modal`(내 8종 스탯 + 보유 스킬 현재/다음 레벨 변화 + 유물/펫 전체 확인).
+
+## 16. 난이도 선택 시스템 — 🐣🐣 아기 모드 / 🐥🐥 보통 / 🦖🦖 용사 모드 (`2026-12-21`)
+- **사전 백업 경로**: `_backups\pre_difficulty_kids_v2_20261221` (1차 백업: `_backups\pre_difficulty_system_20261221`)
+- **원칙 (숫자 4종만 스케일, 맵·무기·플레이어·보상·구조는 100% 동일)**:
+  - 오직 `spawnSpeedMult`(스폰속도), `maxEnemiesMult`(동시적수상한), `enemyHpMult`(적체력), `enemyDmgMult`(적데미지) 4가지만 난이도별 배율로 스케일한다.
+- **Config 중심 설계 (`SURV_CONFIG.difficulties`)**: `defaultId: "easy"` (처음 켜면 쉬운 쪽 기본값), `list` 3단계 배수 테이블 일괄 관리:
+  1. `easy` (🐣🐣 **아기 모드 · 쉬움** · ⭐ · 초록): `spawnSpeedMult: 0.70`, `maxEnemiesMult: 0.65`, `enemyHpMult: 0.65`, `enemyDmgMult: 0.60`.
+  2. `normal` (🐥🐥 **보통 · 중간** · ⭐⭐ · 노랑): 전 항목 `1.00` (V28 카이팅 몰이 + 초반 완만 → 후반 54마리 대군단 표준 커브).
+  3. `hard` (🦖🦖 **용사 모드 · 어려움** · ⭐⭐⭐ · 빨강): `spawnSpeedMult: 1.28`, `maxEnemiesMult: 1.25`, `enemyHpMult: 1.40`, `enemyDmgMult: 1.35`.
+- **키즈 직관 UX (6세+ 글 못 읽어도 선택 가능)**:
+  - 로비(`#diff-grid`) + 스테이지 시작 직전 화면(`#intro-diff-grid`) 양쪽에 큰 아이콘(`🐣🐣`/`🐥🐥`/`🦖🦖`) + 신호등 색(초록/노랑/빨강) + 별 개수(`⭐`/`⭐⭐`/`⭐⭐⭐`) 3버튼 배치 및 실시간 동기화.
+- **저장 & 이어하기 호환 (`src/storage.js`)**: `saveState.difficultyId` 영구 저장, `saveState.stageBestDiff[stageId]` 최고 클리어 난이도 기록, `activeRun.difficultyId` 중간 저장·이어하기 보존 (기존 세이브 100% 하위 호환).
