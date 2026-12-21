@@ -39,109 +39,25 @@
 
   function makeSkyTexture(isHanoi, lp) {
     const c = document.createElement("canvas");
-    c.width = 512; c.height = 512;
+    c.width = 64; c.height = 512;
     const ctx = c.getContext("2d");
     const g = ctx.createLinearGradient(0, 0, 0, 512);
     if (isHanoi) {
-      g.addColorStop(0.0, lp.skyTop || "#1d6fb8");
-      g.addColorStop(0.28, lp.skyMid || "#5bb5e8");
-      g.addColorStop(0.56, "#bae6fd");
-      g.addColorStop(0.76, lp.skyHorizon || "#fcecc9");
-      g.addColorStop(0.90, lp.skyGlow || "#fde68a");
+      g.addColorStop(0.0, lp.skyTop || "#0284c7");
+      g.addColorStop(0.32, lp.skyMid || "#38bdf8");
+      g.addColorStop(0.62, "#bae6fd");
+      g.addColorStop(0.80, lp.skyHorizon || "#fef3c7");
+      g.addColorStop(0.92, lp.skyGlow || "#fde68a");
       g.addColorStop(1.0, "#f5d0a9");
     } else {
       g.addColorStop(0.0, "#0ea5e9");
-      g.addColorStop(0.40, "#7dd3fc");
-      g.addColorStop(0.74, "#e0f2fe");
+      g.addColorStop(0.42, "#7dd3fc");
+      g.addColorStop(0.76, "#e0f2fe");
       g.addColorStop(1.0, "#bbf7d0");
     }
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 512);
-
-    // 따뜻한 태양 산란 광륜 (지평선 근처에 은은한 황금빛 대기 산란!)
-    const sunG = ctx.createRadialGradient(138, 355, 12, 138, 355, 175);
-    sunG.addColorStop(0, "rgba(255, 251, 224, 0.55)");
-    sunG.addColorStop(0.45, "rgba(254, 240, 178, 0.22)");
-    sunG.addColorStop(1, "rgba(254, 240, 178, 0.0)");
-    ctx.fillStyle = sunG;
-    ctx.fillRect(0, 0, 512, 512);
-
-    // 페인터리 권운(부드러운 구름 띠 — 평평한 단색 하늘 완전 탈피!)
-    ctx.save();
-    for (let i = 0; i < 16; i += 1) {
-      const cx = (i * 97 + 42) % 512;
-      const cy = 115 + (i % 5) * 42;
-      const rx = 46 + (i % 4) * 26;
-      const ry = 7 + (i % 3) * 4;
-      const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
-      cg.addColorStop(0, "rgba(255, 253, 246, 0.34)");
-      cg.addColorStop(0.55, "rgba(255, 250, 238, 0.14)");
-      cg.addColorStop(1, "rgba(255, 250, 238, 0.0)");
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
+    ctx.fillRect(0, 0, 64, 512);
     return new THREE.CanvasTexture(c);
-  }
-
-  // ★ 주요 3D 모델 모서리를 부드럽게 다듬어 하이라이트를 살리는 베벨 박스 지오메트리 헬퍼!
-  function createBeveledBoxGeo(w, h, d, radius = 0.08, bevel = 0.05) {
-    if (!THREE.ExtrudeGeometry) return new THREE.BoxGeometry(w, h, d);
-    const r = Math.min(radius, w * 0.24, h * 0.24);
-    const b = Math.min(bevel, d * 0.24, r);
-    const innerW = Math.max(0.02, w - b * 2);
-    const innerH = Math.max(0.02, h - b * 2);
-    const innerD = Math.max(0.02, d - b * 2);
-    const hw = innerW * 0.5;
-    const hh = innerH * 0.5;
-    const cr = Math.min(r, hw * 0.8, hh * 0.8);
-
-    const shape = new THREE.Shape();
-    shape.moveTo(-hw + cr, -hh);
-    shape.lineTo(hw - cr, -hh);
-    shape.quadraticCurveTo(hw, -hh, hw, -hh + cr);
-    shape.lineTo(hw, hh - cr);
-    shape.quadraticCurveTo(hw, hh, hw - cr, hh);
-    shape.lineTo(-hw + cr, hh);
-    shape.quadraticCurveTo(-hw, hh, -hw, hh - cr);
-    shape.lineTo(-hw, -hh + cr);
-    shape.quadraticCurveTo(-hw, -hh, -hw + cr, -hh);
-
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: innerD,
-      bevelEnabled: true,
-      bevelSegments: 2,
-      steps: 1,
-      bevelSize: b,
-      bevelThickness: b,
-      curveSegments: 4,
-    });
-    geo.center();
-    geo.computeVertexNormals();
-    // 6면 모두 텍스처(아이템 박스 ?, 카트 스트라이프)가 또렷하게 매핑되도록 노멀 기반 박스-트라이플래너 UV 적용!
-    const pos = geo.attributes.position;
-    const nrm = geo.attributes.normal;
-    const uv = geo.attributes.uv;
-    if (pos && nrm && uv) {
-      const sw = Math.max(0.01, w);
-      const sh = Math.max(0.01, h);
-      const sd = Math.max(0.01, d);
-      for (let i = 0; i < pos.count; i += 1) {
-        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-        const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i)), az = Math.abs(nrm.getZ(i));
-        if (ay >= ax && ay >= az) {
-          uv.setXY(i, px / sw + 0.5, pz / sd + 0.5);
-        } else if (ax >= ay && ax >= az) {
-          uv.setXY(i, pz / sd + 0.5, py / sh + 0.5);
-        } else {
-          uv.setXY(i, px / sw + 0.5, py / sh + 0.5);
-        }
-      }
-      uv.needsUpdate = true;
-    }
-    return geo;
   }
 
   function makeSunHaloTexture(colorHex) {
@@ -884,32 +800,28 @@
         }
         this.scene = new THREE.Scene();
         this.scene.background = new THREE.Color("#93c5fd");
-        this.scene.fog = new THREE.FogExp2("#d6eaf8", 0.0021);
+        this.scene.fog = new THREE.Fog("#cfe8ff", 155, 510);
 
         this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.4, 760);
 
-        // ★ 프리미엄 4점 조명 (방향광 태양 + 앰비언트 + 헤미스피어 + 호수 청량 림라이트)
-        this.ambientLight = new THREE.AmbientLight("#fff4e0", 0.26);
-        this.scene.add(this.ambientLight);
-
-        this.hemiLight = new THREE.HemisphereLight("#d6eeff", "#5c6e4b", 0.68);
+        // ★ 프리미엄 3점 조명 (따뜻한 하노이 태양 + 하늘/잔디 반사 헤미스피어 + 호수 청량 림라이트)
+        this.hemiLight = new THREE.HemisphereLight("#d8f0ff", "#4f6d4a", 0.78);
         this.scene.add(this.hemiLight);
 
-        this.sunLight = new THREE.DirectionalLight("#ffe8bf", 1.44);
-        this.sunLight.position.set(48, 74, 34);
+        this.sunLight = new THREE.DirectionalLight("#fff1d6", 1.32);
+        this.sunLight.position.set(46, 78, 36);
         this.sunTarget = new THREE.Object3D();
         this.scene.add(this.sunTarget);
         this.sunLight.target = this.sunTarget;
         this.scene.add(this.sunLight);
 
-        this.rimLight = new THREE.DirectionalLight("#7dd3fc", 0.42);
+        this.rimLight = new THREE.DirectionalLight("#7dd3fc", 0.36);
         this.rimLight.position.set(-95, 55, -110);
         this.scene.add(this.rimLight);
 
         this.shadowTex = makeShadowTexture();
         this.starTex = makeStarSpriteTexture();
         this.sweatTex = makeSweatSpriteTexture();
-        this.postfx = window.DrawKartPostFX ? new window.DrawKartPostFX(this.renderer, this.cfg) : null;
         this.ready = true;
         this.resize();
       } catch (_err) {
@@ -921,51 +833,30 @@
       if (!this.ready) return;
       const g = (this.cfg && this.cfg.graphics) || {};
       const low = this._isLowSpec();
-      const isMed = !low && g.detailLevel === "medium";
       const lp = getLightingPreset(this.cfg);
-      const ov = g.lightingOverrides || {};
 
-      // DPR 최적화 (폰 저사양: 1.25 / 중화질: 1.5 / 고화질: 1.75 상한)
-      const maxDpr = low
-        ? (Number(g.maxDprLow) || 1.25)
-        : (isMed ? Math.min(1.5, Number(g.maxDprHigh) || 1.75) : (Number(g.maxDprHigh) || 1.75));
-      this._currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      this.renderer.setPixelRatio(this._currentDpr);
+      // DPR 최적화 (폰 저사양 모드: 1.25 상한 / 고화질: 2.0 상한)
+      const maxDpr = low ? (Number(g.maxDprLow) || 1.25) : (Number(g.maxDprHigh) || 2.0);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
 
-      // 톤매핑 & 4점 조명(방향광 + 앰비언트 + 헤미스피어 + 림라이트) 반영
-      const pf = g.postfx || {};
-      const exp = typeof pf.toneMappingExposure === "number" ? pf.toneMappingExposure : (Number(lp.toneMappingExposure) || 1.12);
+      // 톤매핑 & 조명 프리셋 반영
       if (typeof this.renderer.toneMappingExposure === "number") {
-        this.renderer.toneMappingExposure = exp;
+        this.renderer.toneMappingExposure = Number(lp.toneMappingExposure) || 1.08;
       }
-      if (this.ambientLight) {
-        this.ambientLight.color.set(ov.ambientColor || lp.ambientColor || "#fff4e0");
-        this.ambientLight.intensity = typeof ov.ambientIntensity === "number" ? ov.ambientIntensity : (typeof lp.ambientIntensity === "number" ? lp.ambientIntensity : 0.26);
-      }
-      this.hemiLight.color.set(ov.hemiSkyColor || lp.hemiSkyColor || "#d6eeff");
-      this.hemiLight.groundColor.set(ov.hemiGroundColor || lp.hemiGroundColor || "#5c6e4b");
-      this.hemiLight.intensity = typeof ov.hemiIntensity === "number" ? ov.hemiIntensity : (Number(lp.hemiIntensity) || 0.68);
-      this.sunLight.color.set(ov.sunColor || lp.sunColor || "#ffe8bf");
-      this.sunLight.intensity = typeof ov.sunIntensity === "number" ? ov.sunIntensity : (Number(lp.sunIntensity) || 1.44);
+      this.hemiLight.color.set(lp.hemiSkyColor || "#d8f0ff");
+      this.hemiLight.groundColor.set(lp.hemiGroundColor || "#4f6d4a");
+      this.hemiLight.intensity = Number(lp.hemiIntensity) || 0.78;
+      this.sunLight.color.set(lp.sunColor || "#fff1d6");
+      this.sunLight.intensity = Number(lp.sunIntensity) || 1.32;
       this.rimLight.color.set(lp.rimColor || "#7dd3fc");
-      this.rimLight.intensity = Number(lp.rimIntensity) || 0.42;
+      this.rimLight.intensity = Number(lp.rimIntensity) || 0.36;
 
-      // ★ 대기 거리 안개 (Exp2 부드러운 깊이감 / Linear 선택 가능)
-      const fCfg = g.fog || {};
-      const fogCol = fCfg.color || lp.fogColor || "#d6eaf8";
-      this.scene.background.set(fogCol);
-      if (fCfg.enabled === false) {
-        this.scene.fog = null;
-      } else if ((fCfg.mode || "exp2") === "exp2" && THREE.FogExp2) {
-        const dens = typeof fCfg.density === "number" ? fCfg.density : (Number(lp.fogDensity) || 0.0021);
-        this.scene.fog = new THREE.FogExp2(fogCol, dens);
-      } else {
-        const near = typeof fCfg.near === "number" ? fCfg.near : (Number(lp.fogNear) || 140);
-        const far = typeof fCfg.far === "number" ? fCfg.far : (Number(lp.fogFar) || 490);
-        this.scene.fog = new THREE.Fog(fogCol, near, far);
-      }
+      this.scene.background.set(lp.fogColor || "#cfe8ff");
+      this.scene.fog.color.set(lp.fogColor || "#cfe8ff");
+      this.scene.fog.near = Number(lp.fogNear) || 155;
+      this.scene.fog.far = Number(lp.fogFar) || 510;
 
-      // 실시간 소프트 그림자 ON/OFF & 해상도 (고화질 1024 / 중화질 512 / 저사양 OFF)
+      // 실시간 소프트 그림자 ON/OFF (저사양 시 자동 OFF)
       const wantShadows = !low && g.shadowsEnabled !== false;
       this.shadowsActive = wantShadows;
       if (this.renderer.shadowMap) {
@@ -974,26 +865,16 @@
       }
       this.sunLight.castShadow = wantShadows;
       if (wantShadows && this.sunLight.shadow) {
-        const baseSz = Number(g.shadowMapSize) || 1024;
-        const mapSz = isMed ? Math.min(512, baseSz) : baseSz;
-        const half = Number(g.shadowFrustumHalf) || 58;
-        if (this.sunLight.shadow.mapSize.x !== mapSz || this.sunLight.shadow.mapSize.y !== mapSz) {
-          this.sunLight.shadow.mapSize.set(mapSz, mapSz);
-          if (this.sunLight.shadow.map) {
-            this.sunLight.shadow.map.dispose();
-            this.sunLight.shadow.map = null;
-          }
-        }
+        const mapSz = Number(g.shadowMapSize) || 1024;
+        const half = Number(g.shadowFrustumHalf) || 52;
+        this.sunLight.shadow.mapSize.set(mapSz, mapSz);
         this.sunLight.shadow.camera.near = 6;
-        this.sunLight.shadow.camera.far = 220;
+        this.sunLight.shadow.camera.far = 210;
         this.sunLight.shadow.camera.left = -half;
         this.sunLight.shadow.camera.right = half;
         this.sunLight.shadow.camera.top = half;
         this.sunLight.shadow.camera.bottom = -half;
-        this.sunLight.shadow.bias = -0.0005;
-        if ("normalBias" in this.sunLight.shadow) {
-          this.sunLight.shadow.normalBias = typeof g.shadowNormalBias === "number" ? g.shadowNormalBias : 0.04;
-        }
+        this.sunLight.shadow.bias = -0.0006;
         this.sunLight.shadow.camera.updateProjectionMatrix();
       }
 
@@ -1010,10 +891,6 @@
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
-      if (this.postfx) {
-        const dpr = this._currentDpr || this.renderer.getPixelRatio() || 1;
-        this.postfx.resize(w, h, dpr);
-      }
     }
 
     _preloadDriverTextures() {
@@ -1156,12 +1033,12 @@
       const foliageMidMat = new THREE.MeshStandardMaterial({ color: "#16a34a", roughness: 0.80, metalness: 0.0 });
       const foliageSunMat = new THREE.MeshStandardMaterial({ color: "#4ade80", roughness: 0.76, metalness: 0.0 });
       const willowMat = new THREE.MeshStandardMaterial({ color: "#15803d", roughness: 0.84, metalness: 0.0 });
-      const flameDeepMat = new THREE.MeshStandardMaterial({ color: "#b53528", roughness: 0.80, metalness: 0.0 });
-      const flameMidMat = new THREE.MeshStandardMaterial({ color: "#df4d37", roughness: 0.76, metalness: 0.0 });
-      const flameSunMat = new THREE.MeshStandardMaterial({ color: "#f59842", roughness: 0.72, metalness: 0.0 });
-      const goldDeepMat = new THREE.MeshStandardMaterial({ color: "#c28714", roughness: 0.80, metalness: 0.0 });
-      const goldMidMat = new THREE.MeshStandardMaterial({ color: "#ebb828", roughness: 0.74, metalness: 0.0 });
-      const goldSunMat = new THREE.MeshStandardMaterial({ color: "#fde68a", roughness: 0.70, metalness: 0.0 });
+      const flameDeepMat = new THREE.MeshStandardMaterial({ color: "#b91c1c", roughness: 0.78, metalness: 0.0 });
+      const flameMidMat = new THREE.MeshStandardMaterial({ color: "#ef4444", roughness: 0.74, metalness: 0.0 });
+      const flameSunMat = new THREE.MeshStandardMaterial({ color: "#fb923c", roughness: 0.70, metalness: 0.0 });
+      const goldDeepMat = new THREE.MeshStandardMaterial({ color: "#ca8a04", roughness: 0.78, metalness: 0.0 });
+      const goldMidMat = new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.72, metalness: 0.0 });
+      const goldSunMat = new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.68, metalness: 0.0 });
       const trunkGeo = new THREE.CylinderGeometry(0.32, 0.62, 4.0, 8);
       const canopyGeoA = new THREE.DodecahedronGeometry(2.55, 1);
       const canopyGeoB = new THREE.DodecahedronGeometry(1.92, 1);
@@ -1615,14 +1492,10 @@
       const lampStep = low ? 24 : 14;
       const outerOff = hw + 17.8; // 건물 앞 카페 산책로 (포용 코스 바깥)
       const innerOff = hw + 6.4;  // 호숫가 가로등 라인
-      const wantContact = gCfg.contactShadowsEnabled !== false;
-      const propShGeo = new THREE.PlaneGeometry(3.2, 3.2);
-      propShGeo.rotateX(-Math.PI * 0.5);
-      const propShMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
 
       for (let i = 0; i < n; i += lampStep) {
         const p = pts[i];
-        // A) 하노이 빈티지 더블-글로브 가로등 (양쪽 보행로 + 바닥 접촉 그림자)
+        // A) 하노이 빈티지 더블-글로브 가로등 (양쪽 보행로)
         for (const side of [-1, 1]) {
           const dist = side > 0 ? (hw + 14.8) : innerOff;
           const lx = p.x + p.rx * side * dist;
@@ -1638,12 +1511,6 @@
           const globe = new THREE.Mesh(globeGeo, globeMat);
           globe.position.set(-side * 1.15, 5.75, 0);
           lamp.add(pole, arm, globe);
-          if (wantContact && !low) {
-            const lsh = new THREE.Mesh(propShGeo, propShMat);
-            lsh.scale.setScalar(0.72);
-            lsh.position.y = 0.03;
-            lamp.add(lsh);
-          }
           if (!low) {
             const globe2 = new THREE.Mesh(globeGeo, globeMat);
             globe2.scale.setScalar(0.82);
@@ -1896,33 +1763,26 @@
         this.scene.add(m);
       }
 
-      // 5) 폰에서도 확! 눈에 띄는 대형 빛나는 베벨 아이템 박스 + 바닥 황금 링 + 접촉 그림자
+      // 5) 폰에서도 확! 눈에 띄는 대형 빛나는 아이템 박스 + 바닥 황금 링
       const boxTex = makeItemBoxTexture();
       const boxSz = (this.cfg.race && this.cfg.race.itemBoxes && this.cfg.race.itemBoxes.boxScale) || 2.65;
-      const useBevel = !this.cfg.graphics || this.cfg.graphics.bevelEnabled !== false;
-      const boxGeo = useBevel ? createBeveledBoxGeo(boxSz, boxSz, boxSz, 0.24, 0.14) : new THREE.BoxGeometry(boxSz, boxSz, boxSz);
+      const boxGeo = new THREE.BoxGeometry(boxSz, boxSz, boxSz);
       const ringGeo = new THREE.RingGeometry(boxSz * 0.62, boxSz * 0.85, 22);
       ringGeo.rotateX(-Math.PI * 0.5);
-      const boxShGeo = new THREE.PlaneGeometry(boxSz * 1.45, boxSz * 1.45);
-      boxShGeo.rotateX(-Math.PI * 0.5);
-      const boxShMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
       for (const b of this.track.itemBoxes) {
         const g = new THREE.Group();
         g.position.set(b.x, 0, b.z);
         const cube = new THREE.Mesh(
           boxGeo,
-          new THREE.MeshStandardMaterial({ map: boxTex, emissive: "#f59e0b", emissiveIntensity: 0.46, roughness: 0.20, metalness: 0.22 })
+          new THREE.MeshStandardMaterial({ map: boxTex, emissive: "#f59e0b", emissiveIntensity: 0.36, roughness: 0.24, metalness: 0.25 })
         );
         cube.position.y = 2.05;
-        cube.castShadow = this.shadowsActive;
         const glowRing = new THREE.Mesh(
           ringGeo,
           new THREE.MeshBasicMaterial({ color: "#fde047", transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
         );
         glowRing.position.y = 0.09;
-        const bSh = new THREE.Mesh(boxShGeo, boxShMat);
-        bSh.position.y = 0.05;
-        g.add(cube, glowRing, bSh);
+        g.add(cube, glowRing);
         this.scene.add(g);
         this.boxSlots.push({ group: g, cube, glowRing });
       }
@@ -1998,25 +1858,14 @@
       const root = new THREE.Group();
       root.scale.setScalar(overallScale);
 
-      // 지면 소프트 접촉 그림자 (본체 + 좌우 바퀴 아래 밀착 음영으로 바닥에 딱 붙은 접지감!)
-      const wantContact = !this.cfg.graphics || this.cfg.graphics.contactShadowsEnabled !== false;
+      // 지면 소프트 그림자 (실시간 그림자 OFF 시에도 접지감 유지!)
       const sh = new THREE.Mesh(
-        new THREE.PlaneGeometry(4.8, 5.1),
-        new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: wantContact ? 0.78 : 0.45, depthWrite: false })
+        new THREE.PlaneGeometry(4.6, 4.6),
+        new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.72, depthWrite: false })
       );
       sh.rotation.x = -Math.PI * 0.5;
-      sh.position.y = 0.06;
+      sh.position.y = 0.08;
       root.add(sh);
-      if (wantContact) {
-        const wShGeo = new THREE.PlaneGeometry(1.55, 2.55);
-        wShGeo.rotateX(-Math.PI * 0.5);
-        const wShMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.62, depthWrite: false });
-        const wShL = new THREE.Mesh(wShGeo, wShMat);
-        wShL.position.set(-trackHalf, 0.075, 0);
-        const wShR = wShL.clone();
-        wShR.position.x = trackHalf;
-        root.add(wShL, wShR);
-      }
 
       // 탈것 본체 + 둥글고 귀여운 토이 카트 섀시 + 그린 바퀴/다리 그룹
       const bodyGroup = new THREE.Group();
@@ -2039,19 +1888,14 @@
       const chromeMat = new THREE.MeshStandardMaterial({ color: "#f1f5f9", roughness: 0.14, metalness: 0.85 });
       const brakeLightMat = new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#dc2626", emissiveIntensity: 0.85, roughness: 0.2 });
 
-      const useBevel = !this.cfg.graphics || this.cfg.graphics.bevelEnabled !== false;
-      const boxOrBevel = (w, h, d, r = 0.09, b = 0.05) => (useBevel ? createBeveledBoxGeo(w, h, d, r, b) : new THREE.BoxGeometry(w, h, d));
-
-      // 1) ★ 마리오카트급 다층 3D 레이싱 카트 섀시 (부드러운 베벨 모서리 + 레이싱 스트라이프 페어링 + 노즈콘!)
-      const floorPan = new THREE.Mesh(boxOrBevel(1.96, 0.22, 3.15, 0.08, 0.04), rubberMat);
+      // 1) ★ 마리오카트급 다층 3D 레이싱 카트 섀시 (하부 플로어팬 + 레이싱 스트라이프 페어링 + 노즈콘!)
+      const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.22, 3.15), rubberMat);
       floorPan.position.set(0, 0.88, 0.04);
       floorPan.castShadow = castSh;
-      floorPan.receiveShadow = true;
 
-      const hullCore = new THREE.Mesh(boxOrBevel(1.76, 0.48, 2.75, 0.14, 0.08), mainMat);
+      const hullCore = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.48, 2.75), mainMat);
       hullCore.position.set(0, 1.14, 0.06);
       hullCore.castShadow = castSh;
-      hullCore.receiveShadow = true;
 
       // 유선형 앞 노즈 페어링 + 앞 크롬/러버 범퍼
       const noseCone = new THREE.Mesh(new THREE.SphereGeometry(0.92, 16, 12), mainMat);
@@ -2062,15 +1906,15 @@
       const frontBumper = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 1.98, 12), creamMat);
       frontBumper.rotation.z = Math.PI * 0.5;
       frontBumper.position.set(0, 0.96, 1.92);
-      const frontRubber = new THREE.Mesh(boxOrBevel(2.04, 0.18, 0.22, 0.06, 0.03), rubberMat);
+      const frontRubber = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.18, 0.22), rubberMat);
       frontRubber.position.set(0, 0.90, 2.02);
 
-      // 2) 좌우 사이드 크래시 포드(베벨 마감) + 레이싱 트림 + 러버 가드
-      const sidePodL = new THREE.Mesh(boxOrBevel(0.38, 0.36, 2.18, 0.10, 0.05), solidMainMat);
-      sidePodL.position.set(-1.05, 1.06, 0.02); sidePodL.castShadow = castSh; sidePodL.receiveShadow = true;
+      // 2) 좌우 사이드 크래시 포드 + 레이싱 트림 + 러버 가드
+      const sidePodL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 2.18), solidMainMat);
+      sidePodL.position.set(-1.05, 1.06, 0.02); sidePodL.castShadow = castSh;
       const sidePodR = sidePodL.clone(); sidePodR.position.x = 1.05;
 
-      const sideStripeL = new THREE.Mesh(boxOrBevel(0.42, 0.12, 2.04, 0.04, 0.02), trimMat);
+      const sideStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 2.04), trimMat);
       sideStripeL.position.set(-1.05, 1.18, 0.02);
       const sideStripeR = sideStripeL.clone(); sideStripeR.position.x = 1.05;
 
@@ -2084,12 +1928,12 @@
       const seatBack = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.34, 14, 1, false, Math.PI * 0.68, Math.PI * 0.64), creamMat);
       seatBack.position.set(0, 1.56, -0.26);
 
-      // 4) 후면 디테일 엔진 블록(베벨 마감) + 냉각핀 + 리어 디퓨저 + 빛나는 LED 브레이크등 + 트윈 크롬 배기관!
-      const engineBlock = new THREE.Mesh(boxOrBevel(1.16, 0.46, 0.68, 0.09, 0.04), darkMetalMat);
+      // 4) 후면 디테일 엔진 블록 + 냉각핀 + 리어 디퓨저 + 빛나는 LED 브레이크등 + 트윈 크롬 배기관!
+      const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.46, 0.68), darkMetalMat);
       engineBlock.position.set(0, 1.18, -1.48); engineBlock.castShadow = castSh;
-      const engineCap = new THREE.Mesh(boxOrBevel(0.92, 0.14, 0.54, 0.04, 0.02), chromeMat);
+      const engineCap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.54), chromeMat);
       engineCap.position.set(0, 1.44, -1.48);
-      const rearDiffuser = new THREE.Mesh(boxOrBevel(1.86, 0.22, 0.34, 0.06, 0.03), rubberMat);
+      const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.22, 0.34), rubberMat);
       rearDiffuser.position.set(0, 0.90, -1.66);
 
       const brakeGeo = new THREE.BoxGeometry(0.38, 0.16, 0.14);
@@ -2130,15 +1974,15 @@
         bodyGroup.add(hlL, hlR, bzL, bzR);
       }
 
-      // 6) 멀티피스 레이싱 리어 스포일러(베벨 윙) + 엔드플레이트 (낮게 배치해 꼬룡이·전방 시야 방해 0%!)
+      // 6) 멀티피스 레이싱 리어 스포일러 + 엔드플레이트 (낮게 배치해 꼬룡이·전방 시야 방해 0%!)
       if (fin.spoilerEnabled !== false) {
         const stGeo = new THREE.BoxGeometry(0.10, 0.46, 0.24);
         const stL = new THREE.Mesh(stGeo, darkMetalMat); stL.position.set(-0.60, 1.48, -1.52); stL.rotation.x = -0.25;
         const stR = stL.clone(); stR.position.x = 0.60;
-        const wing = new THREE.Mesh(boxOrBevel(1.88, 0.12, 0.44, 0.05, 0.03), trimMat);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.11, 0.44), trimMat);
         wing.position.set(0, 1.66, -1.64);
         wing.rotation.x = 0.14;
-        const endGeo = boxOrBevel(0.08, 0.34, 0.52, 0.04, 0.02);
+        const endGeo = new THREE.BoxGeometry(0.08, 0.34, 0.52);
         const endL = new THREE.Mesh(endGeo, solidMainMat); endL.position.set(-0.96, 1.68, -1.64);
         const endR = endL.clone(); endR.position.x = 0.96;
         bodyGroup.add(stL, stR, wing, endL, endR);
@@ -2694,12 +2538,7 @@
         }
       }
 
-      if (this.postfx) {
-        const lp = getLightingPreset(this.cfg);
-        this.postfx.render(this.scene, this.camera, Number(lp.toneMappingExposure) || 1.12);
-      } else {
-        this.renderer.render(this.scene, this.camera);
-      }
+      this.renderer.render(this.scene, this.camera);
     }
   }
 
