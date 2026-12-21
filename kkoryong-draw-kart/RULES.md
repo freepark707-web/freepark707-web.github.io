@@ -1,7 +1,7 @@
 # 📜 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 마지막 갱신: 2026-12-21 (V13 — 호안끼엠 호수 풍덩 입수 & 어푸어푸 수영 탈출 페널티 + V12 공정 AI 밸런스 + V11 동그라미 무진동 정점 접지 + V10 차 바꿔타기 + V9 모양별 움직임 + 아이폰 가로모드)
+> 마지막 갱신: 2026-12-21 (V14 — 트랙 양옆 관객(군중) + 순위별 변덕 반응(1등 환호/중위권 심드렁/꼴등 야유) + WebAudio 환호·야유 효과음 + 저사양 관객 절감 + V13 호수 수영 + V12 공정 AI + V11 동그라미 무진동 + V10 차 바꿔타기 + V9 모양별 움직임 + 아이폰 가로모드)
 
 ---
 
@@ -24,7 +24,7 @@
 ## 2. 재활용 출처 (원본 수정 0건)
 - **정밀 조향 시스템 & 하노이 호안끼엠 OSM 코스·아이템 풀**: `kkoryong_kart/src/engine.js` 조향 수식(보간·비선형 커브·`maxTurnRate`·`driftMaxTurnRate`·각속도 댐핑) 및 `kkoryong_kart/src/config.js` 9종 활성 아이템·하노이 호안끼엠 OSM 좌표 재활용.
 - **그림 그리기 · 모양 분류기**: `kkoryong_draw_race/game.js` (`classifyDrawing`, `classifyStrokes`) 로직을 경량 모듈 [`src/draw_classifier.js`](src/draw_classifier.js)로 이식.
-- **꼬룡이 4형제 오리지널 캐릭터 & 따뜻한 조명 톤 참고**: `kkoryong_survival/assets/kkoryong/*.png` 12종 복사 사용 + 서바이벌 3D 조명/대비 감성 참고.
+- **꼬룡이 4형제 오리지널 캐릭터 & 관객(군중) 에셋**: `kkoryong_survival/assets/kkoryong/*.png` 12종 + `kkoryong_survival/assets/enemies/mob_{sapa_duck,dalat,hanoi}.png` 3종을 `assets/crowd/fan_{duck,dalat,hanoi}.png`로 복사 사용 (원본 절대 수정 금지).
 
 ---
 

@@ -814,5 +814,74 @@
         color: "#f59e0b", desc: "뒤에 미니 스쿠터 3대 편대 배치!", params: { count: 3, spread: 4.8, radius: 2.1, color: "#f59e0b" },
       },
     ],
+
+    // ===== 9. ★ [V14] 트랙 양옆 관객(군중) + 순위별 변덕 반응 + 환호/야유 효과음 =====
+    crowd: {
+      enabled: true,
+      density: 1.0,              // 관객 밀집도 배율 (0.3 ~ 1.8 조절 가능)
+      lowSpecDensityMult: 0.45,  // ⚡ 저사양 모드 시 관객 수·효과 자동 절감 배율
+      baseClusters: 34,          // 트랙 둘레 관중 무리 수 (양옆 인도 배치)
+      perClusterMin: 2,          // 무리당 최소 관객 수
+      perClusterMax: 3,          // 무리당 최대 관객 수
+      baseSize: 2.55,            // 관객 기본 높이(월드 단위)
+      animateRange: 74.0,        // 카메라/플레이어 반경(m) 내 관객만 애니메이션 (모바일 60fps 최적화!)
+      bubbleRange: 48.0,         // 말풍선 표시 반경(m)
+      maxBubblesHigh: 4,         // ✨ 고화질 동시 말풍선 상한 (풀 재사용)
+      maxBubblesLow: 2,          // ⚡ 저사양 동시 말풍선 상한
+      bubbleMinSpacing: 7.5,     // 말풍선끼리 겹침 방지 최소 간격(m)
+      bubbleRefreshSec: 3.4,     // 같은 순위 유지 시 대사 자연 순환 주기(초)
+      moodFlipGraceSec: 1.5,     // 출발 직후 효과음 유예(초)
+      moodFlipBoostSec: 1.65,    // 순위 변덕 뒤집힘 순간 과장 연출 시간(초)
+
+      // 🔊 환호 / 야유 효과음 (WebAudio 첫 터치 후 재생 패턴 준수)
+      sfxEnabled: true,
+      sfxVolume: 0.85,           // 0.0 ~ 1.5
+      sfxCooldownSec: 2.8,       // 효과음 연속 스팸 방지 쿨다운(초)
+
+      // 관객 캐릭터 스프라이트 풀 (꼬룡이 4형제 + kkoryong_survival 복사 귀여운 친구들 3종 = 총 7종)
+      sprites: [
+        "assets/kkoryong/kkoryong.png",
+        "assets/kkoryong/gwiryeong.png",
+        "assets/kkoryong/naryong.png",
+        "assets/kkoryong/ttungryong.png",
+        "assets/crowd/fan_duck.png",
+        "assets/crowd/fan_dalat.png",
+        "assets/crowd/fan_hanoi.png",
+      ],
+      // 색감 바리에이션 (원본 캐릭터를 해치지 않는 은은한 파스텔 틴트)
+      colorTints: ["#ffffff", "#fff7ed", "#fef9c3", "#e0f2fe", "#fce7f3", "#dcfce7"],
+
+      // 💬 순위별 변덕 반응 문자열 테이블 (나중 다국어 번역 쉽게 분리! 아이들도 웃는 귀여운 놀림 톤)
+      messages: {
+        cheer: [
+          "너밖에 없어!",
+          "역시 최고!",
+          "사랑해❤️",
+          "우와 멋져!!",
+          "1등 가즈아!",
+          "최고야!!👏",
+        ],
+        meh: [
+          "음...",
+          "그냥 그래",
+          "조금만 더~",
+          "쏘쏘하네",
+          "힘내봐~",
+        ],
+        boo: [
+          "뭐하냐~",
+          "집에 가라~",
+          "아이고~",
+          "거북이냐~🐢",
+          "빨리 가라~ㅋㅋ",
+        ],
+      },
+      // 말풍선 테마 색상 (순위 뒤집힘을 한눈에 체감!)
+      moodStyles: {
+        cheer: { bg: "#fef08a", border: "#ec4899", text: "#831843" },
+        meh:   { bg: "#f1f5f9", border: "#64748b", text: "#334155" },
+        boo:   { bg: "#e0f2fe", border: "#0284c7", text: "#0c4a6e" },
+      },
+    },
   };
 })();

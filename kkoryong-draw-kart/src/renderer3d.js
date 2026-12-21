@@ -761,6 +761,68 @@
     return group;
   }
 
+  function makeSpeechBubbleTexture(text, style) {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+
+    const bg = (style && style.bg) || "#ffffff";
+    const border = (style && style.border) || "#334155";
+    const fg = (style && style.text) || "#0f172a";
+
+    const x = 14;
+    const y = 10;
+    const w = 292;
+    const h = 82;
+    const r = 28;
+    const cx = c.width * 0.5;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(15, 23, 42, 0.32)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(cx + 16, y + h);
+    ctx.lineTo(cx, y + h + 22);
+    ctx.lineTo(cx - 16, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = border;
+    ctx.stroke();
+
+    // 깔끔한 고대비 볼드 텍스트 (모바일 작은 화면에서도 한눈에 읽힘!)
+    const str = String(text || "");
+    const fontSize = str.length >= 8 ? 30 : 35;
+    ctx.font = `900 ${fontSize}px "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = fg;
+    ctx.fillText(str, cx, y + h * 0.52, w - 28);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
+  }
+
   class DrawKartRenderer3D {
     constructor(canvas, track, cfg) {
       this.canvas = canvas;
@@ -778,6 +840,15 @@
       this.swanBoats = [];
       this.fountainSprays = [];
       this.textures = {};
+      this.crowdTextures = [];
+      this.crowdFans = [];
+      this.crowdBubblePool = [];
+      this.bubbleTexCache = new Map();
+      this._lastBubbleMood = null;
+      this._bubbleCycleTimer = 0;
+      this._bubbleCycleStep = 0;
+      this._activeBubblesInfo = [];
+      this._animatedFanCount = 0;
       this.envGroup = null;
       this.waterTex = null;
       this.camPos = new THREE.Vector3(0, 12, 20);
@@ -913,13 +984,20 @@
 
     _preloadDriverTextures() {
       const loader = new THREE.TextureLoader();
+      const pathCache = new Map();
+      const loadPath = (path) => {
+        if (!path) return null;
+        if (pathCache.has(path)) return pathCache.get(path);
+        const tex = loader.load(path);
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        pathCache.set(path, tex);
+        return tex;
+      };
       for (const r of (this.cfg.racers || [])) {
         const loadKey = (k, path) => {
-          if (!path) return;
-          const tex = loader.load(path);
-          tex.minFilter = THREE.LinearFilter;
-          tex.magFilter = THREE.LinearFilter;
-          this.textures[k] = tex;
+          const tex = loadPath(path);
+          if (tex) this.textures[k] = tex;
         };
         loadKey(`front_${r.id}`, r.imagePath);
         loadKey(`back_${r.id}`, r.backImagePath || r.imagePath);
@@ -941,6 +1019,13 @@
           sideRight.magFilter = THREE.LinearFilter;
           this.textures[`side_r_${r.id}`] = sideRight;
         }
+      }
+      // 🎭 [V14] 관객(군중) 스프라이트 프리로드 (중복 경로는 동일 텍스처 공유!)
+      const crowdSprites = (this.cfg.crowd && this.cfg.crowd.sprites) || [];
+      this.crowdTextures = [];
+      for (const spPath of crowdSprites) {
+        const tex = loadPath(spPath);
+        if (tex) this.crowdTextures.push(tex);
       }
     }
 
@@ -1190,6 +1275,7 @@
           const p = pts[i];
           addTree(p.x + p.rx * (this.track.halfWidth + 24), p.z + p.rz * (this.track.halfWidth + 24), 1.2, false);
         }
+        this._buildCrowd(low);
         return;
       }
 
@@ -1458,6 +1544,334 @@
       if (gCfg.roadsidePropsEnabled !== false) {
         this._buildRoadsideProps(low, wantShadows);
       }
+
+      // 7) 🎭 [V14] 트랙 양옆 귀여운 관객(군중) + 말풍선 풀 (저비용 공유 지오메트리·재질 + 저사양 자동 절감!)
+      this._buildCrowd(low);
+    }
+
+    _isSafeCrowdSpot(x, z) {
+      if (this.track && typeof this.track.isPointInLake === "function") {
+        // 호수 위 및 호수 경계 2.2m 이내엔 관객 배치 절대 금지!
+        if (
+          this.track.isPointInLake(x, z)
+          || this.track.isPointInLake(x + 2.2, z)
+          || this.track.isPointInLake(x - 2.2, z)
+          || this.track.isPointInLake(x, z + 2.2)
+          || this.track.isPointInLake(x, z - 2.2)
+        ) {
+          return false;
+        }
+      }
+      for (const lm of (this.track.landmarks || [])) {
+        if (Math.hypot(x - lm.x, z - lm.z) < 9.5) return false;
+      }
+      return true;
+    }
+
+    _buildCrowd(low) {
+      this.crowdFans = [];
+      this.crowdBubblePool = [];
+      this._activeBubblesInfo = [];
+      this._animatedFanCount = 0;
+
+      const crowdCfg = (this.cfg && this.cfg.crowd) || {};
+      if (crowdCfg.enabled === false || !this.crowdTextures || !this.crowdTextures.length) return;
+
+      const density = Math.max(0.15, Number(crowdCfg.density) || 1.0);
+      const lowMult = low ? Math.max(0.2, Math.min(1.0, Number(crowdCfg.lowSpecDensityMult) || 0.45)) : 1.0;
+      const effDensity = density * lowMult;
+      const clusters = Math.max(10, Math.round((Number(crowdCfg.baseClusters) || 34) * effDensity));
+      const perMin = Math.max(1, Math.round(Number(crowdCfg.perClusterMin) || 2));
+      const perMax = Math.max(perMin, Math.round(Number(crowdCfg.perClusterMax) || 3));
+      const baseSize = Number(crowdCfg.baseSize) || 2.55;
+      const hw = this.track.halfWidth || 10.5;
+      const tints = (crowdCfg.colorTints && crowdCfg.colorTints.length) ? crowdCfg.colorTints : ["#ffffff"];
+
+      // ★ 초저비용 공유 지오메트리(Plane 1개) + 불투명 공유 재질(캐릭터별 최대 2틴트 = ~14개만!)
+      const fanGeo = new THREE.PlaneGeometry(1, 1);
+      const fanShGeo = new THREE.PlaneGeometry(2.15, 2.15);
+      fanShGeo.rotateX(-Math.PI * 0.5);
+      const fanShMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
+
+      const matPalette = [];
+      for (let ti = 0; ti < this.crowdTextures.length; ti += 1) {
+        const tex = this.crowdTextures[ti];
+        const variantCount = low ? 1 : 2;
+        for (let vi = 0; vi < variantCount; vi += 1) {
+          const tintHex = vi === 0 ? "#ffffff" : tints[(ti + 1) % tints.length];
+          matPalette.push(new THREE.MeshBasicMaterial({
+            map: tex,
+            color: tintHex,
+            alphaTest: 0.45,
+            transparent: false,
+            opacity: 1.0,
+            side: THREE.DoubleSide,
+            depthWrite: true,
+            depthTest: true,
+            toneMapped: false,
+          }));
+        }
+      }
+
+      // 결정론적 해시(리빌드 시에도 자연스럽고 안정적!)
+      let seed = 1337;
+      const nextRand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const crowdGroup = new THREE.Group();
+      this.envGroup.add(crowdGroup);
+
+      for (let ci = 0; ci < clusters; ci += 1) {
+        const baseT = (ci + 0.35 + nextRand() * 0.3) / clusters;
+        if (baseT < 0.015 || baseT > 0.985) continue;
+        // 양옆 보도 모두 골고루 배치 (오른쪽 구시가지 보도 + 왼쪽 호수 공원 산책로)
+        const sides = (ci % 3 === 0) ? [-1, 1] : [(ci % 2 === 0 ? 1 : -1)];
+        for (const side of sides) {
+          const countInCluster = low
+            ? Math.max(1, perMin)
+            : (perMin + Math.floor(nextRand() * (perMax - perMin + 1)));
+          for (let k = 0; k < countInCluster; k += 1) {
+            const tOff = (k - (countInCluster - 1) * 0.5) * 0.0036 + (nextRand() - 0.5) * 0.0018;
+            const sampleT = (baseT + tOff + 1) % 1;
+            const sp = this.track.sampleAtT(sampleT);
+            // 도로 밖 보도·관중석 안전 구역 (오른쪽 +12.9..+16.9, 왼쪽 -12.9..-16.2)
+            const latMag = hw + (side > 0 ? (2.5 + nextRand() * 3.8) : (2.4 + nextRand() * 3.2));
+            const fx = sp.x + sp.rx * side * latMag;
+            const fz = sp.z + sp.rz * side * latMag;
+            if (!this._isSafeCrowdSpot(fx, fz)) continue;
+
+            const size = baseSize * (0.86 + nextRand() * 0.28);
+            const mat = matPalette[(ci * 5 + k * 3 + (side > 0 ? 1 : 0)) % matPalette.length];
+            const homeYaw = Math.atan2(-side * sp.rx, -side * sp.rz);
+
+            const grp = new THREE.Group();
+            grp.position.set(fx, 0, fz);
+
+            const card = new THREE.Mesh(fanGeo, mat);
+            card.position.y = size * 0.5 + 0.06;
+            card.scale.set(size, size, 1);
+            card.rotation.y = homeYaw;
+            grp.add(card);
+
+            if (!low) {
+              const sh = new THREE.Mesh(fanShGeo, fanShMat);
+              sh.position.y = 0.05;
+              sh.scale.setScalar(size / baseSize);
+              grp.add(sh);
+            }
+
+            crowdGroup.add(grp);
+            this.crowdFans.push({
+              group: grp,
+              card,
+              baseX: fx,
+              baseZ: fz,
+              size,
+              side,
+              homeYaw,
+              phase: nextRand() * Math.PI * 2,
+              msgSeed: Math.floor(nextRand() * 997),
+              wasActive: false,
+            });
+          }
+        }
+      }
+
+      // 💬 말풍선 재사용 스프라이트 풀 (가까운 소수 관객에게만 부착 — 제로 런타임 할당!)
+      const maxBubbles = low
+        ? Math.max(1, Number(crowdCfg.maxBubblesLow) || 2)
+        : Math.max(1, Number(crowdCfg.maxBubblesHigh) || 4);
+      for (let i = 0; i < maxBubbles; i += 1) {
+        const spMat = new THREE.SpriteMaterial({
+          transparent: true,
+          opacity: 1.0,
+          depthWrite: false,
+          depthTest: true,
+          toneMapped: false,
+        });
+        const sp = new THREE.Sprite(spMat);
+        sp.visible = false;
+        sp.renderOrder = 16;
+        sp.scale.set(5.4, 2.16, 1);
+        this.envGroup.add(sp);
+        this.crowdBubblePool.push({ sprite: sp, mat: spMat, key: "", text: "" });
+      }
+    }
+
+    _getSpeechBubbleTexture(mood, text) {
+      const key = `${mood}|${text}`;
+      if (this.bubbleTexCache.has(key)) return this.bubbleTexCache.get(key);
+      const crowdCfg = (this.cfg && this.cfg.crowd) || {};
+      const styles = crowdCfg.moodStyles || {};
+      const style = styles[mood] || styles.meh || { bg: "#f1f5f9", border: "#64748b", text: "#334155" };
+      const tex = makeSpeechBubbleTexture(text, style);
+      this.bubbleTexCache.set(key, tex);
+      return tex;
+    }
+
+    _updateCrowd(engine, dtSec, now) {
+      if (!this.crowdFans || !this.crowdFans.length) return;
+      const crowdCfg = (this.cfg && this.cfg.crowd) || {};
+      if (crowdCfg.enabled === false) return;
+      const pl = engine && engine.player;
+      if (!pl) return;
+
+      const mood = (engine.mode === "racing" || engine.mode === "finished")
+        ? (engine.crowdMood || "meh")
+        : "meh";
+      const flipTimer = engine.crowdMoodFlipTimer || 0;
+
+      // ★ 순위가 뒤집히는 순간 말풍선 대사 즉시 전환!
+      if (mood !== this._lastBubbleMood) {
+        this._lastBubbleMood = mood;
+        this._bubbleCycleTimer = 0;
+        this._bubbleCycleStep += 1;
+      } else {
+        const refreshSec = Math.max(1.2, Number(crowdCfg.bubbleRefreshSec) || 3.4);
+        this._bubbleCycleTimer += dtSec;
+        if (this._bubbleCycleTimer >= refreshSec) {
+          this._bubbleCycleTimer = 0;
+          this._bubbleCycleStep += 1;
+        }
+      }
+
+      const animRange = Math.max(20, Number(crowdCfg.animateRange) || 74.0);
+      const animRangeSq = animRange * animRange;
+      const bubRange = Math.max(15, Number(crowdCfg.bubbleRange) || 48.0);
+      const bubRangeSq = bubRange * bubRange;
+      const minSpacingSq = Math.pow(Number(crowdCfg.bubbleMinSpacing) || 7.5, 2);
+
+      const px = pl.x;
+      const pz = pl.z;
+      const pfx = Math.sin(pl.yaw);
+      const pfz = Math.cos(pl.yaw);
+      const cx = this.camera.position.x;
+      const cz = this.camera.position.z;
+
+      const flipBoost = flipTimer > 0 ? (1.0 + 0.36 * Math.min(1.0, flipTimer)) : 1.0;
+      const candidates = [];
+      let animatedCount = 0;
+
+      for (let i = 0; i < this.crowdFans.length; i += 1) {
+        const fan = this.crowdFans[i];
+        const dx = fan.baseX - px;
+        const dz = fan.baseZ - pz;
+        const dSq = dx * dx + dz * dz;
+
+        if (dSq > animRangeSq) {
+          if (fan.wasActive) {
+            fan.group.position.y = 0;
+            fan.card.rotation.set(0, fan.homeYaw, 0);
+            fan.card.scale.set(fan.size, fan.size, 1);
+            fan.wasActive = false;
+          }
+          continue;
+        }
+
+        fan.wasActive = true;
+        animatedCount += 1;
+        // 카메라 방향을 바라보며 표정과 반응이 또렷하게 보이게!
+        fan.card.rotation.y = Math.atan2(cx - fan.baseX, cz - fan.baseZ);
+
+        if (mood === "cheer") {
+          // 🎉 1등: 환호 점프 + 팔짝팔짝 신남!
+          const hop = Math.abs(Math.sin(now * 7.8 + fan.phase)) * 1.18 * flipBoost;
+          const tilt = Math.sin(now * 7.8 + fan.phase) * 0.23 * flipBoost;
+          const stretch = 1.0 + Math.sin(now * 15.6 + fan.phase * 2) * 0.11;
+          fan.group.position.y = hop;
+          fan.card.rotation.z = tilt;
+          fan.card.scale.set(fan.size / Math.sqrt(stretch), fan.size * stretch, 1);
+        } else if (mood === "boo") {
+          // 😜 꼴등: 삐짐 찌그러짐 포즈 + 도리도리 절레절레 야유!
+          const shake = Math.sin(now * 10.5 + fan.phase) * 0.17 * flipBoost;
+          const stomp = Math.max(0, Math.sin(now * 5.2 + fan.phase)) * 0.12;
+          fan.group.position.y = stomp;
+          fan.card.rotation.z = (fan.side * 0.18) + shake;
+          fan.card.scale.set(fan.size * 1.09, fan.size * 0.84, 1);
+        } else {
+          // 😐 중위권: 심드렁한 느린 까딱까딱 아이들
+          const bob = Math.abs(Math.sin(now * 2.2 + fan.phase)) * 0.10;
+          const tilt = Math.sin(now * 2.2 + fan.phase) * 0.06;
+          fan.group.position.y = bob;
+          fan.card.rotation.z = tilt;
+          fan.card.scale.set(fan.size, fan.size, 1);
+        }
+
+        if (dSq <= bubRangeSq && dSq >= 12.0 && (engine.mode === "racing" || engine.mode === "finished")) {
+          const fwdDot = dx * pfx + dz * pfz;
+          if (fwdDot > -3.5) {
+            candidates.push({ fan, score: dSq + (fwdDot < 3.0 ? 140 : 0) });
+          }
+        }
+      }
+
+      this._animatedFanCount = animatedCount;
+
+      // 말풍선 풀 배치 (가장 가깝고 카메라 전방에 잘 보이는 소수 관객만!)
+      candidates.sort((a, b) => a.score - b.score);
+      const msgsTable = (crowdCfg.messages && crowdCfg.messages[mood]) || ["..."];
+      const chosen = [];
+      for (let i = 0; i < candidates.length && chosen.length < this.crowdBubblePool.length; i += 1) {
+        const f = candidates[i].fan;
+        let tooClose = false;
+        for (let k = 0; k < chosen.length; k += 1) {
+          const o = chosen[k];
+          const sdx = f.baseX - o.baseX;
+          const sdz = f.baseZ - o.baseZ;
+          if (sdx * sdx + sdz * sdz < minSpacingSq) { tooClose = true; break; }
+        }
+        if (!tooClose) chosen.push(f);
+      }
+
+      const activeInfo = [];
+      const usedTexts = new Set();
+      const popScale = flipTimer > 0 ? (1.0 + Math.sin(flipTimer * 12.0) * 0.12 * Math.min(1.0, flipTimer)) : 1.0;
+
+      for (let i = 0; i < this.crowdBubblePool.length; i += 1) {
+        const slot = this.crowdBubblePool[i];
+        const fan = chosen[i];
+        if (!fan) {
+          slot.sprite.visible = false;
+          continue;
+        }
+        let msgIdx = (fan.msgSeed + this._bubbleCycleStep + i) % msgsTable.length;
+        let text = msgsTable[msgIdx];
+        if (usedTexts.has(text) && msgsTable.length > 1) {
+          for (let t = 1; t < msgsTable.length; t += 1) {
+            const alt = msgsTable[(msgIdx + t) % msgsTable.length];
+            if (!usedTexts.has(alt)) { text = alt; break; }
+          }
+        }
+        usedTexts.add(text);
+
+        const texKey = `${mood}|${text}`;
+        if (slot.key !== texKey) {
+          slot.mat.map = this._getSpeechBubbleTexture(mood, text);
+          slot.mat.needsUpdate = true;
+          slot.key = texKey;
+          slot.text = text;
+        }
+        slot.sprite.visible = true;
+        slot.sprite.position.set(
+          fan.baseX,
+          fan.group.position.y + fan.size + 1.42,
+          fan.baseZ
+        );
+        slot.sprite.scale.set(5.4 * popScale, 2.16 * popScale, 1);
+        activeInfo.push({ mood, text, x: Number(fan.baseX.toFixed(1)), z: Number(fan.baseZ.toFixed(1)) });
+      }
+      this._activeBubblesInfo = activeInfo;
+    }
+
+    getCrowdStats() {
+      return {
+        totalFans: this.crowdFans ? this.crowdFans.length : 0,
+        animatedFans: this._animatedFanCount || 0,
+        bubblePoolSize: this.crowdBubblePool ? this.crowdBubblePool.length : 0,
+        activeBubbles: this._activeBubblesInfo ? [...this._activeBubblesInfo] : [],
+      };
     }
 
     _buildRoadsideProps(low, wantShadows) {
@@ -2721,6 +3135,9 @@
           this.camera.updateProjectionMatrix();
         }
       }
+
+      // 🎭 [V14] 카메라 근처 관객만 저비용 애니메이션 + 순위별 변덕 말풍선 업데이트!
+      this._updateCrowd(engine, dtSec, now);
 
       this.renderer.render(this.scene, this.camera);
     }

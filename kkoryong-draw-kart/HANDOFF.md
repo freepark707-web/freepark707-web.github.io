@@ -115,6 +115,13 @@
 - `camera`: `followDistance`, `height`, `lookAheadDist`, `lookHeight`, `fov`, `driftDistAdd`, `driftFovAdd`, `boostDistAdd`, `boostFovAdd`, `followSmooth`, `lookSmooth`, `fovSmooth`.
 - `race`: `laps`, `aiCount`, `aiDifficulty`, `aiDifficulties.{easy, normal, hard}` (`playerSpeedMult` 포함), `aiShapePool`, `aiItemUse`, `itemBoxes`.
 - `shapes{}`, `track{}`, `racers[]`, `items[]`.
+- `crowd` (V14 신규): `enabled`, `density`, `lowSpecDensityMult`, `baseClusters`, `perClusterMin/Max`, `baseSize`, `animateRange`, `bubbleRange`, `maxBubblesHigh/Low`, `bubbleMinSpacing`, `bubbleRefreshSec`, `moodFlipGraceSec`, `moodFlipBoostSec`, `sfxEnabled`, `sfxVolume`, `sfxCooldownSec`, `sprites[]`, `colorTints[]`, `messages.{cheer, meh, boo}` (다국어 분리 테이블), `moodStyles.{cheer, meh, boo}`.
+
+### V14 추가 내역 (관객 + 순위별 변덕 반응 + 환호/야유 효과음 — 커밋 전 로컬 완료)
+- **사전 백업**: `_backups/pre_v14_crowd_mood_sfx_20261221`
+- **관객 에셋 복사 (원본 미수정)**: `assets/crowd/{fan_duck,fan_dalat,fan_hanoi}.png` + 기존 `assets/kkoryong/*.png` 4종 = 총 7종 귀여운 캐릭터 혼합 배치.
+- **성능 최적화**: 단일 공유 `PlaneGeometry(1,1)` + 불투명 공유 `MeshBasicMaterial` 팔레트(`alphaTest:0.45, transparent:false`) + `animateRange(74m)` 반경 컬링 + `maxBubbles(고4/저2)` 스프라이트 풀 + `CanvasTexture` 캐싱 + 저사양 토글(`setLowSpecMode(true)`) 시 관객 수 `107→40`·말풍선 `4→2` 자동 절감.
+- **순위별 변덕 반응 & 효과음**: 1등(`cheer`: 팔짝 환호 점프 + 노랑/핑크 말풍선 + `SFX.crowdCheer`) ↔ 중위권(`meh`: 심드렁 까딱) ↔ 꼴등(`boo`: 찌그러진 삐짐·절레절레 포즈 + 파랑 야유 말풍선 + `SFX.crowdBoo`). 순위 변경 순간 말풍선·포즈·효과음 즉시 뒤집힘.
 
 ---
 

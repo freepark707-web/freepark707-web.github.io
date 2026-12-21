@@ -56,6 +56,13 @@
       this.calloutText = "";
       this.calloutTimer = 0;
       this.pairBumpCd = new Map();
+      this.crowdMood = "meh";
+      this.prevCrowdMood = "meh";
+      this.crowdMoodFlipTimer = 0;
+      this.crowdMoodChanges = 0;
+      this.crowdSfxCd = 0;
+      this._crowdInitialSfxPlayed = false;
+      this.lastCrowdMoodEvent = null;
 
       this.input = { left: false, right: false, drift: false };
       this._lastAt = performance.now();
@@ -351,6 +358,14 @@
       this.lastGlobalSwapAt = -999;
       this.totalSwapCount = 0;
       this.lastSwapEvent = null;
+      const initRank = this.player ? this.player.rank : 4;
+      this.crowdMood = this._computeCrowdMood(initRank, this.racers.length);
+      this.prevCrowdMood = this.crowdMood;
+      this.crowdMoodFlipTimer = 0;
+      this.crowdMoodChanges = 0;
+      this.crowdSfxCd = 0;
+      this._crowdInitialSfxPlayed = false;
+      this.lastCrowdMoodEvent = null;
       this.mode = "countdown";
       this._emitHud();
     }
@@ -1430,11 +1445,77 @@
       sorted.forEach((r, idx) => { r.rank = idx + 1; });
     }
 
+    // 🎭 [V14] 플레이어 순위별 관객 변덕 반응 계산 ("cheer"=1등 | "meh"=중위권 | "boo"=꼴등)
+    _computeCrowdMood(rank, total) {
+      const n = Math.max(1, Number(total) || 4);
+      const r = Number(rank) || 1;
+      if (r <= 1) return "cheer";
+      if (n >= 2 && r >= n) return "boo";
+      return "meh";
+    }
+
+    _updateCrowdMood(dtSec) {
+      const crowdCfg = (this.cfg && this.cfg.crowd) || {};
+      if (crowdCfg.enabled === false || !this.player) return;
+
+      if (this.crowdMoodFlipTimer > 0) this.crowdMoodFlipTimer = Math.max(0, this.crowdMoodFlipTimer - dtSec);
+      if (this.crowdSfxCd > 0) this.crowdSfxCd = Math.max(0, this.crowdSfxCd - dtSec);
+
+      const nextMood = this._computeCrowdMood(this.player.rank, this.racers.length);
+      const grace = typeof crowdCfg.moodFlipGraceSec === "number" ? crowdCfg.moodFlipGraceSec : 1.5;
+      const sfxCd = typeof crowdCfg.sfxCooldownSec === "number" ? crowdCfg.sfxCooldownSec : 2.8;
+      const boostSec = typeof crowdCfg.moodFlipBoostSec === "number" ? crowdCfg.moodFlipBoostSec : 1.65;
+
+      if (nextMood !== this.crowdMood) {
+        this.prevCrowdMood = this.crowdMood;
+        this.crowdMood = nextMood;
+        this.crowdMoodFlipTimer = boostSec;
+        this.crowdMoodChanges += 1;
+        this.lastCrowdMoodEvent = {
+          from: this.prevCrowdMood,
+          to: nextMood,
+          rank: this.player.rank,
+          at: Number(this.raceTime.toFixed(2)),
+        };
+        if (this.raceTime >= grace && this.crowdSfxCd <= 0) {
+          if (nextMood === "cheer" && typeof this.sfx.crowdCheer === "function") {
+            this.sfx.crowdCheer(1.0);
+            this.crowdSfxCd = sfxCd;
+            this._crowdInitialSfxPlayed = true;
+          } else if (nextMood === "boo" && typeof this.sfx.crowdBoo === "function") {
+            this.sfx.crowdBoo(1.0);
+            this.crowdSfxCd = sfxCd;
+            this._crowdInitialSfxPlayed = true;
+          }
+        }
+      } else if (!this._crowdInitialSfxPlayed && this.raceTime >= grace && this.crowdSfxCd <= 0) {
+        if (this.crowdMood === "cheer" && typeof this.sfx.crowdCheer === "function") {
+          this.sfx.crowdCheer(0.9);
+          this.crowdSfxCd = sfxCd;
+          this._crowdInitialSfxPlayed = true;
+        } else if (this.crowdMood === "boo" && typeof this.sfx.crowdBoo === "function") {
+          this.sfx.crowdBoo(0.9);
+          this.crowdSfxCd = sfxCd;
+          this._crowdInitialSfxPlayed = true;
+        }
+      }
+    }
+
     _finishRace() {
       if (this.mode === "finished") return;
       this._updateRanks();
       this.mode = "finished";
       this.sfx.finish(this.player.rank);
+      if (this.player) {
+        const endMood = this._computeCrowdMood(this.player.rank, this.racers.length);
+        this.crowdMood = endMood;
+        this.crowdMoodFlipTimer = 2.0;
+        if (endMood === "cheer" && typeof this.sfx.crowdCheer === "function") {
+          this.sfx.crowdCheer(1.15);
+        } else if (endMood === "boo" && typeof this.sfx.crowdBoo === "function") {
+          this.sfx.crowdBoo(0.85);
+        }
+      }
       const baseT = this.raceTime;
       for (const r of this.racers) {
         if (!r.finished) {
@@ -1557,6 +1638,7 @@
         shieldOn: pl.shieldTimer > 0,
         boostOn: pl.boostTimer > 0 || pl.chaosSurgeTimer > 0,
         callout: this.calloutTimer > 0 ? this.calloutText : "",
+        crowdMood: this.crowdMood,
         raceTime: this.raceTime,
       });
     }
@@ -1565,11 +1647,23 @@
       const pl = this.player;
       const gCfg = this.cfg.graphics || {};
       const cCfg = this.cfg.comedy || {};
+      const rCrowd = (this.renderer3d && typeof this.renderer3d.getCrowdStats === "function")
+        ? this.renderer3d.getCrowdStats()
+        : null;
       return {
         mode: this.mode,
         has3D: this.renderer3d.ready,
         aiDifficulty: this.aiDifficulty,
         envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
+        crowd: {
+          mood: this.crowdMood,
+          prevMood: this.prevCrowdMood,
+          moodChanges: this.crowdMoodChanges,
+          flipTimer: Number((this.crowdMoodFlipTimer || 0).toFixed(2)),
+          lastEvent: this.lastCrowdMoodEvent || null,
+          sfxCounts: this.sfx && this.sfx.crowdSfxCount ? { ...this.sfx.crowdSfxCount } : { cheer: 0, boo: 0 },
+          ...(rCrowd || {}),
+        },
         graphics: {
           detailLevel: gCfg.detailLevel || "high",
           lowSpecMode: !!gCfg.lowSpecMode,
@@ -1760,6 +1854,7 @@
 
         this._updateProjectilesAndHazards(dtSec);
         this._updateRanks();
+        this._updateCrowdMood(dtSec);
       } else if (this.mode === "lobby") {
         if (this.player) {
           this.player.wobblePhase += dtSec * 3.5;
