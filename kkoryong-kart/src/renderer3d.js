@@ -1493,37 +1493,60 @@
 
       this._syncDynamicEntities(engine);
 
-      // Camera update
+      // Camera update (driven 100% by KART_CONFIG.camera for close-up immersion + clear ahead road view!)
       const player = engine.getPlayerKart();
       if (player && engine.phase !== "lobby") {
+        const camCfg = (this.cfg && this.cfg.camera) || {};
+        const baseDist = Number(camCfg.followDistance) || 7.6;
+        const baseHeight = Number(camCfg.height) || 3.65;
+        const lookAhead = Number(camCfg.lookAheadDist) || 15.5;
+        const lookHeight = Number(camCfg.lookHeight) || 2.25;
+        const pitchRad = ((Number(camCfg.pitchOffsetDeg) || 0) * Math.PI) / 180;
+        const baseFov = Number(camCfg.fov) || 68;
+
         const isBoost = player.boostTimer > 0;
-        const targetFov = isBoost ? 72 : (player.isDrifting ? 65 : 61);
-        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, (dt || 0.016) * 7.5);
+        const isDrift = player.isDrifting;
+
+        const targetFov = baseFov
+          + (isBoost ? (Number(camCfg.boostFovAdd) || 10.0) : 0)
+          + (!isBoost && isDrift ? (Number(camCfg.driftFovAdd) || 4.0) : 0);
+        const fovAlpha = 1 - Math.exp(-(Number(camCfg.fovSmooth) || 8.0) * (dt || 0.016));
+        this.camera.fov += (targetFov - this.camera.fov) * fovAlpha;
         this.camera.updateProjectionMatrix();
 
-        const camDist = isBoost ? 13.6 : 11.8;
-        const camHeight = 5.4;
+        const targetDist = baseDist
+          + (isBoost ? (Number(camCfg.boostDistAdd) || 1.45) : 0)
+          + (isDrift ? (Number(camCfg.driftDistAdd) || 0.75) : 0);
+        if (this.curCamDist === undefined) this.curCamDist = baseDist;
+        this.curCamDist += (targetDist - this.curCamDist) * Math.min(1, (dt || 0.016) * 7.0);
+
         const viewYaw = player.yaw + player.visualSlipYaw * 0.25;
         const desiredPos = new THREE.Vector3(
-          player.x - Math.sin(viewYaw) * camDist,
-          camHeight + player.y * 0.45,
-          player.z - Math.cos(viewYaw) * camDist
+          player.x - Math.sin(viewYaw) * this.curCamDist,
+          baseHeight + player.y * 0.42,
+          player.z - Math.cos(viewYaw) * this.curCamDist
         );
+        const pitchLift = Math.tan(pitchRad) * (this.curCamDist + lookAhead);
         const desiredLook = new THREE.Vector3(
-          player.x + Math.sin(player.yaw) * 11.0,
-          1.75,
-          player.z + Math.cos(player.yaw) * 11.0
+          player.x + Math.sin(player.yaw) * lookAhead,
+          lookHeight + pitchLift,
+          player.z + Math.cos(player.yaw) * lookAhead
         );
 
-        const lerpAlpha = engine.phase === "countdown" ? 0.16 : Math.min(1, (dt || 0.016) * 10.5);
+        const followSmooth = Number(camCfg.followSmooth) || 11.5;
+        const lookSmooth = Number(camCfg.lookSmooth) || 14.0;
+        const lerpAlpha = engine.phase === "countdown" ? 0.16 : (1 - Math.exp(-followSmooth * (dt || 0.016)));
+        const lookAlpha = 1 - Math.exp(-lookSmooth * (dt || 0.016));
         this.camPos.lerp(desiredPos, lerpAlpha);
-        this.camLook.lerp(desiredLook, Math.min(1, (dt || 0.016) * 13.0));
+        this.camLook.lerp(desiredLook, lookAlpha);
 
-        const shake = engine.cameraShake || 0;
+        const dynamicShake = (isBoost ? (Number(camCfg.boostShake) || 0) : 0)
+          + (isDrift ? (Number(camCfg.driftShake) || 0) : 0);
+        const shake = Math.max(engine.cameraShake || 0, dynamicShake);
         this.camera.position.set(
-          this.camPos.x + (Math.random() - 0.5) * shake * 1.4,
-          this.camPos.y + (Math.random() - 0.5) * shake * 1.1,
-          this.camPos.z + (Math.random() - 0.5) * shake * 1.4
+          this.camPos.x + (Math.random() - 0.5) * shake * 1.3,
+          this.camPos.y + (Math.random() - 0.5) * shake * 1.0,
+          this.camPos.z + (Math.random() - 0.5) * shake * 1.3
         );
         this.camera.lookAt(this.camLook);
       } else {

@@ -65,6 +65,26 @@
       bobAmp: 0.07,                // 주행 바운스 진폭
     },
 
+    // ===== 0-E. ★ 체이스 카메라 (몰입감 · 질주감 · 전방 커브 시야 균형 Config!) =====
+    camera: {
+      followDistance: 7.6,         // 카트 뒤 카메라 거리 (기존 11.8 → 7.6: 카트가 눈앞에서 크고 생생하게!)
+      height: 3.65,                // 카메라 높이 (기존 5.4 → 3.65: 지상에 붙은 질주감·속도감!)
+      lookAheadDist: 15.5,         // 카트 앞 주시 거리 (다가오는 코너·아이템·앞차가 시원하게 보임!)
+      lookHeight: 2.25,            // 전방 시선 높이
+      pitchOffsetDeg: 0.0,         // 카메라 피치 미세 각도 보정 (+ 위로 / - 아래로, 도)
+      fov: 68,                     // 기본 시야각 (기존 61 → 68: 양옆이 쌩쌩 지나가는 스피드감!)
+      // 드리프트 / 부스트 시 다이나믹 속도감 보너스
+      driftDistAdd: 0.75,          // 드리프트 시 카메라가 살짝 뒤로 물러남 (+units)
+      driftFovAdd: 4.0,            // 드리프트 시 FOV 추가 (+deg)
+      driftShake: 0.05,            // 드리프트 중 노면 미세 진동 (0 = 끄기)
+      boostDistAdd: 1.45,          // 부스트 시 카메라가 확 뒤로 당겨짐 (+units)
+      boostFovAdd: 10.0,           // 부스트 시 FOV 추가 (+deg → 78° 폭발 질주감!)
+      boostShake: 0.09,            // 부스트 중 로켓 미세 떨림 (0 = 끄기)
+      followSmooth: 11.5,          // 카메라 위치 추적 부드러움
+      lookSmooth: 14.0,            // 시선 추적 부드러움
+      fovSmooth: 8.0,              // FOV 전환 부드러움
+    },
+
     // ===== 1. 주행 · 드리프트 · 부스트 물리 (손맛 튜닝 핵심!) =====
     physics: {
       autoAccelerate: true,        // controls.autoAccel 미지정 시 하위 호환 기본값

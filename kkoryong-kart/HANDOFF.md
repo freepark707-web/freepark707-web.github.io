@@ -31,6 +31,7 @@
 | `steering` | `interpSpeed` (`5.2`), `returnSpeed` (`7.4`), `maxTurnRate` (`1.55`), `driftMaxTurnRate` (`1.95`), `turnRateSmoothing` (`8.5`), `lowSpeedSteerFactor` (`1.18`), `highSpeedSteerFactor` (`0.72`) |
 | `acceleration` | `baseAccel` (`22.0`), `maxSpeed` (`50.0`), `targetZeroToMaxSec` (`2.7`), `earlyCurveFactor` (`0.56`), `midCurveFactor` (`1.32`), `topEndTaper` (`0.50`), `boostInstantKickRatio` (`0.65`) |
 | `driver` | `seatOffsetX/Y/Z` (`0, 2.02, -0.06`), `scale` (`2.75`), `leanEnabled` (`true`), `maxLeanDeg` (`18.0`), `leanSmoothSpeed` (`9.0`), `bobAmp` (`0.07`) |
+| `camera` | `followDistance` (`7.6`), `height` (`3.65`), `lookAheadDist` (`15.5`), `lookHeight` (`2.25`), `pitchOffsetDeg` (`0`), `fov` (`68`), `driftDistAdd/FovAdd/Shake`, `boostDistAdd/FovAdd/Shake` |
 | `physics` | `accel`, `maxSpeed`, `steerSpeed`, `driftSteerMult`, `driftSlipAngleDeg`, `driftLateralSlide`, `driftChargeRate`, `driftBoostLevels[1..3]`, `hitInvulnSec` (`2.2`), `spinKeepSpeedRatio` (`0.42`), `boostPadAddSpeed`, `offroadSpeedMult`, `wallRestitution` |
 | `race` | `laps` (3), `aiCount` (3), `countdownSec` (3), `aiDifficulty` (`easy`/`normal`/`hard`), `aiDifficulties{...}`, `aiItemUse{enabled, minIntervalSec, maxIntervalSec, globalCooldownSec}`, `itemBoxes{rowCount, boxesPerRow, respawnSec, pickupRadius, rollDurationSec}` |
 | `track` | `originLat`, `originLon`, `worldScale`, `roadWidth`, `waypoints[{lat, lon, street, ko}]`, `lakePolygon[]`, `landmarks[]`, `boostPads[]`, `itemBoxRowsT[]` |
