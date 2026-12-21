@@ -309,50 +309,51 @@
       waypointRadiusCompact: 14,        // 모바일 가로 방향표시 크기
     },
 
-    // ===== 🎬 Phase B: 런 기승전결(Arc) & 시간 경과 난이도/미니보스/끝판보스 설정 (적당한 리젠 + 완만한 커브!) =====
+    // ===== 🎬 Phase B: 런 기승전결(Arc) & 초반 완만 → 후반 대군단 "떼로 쓸기" 리젠 커브 + 상한 =====
     runArc: {
       durationSec: 180,                  // 표준 런 길이 (초)
-      difficultyStepSec: 26,             // 26초마다 난이도 티어 +1 상승 (여유 있는 템포)
+      difficultyStepSec: 25,             // 25초마다 난이도 티어 +1 상승 (완만한 커브)
       hpScalePerStep: 0.09,              // 티어당 적 체력 +9%
       dmgScalePerStep: 0.05,             // 티어당 적 공격력 +5%
       spdScalePerStep: 0.02,             // 티어당 이동속도 +2%
-      spawnRateScalePerStep: 0.03,       // 티어당 스폰 속도 가속 (기존 0.06 → 절반 완화!)
-      minSpawnIntervalSec: 0.68,         // ★ 리젠 간격 하한 (초) — 아무리 후반이어도 0.68초 이하로 폭주하지 않음!
-      maxAlivePerStep: 1,                // 티어당 동시 최대 적 +1마리 (기존 +2 → 완화)
-      maxAliveCap: 38,                   // 동시 최대 적 상한 (기존 54 → 38 쾌적 유지!)
+      spawnRateScalePerStep: 0.04,       // 티어당 스폰 속도 부드러운 가속 커브
+      minSpawnIntervalSec: 0.50,         // ★ 리젠 간격 하한 (초) — 폭주 방지 + 후반 떼로 쓸기 쾌감 유지!
+      maxAlivePerStep: 2,                // 티어당 동시 최대 적 +2마리 (커브로 점진 증가!)
+      maxAliveCap: 54,                   // ★ 동시 최대 적 상한 — 후반 대군단 떼로 쓸기 쾌감 100% 보존 + 폭주 상한!
       miniBossScheduleSec: [55, 115],    // 1차·2차 미니보스 출격 시각 (초)
       finalBossTimeSec: 170,             // 끝판 보스 강림 시각 (초) — 3미션+목표레벨 달성 시 조기 소환도 가능!
       miniBossHpMult: 7.5,               // 일반 적 대비 미니보스 체력 배수
       miniBossDmgMult: 1.20,             // 일반 적 대비 미니보스 공격력 배수
       miniBossRewardGold: 130,           // 미니보스 격파 기본 골드
       acts: [
-        { id: "act1", startSec: 0,   badge: "🌱 기 · 탐색",     title: "구역을 탐험하며 능력을 모으세요!", color: "#38bdf8" },
+        { id: "act1", startSec: 0,   badge: "🌱 기 · 탐색",     title: "카이팅하며 능력을 모아보세요!", color: "#38bdf8" },
         { id: "act2", startSec: 55,  badge: "⚔️ 승 · 미니보스", title: "1차 미니보스 출현! 격파하고 보물상자를 챙기세요!", color: "#f59e0b" },
-        { id: "act3", startSec: 115, badge: "🔥 전 · 대위기",   title: "2차 미니보스 강림! 빌드 완성 찬스!", color: "#f97316" },
+        { id: "act3", startSec: 115, badge: "🔥 전 · 대군단",   title: "대군단 돌입 & 2차 미니보스 강림! 떼로 쓸어담으세요!", color: "#f97316" },
         { id: "act4", startSec: 170, badge: "👑 결 · 끝판보스", title: "끝판 보스를 격파해 명소를 해방하세요!!", color: "#ef4444" },
       ],
     },
 
-    // ===== 🗺️ 구역 어그로(인식 반경) & 리젠 템포 제어 (전부 Config 노출 — 그 구역에 가야 따라옴!) =====
+    // ===== 🗺️ 적 추적 / 구역 어그로 Config (기본값: 다 몰림 유지 = 뱀서 카이팅 핵심!) =====
     enemyAggro: {
-      enabled: true,                     // true = 구역 수호/순찰 AI (가까이 가야 발견 '❗' 후 추적!)
-      aggroRadiusPx: 390,                // 플레이어가 이 거리 안으로 들어와야 추적 시작 (px)
-      deaggroRadiusPx: 640,              // 이 거리 밖으로 멀어지면 추적 포기 후 자기 구역으로 복귀 (px)
-      patrolRadiusPx: 115,               // 대기/순찰 시 자기 구역(home) 주변 배회 반경 (px)
-      patrolSpeedMult: 0.42,             // 순찰 시 이동속도 배율 (느긋하게 배회)
-      returnSpeedMult: 0.72,             // 구역 복귀 시 이동속도 배율
-      aggroOnDamage: true,               // 원거리 피격 시 즉시 발견 및 추적!
-      allyAlertRadiusPx: 135,            // 한 마리가 맞으면 주변 동료도 함께 반응하는 반경 (px)
-      bossAggroRadiusPx: 760,            // 보스·미니보스 인식 반경 (일반 몹보다 넓음)
+      enabled: false,                    // ★ 기본 OFF: 전방위 추적 유지 → 카이팅 + 떼로 쓸어담기 쾌감 보존! (필요시 true로 실험 가능)
+      aggroRadiusPx: 390,
+      deaggroRadiusPx: 640,
+      patrolRadiusPx: 115,
+      patrolSpeedMult: 0.42,
+      returnSpeedMult: 0.72,
+      aggroOnDamage: true,
+      allyAlertRadiusPx: 135,
+      bossAggroRadiusPx: 760,
     },
     spawnControl: {
-      initialZoneGroups: 6,              // 시작 시 맵 전역 6개 구역에 소규모 수비대(2마리씩) 분산 배치
-      initialGroupSize: 2,               // 구역당 초기 수비대 마릿수
-      initialPlayerSafeRadiusPx: 380,    // 시작 시 플레이어 반경 380px 이내 안전 지대 보장!
-      zoneSpreadChance: 0.70,            // 주기 리젠 시 70%는 맵 곳곳의 구역에 분산 배치 (나머지 30%만 외곽 스폰)
-      waveMinDistPx: 460,                // 주기 리젠 최소 거리 (플레이어 코앞 즉시 리젠 금지!)
-      captureSurgeIntervalSec: 2.6,      // 미션 점령 중 추가 스폰 간격 (기존 1.05s → 2.6s 대폭 완화!)
-      captureSurgeMaxAlive: 24,          // 미션 점령 중 추가 스폰 상한
+      initialEnemyCount: 8,              // 시작 시 화면 외곽(320~440px)에 8마리 — 초반 완만하게 카이팅 시작!
+      initialPlayerSafeRadiusPx: 320,    // 시작 시 플레이어 반경 320px 이내 안전 지대 보장!
+      initialZoneGroups: 0,              // (enemyAggro=true 실험 시에만 구역 분산 사용)
+      initialGroupSize: 2,
+      zoneSpreadChance: 0.0,             // ★ 기본 0%: 시야 바깥 원형 링에서 사방 합류 → 카이팅 떼 형성!
+      waveMinDistPx: 390,                // 주기 리젠 최소 거리 (코앞 갑툭튀 금지!)
+      captureSurgeIntervalSec: 1.85,     // 미션 점령 중 추가 스폰 간격
+      captureSurgeMaxAlive: 42,          // 미션 점령 중 추가 스폰 상한
     },
 
     // ===== 🎉 돌발 현장 이벤트 시스템 (성의 있는 연출 + 전용 이벤트 HUD 카드 + 명확한 보상!) =====
@@ -1593,13 +1594,13 @@
       },
     ],
 
-    // ===== 5단계 서바이벌 웨이브 (리젠 속도 대폭 완화 — 숨 쉴 틈 + 탐험과 전투 리듬 균형!) =====
+    // ===== 5단계 서바이벌 웨이브 (초반 완만 → 중반 탄력 → 후반 대군단 "떼로 쓸기" 커브 + 상한!) =====
     waves: [
-      { wave: 1, startSec: 0,   title: "WAVE 1 · 구역 수비대 출현!",       spawnInterval: 1.55, hpMult: 1.0,  spdMult: 1.0,  maxAlive: 16, dashChance: 0.06, sniperChance: 0.04 },
-      { wave: 2, startSec: 36,  title: "WAVE 2 · 돌진·저격 부대 합류!",     spawnInterval: 1.28, hpMult: 1.32, spdMult: 1.07, maxAlive: 22, dashChance: 0.16, sniperChance: 0.14 },
-      { wave: 3, startSec: 76,  title: "⚠️ BOSS WAVE · 정예 대군단 출격!",  spawnInterval: 1.18, hpMult: 1.65, spdMult: 1.12, maxAlive: 26, dashChance: 0.20, sniperChance: 0.16, spawnBoss: true, bossName: "👑 프로스트 예티 킹" },
-      { wave: 4, startSec: 120, title: "WAVE 4 · 후반 총공세 시작!",        spawnInterval: 0.98, hpMult: 2.05, spdMult: 1.18, maxAlive: 32, dashChance: 0.24, sniperChance: 0.18 },
-      { wave: 5, startSec: 165, title: "👑 FINAL BOSS · 최후의 결전!",      spawnInterval: 1.02, hpMult: 2.50, spdMult: 1.22, maxAlive: 36, dashChance: 0.26, sniperChance: 0.20, spawnBoss: true, bossName: "👑 아이스 엠퍼러 예티" },
+      { wave: 1, startSec: 0,   title: "WAVE 1 · 초반 탐색 & 카이팅 시작!",    spawnInterval: 1.25, hpMult: 1.0,  spdMult: 1.0,  maxAlive: 20, dashChance: 0.06, sniperChance: 0.04 },
+      { wave: 2, startSec: 36,  title: "WAVE 2 · 무리 합류 & 돌진·저격 출현!", spawnInterval: 0.92, hpMult: 1.32, spdMult: 1.07, maxAlive: 32, dashChance: 0.16, sniperChance: 0.14 },
+      { wave: 3, startSec: 76,  title: "⚠️ BOSS WAVE · 정예 대군단 출격!",     spawnInterval: 0.80, hpMult: 1.65, spdMult: 1.12, maxAlive: 40, dashChance: 0.20, sniperChance: 0.16, spawnBoss: true, bossName: "👑 프로스트 예티 킹" },
+      { wave: 4, startSec: 118, title: "WAVE 4 · 대군단 몰이! 떼로 쓸어담기!", spawnInterval: 0.66, hpMult: 2.05, spdMult: 1.18, maxAlive: 48, dashChance: 0.24, sniperChance: 0.18 },
+      { wave: 5, startSec: 162, title: "👑 FINAL BOSS · 최후의 대군단 결전!",   spawnInterval: 0.68, hpMult: 2.50, spdMult: 1.22, maxAlive: 54, dashChance: 0.26, sniperChance: 0.20, spawnBoss: true, bossName: "👑 아이스 엠퍼러 예티" },
     ],
   };
 })();

@@ -1396,27 +1396,44 @@
       this.floatTexts = [];
       this.ghosts = [];
       this.footprints = [];
-      this.spawnTimer = 1.2;
+      this.spawnTimer = 1.0;
 
       this.spawnSupplyCrates();
 
-      // 🗺️ 시작 시 플레이어 코앞에 몰아넣지 않고, 맵 전역 구역(안전 반경 밖)에 소규모 수비대 분산 배치!
+      // ⚔️ 시작 적 배치: 기본(enemyAggro=false)은 안전 거리 바깥(320~440px)에 8마리 배치해 초반 완만하게 카이팅 시작!
       const scInit = (CFG && CFG.spawnControl) || {};
-      const zoneGroups = Math.max(2, Math.floor(Number(scInit.initialZoneGroups) || 6));
-      const groupSize = Math.max(1, Math.floor(Number(scInit.initialGroupSize) || 2));
-      const safeR = Math.max(260, Number(scInit.initialPlayerSafeRadiusPx) || 380);
-      for (let g = 0; g < zoneGroups; g += 1) {
-        const baseAng = (Math.PI * 2 * g) / zoneGroups + (Math.random() - 0.5) * 0.35;
-        const baseDist = safeR + 90 + Math.random() * 440;
-        const gx = Math.max(160, Math.min(WORLD_W - 160, this.px + Math.cos(baseAng) * baseDist));
-        const gy = Math.max(160, Math.min(WORLD_H - 160, this.py + Math.sin(baseAng) * baseDist));
-        const anchor = this.findOpenPoint(gx, gy, 36);
-        for (let k = 0; k < groupSize; k += 1) {
-          const ox = anchor.x + (Math.random() - 0.5) * 76;
-          const oy = anchor.y + (Math.random() - 0.5) * 76;
-          if (!this.isPointBlocked(ox, oy, 30) && Math.hypot(ox - this.px, oy - this.py) >= safeR * 0.85) {
-            const kind = (g === zoneGroups - 1 && k === groupSize - 1) ? "sniper" : (g === zoneGroups - 2 && k === 0) ? "dash" : "normal";
-            this.spawnEnemyAt(ox, oy, kind);
+      const aggInit = (CFG && CFG.enemyAggro) || {};
+      const safeR = Math.max(260, Number(scInit.initialPlayerSafeRadiusPx) || 320);
+      if (aggInit.enabled && (Number(scInit.initialZoneGroups) || 0) > 0) {
+        const zoneGroups = Math.max(2, Math.floor(Number(scInit.initialZoneGroups) || 6));
+        const groupSize = Math.max(1, Math.floor(Number(scInit.initialGroupSize) || 2));
+        for (let g = 0; g < zoneGroups; g += 1) {
+          const baseAng = (Math.PI * 2 * g) / zoneGroups + (Math.random() - 0.5) * 0.35;
+          const baseDist = safeR + 90 + Math.random() * 440;
+          const gx = Math.max(160, Math.min(WORLD_W - 160, this.px + Math.cos(baseAng) * baseDist));
+          const gy = Math.max(160, Math.min(WORLD_H - 160, this.py + Math.sin(baseAng) * baseDist));
+          const anchor = this.findOpenPoint(gx, gy, 36);
+          for (let k = 0; k < groupSize; k += 1) {
+            const ox = anchor.x + (Math.random() - 0.5) * 76;
+            const oy = anchor.y + (Math.random() - 0.5) * 76;
+            if (!this.isPointBlocked(ox, oy, 30) && Math.hypot(ox - this.px, oy - this.py) >= safeR * 0.85) {
+              const kind = (g === zoneGroups - 1 && k === groupSize - 1) ? "sniper" : (g === zoneGroups - 2 && k === 0) ? "dash" : "normal";
+              this.spawnEnemyAt(ox, oy, kind);
+            }
+          }
+        }
+      } else {
+        const initCnt = Math.max(4, Math.floor(Number(scInit.initialEnemyCount) || 8));
+        let spawned = 0;
+        for (let i = 0; i < 24 && spawned < initCnt; i += 1) {
+          const ang = (Math.PI * 2 * i) / initCnt + (Math.random() - 0.5) * 0.3;
+          const dist = safeR + Math.random() * 120;
+          const ex = this.px + Math.cos(ang) * dist;
+          const ey = this.py + Math.sin(ang) * dist;
+          if (!this.isPointBlocked(ex, ey, 30)) {
+            const kind = spawned === initCnt - 1 ? "dash" : "normal";
+            this.spawnEnemyAt(ex, ey, kind);
+            spawned += 1;
           }
         }
       }
@@ -1885,12 +1902,13 @@
       const stSpdMult = trait.spdMult || 1.0;
       const hp = Math.round(baseHp * wCfg.hpMult * stHpMult * diff.hpMult * lvScale.hpMult);
       const finalDmg = Math.round(dmg * stDmgMult * diff.dmgMult * lvScale.dmgMult);
+      const aggOnSpawn = !!(CFG && CFG.enemyAggro && CFG.enemyAggro.enabled);
       this.enemies.push({
         x: ent.x,
         y: ent.y,
         homeX: ent.x,
         homeY: ent.y,
-        alerted: isBoss, // 보스는 등장 즉시 교전, 일반 적은 구역 진입/피격 시 발견('❗') 후 추적!
+        alerted: isBoss || !aggOnSpawn, // 기본(aggro OFF)은 즉시 전방위 몰이(카이팅 핵심!), aggro ON 시에만 구역 순찰!
         alertFlash: 0,
         patrolAngle: Math.random() * Math.PI * 2,
         patrolTimer: 1.0 + Math.random() * 2.2,
@@ -2465,9 +2483,9 @@
       const dmg = Math.round(rawDmg * ps.atkMult * bs.atkMult * (isCrit ? 1.85 : 1.0));
 
       e.hp -= dmg;
-      // 🗺️ 원거리 피격 시 즉시 발견(어그로) + 주변 동료(allyAlertRadiusPx) 연계 반응!
+      // 🗺️ 구역 어그로 활성화 시 원거리 피격 즉시 발견 + 주변 동료 연계 반응
       const agCfg = (CFG && CFG.enemyAggro) || {};
-      if (agCfg.enabled !== false && agCfg.aggroOnDamage !== false) {
+      if (agCfg.enabled === true && agCfg.aggroOnDamage !== false) {
         if (!e.alerted) {
           e.alerted = true;
           e.alertFlash = 0.85;
@@ -4035,9 +4053,9 @@
         const spd = e.speed * (e.slowTimer > 0 ? 0.5 : 1.0);
         if (e.alertFlash > 0) e.alertFlash = Math.max(0, e.alertFlash - dtSec);
 
-        // 🗺️ 구역 어그로 / 인식 반경 AI: 그 지역에 가까이 가거나 공격해야 발견('❗') 후 추적!
+        // 🗺️ 구역 어그로 AI (기본 OFF = 다 몰리는 뱀서 카이팅 유지! enemyAggro.enabled=true 시에만 구역 순찰 활성화)
         const aggCfg = (CFG && CFG.enemyAggro) || {};
-        if (aggCfg.enabled !== false && e.kind !== "gold") {
+        if (aggCfg.enabled === true && e.kind !== "gold") {
           const aggroR = (e.isBoss || e.isMiniBoss)
             ? (Number(aggCfg.bossAggroRadiusPx) || 760)
             : (Number(aggCfg.aggroRadiusPx) || 390);

@@ -98,13 +98,12 @@
   - 보조 밸런스 상한: `dpsCapRatio` (`0.28` — 영웅 DPS의 최대 28% 보조 상한), `maxHealPerSecRatio` (`0.025` — 초당 최대 체력의 2.5% 회복 상한)로 펫 단독 자동 클리어 원천 방지.
 - **저장 구조 (`saveState.pets`)**: `{ unlocked, levels, equipped, equipSlots }` 영구 저장 (`localStorage` 호환 + 기존 2종 ID `pet_collector→pet_pig`, `pet_combat→pet_bee` 자동 마이그레이션).
 
-## 15. 적 리젠 완화 · 구역 어그로 AI · 이벤트 연출 · 스킬 변화 확인 UI (`2026-12-21`, V27)
-- **사전 백업 경로**: `_backups\pre_spawn_aggro_event_skill_20261221`
-- **적 리젠 템포 완화 (`SURV_CONFIG.waves` / `runArc` / `spawnControl`)**:
-  - Wave 1~5 `spawnInterval`: `1.55s → 1.02s` (기존 대비 2배+ 여유), `minSpawnIntervalSec: 0.68`, `maxAliveCap: 38`, `captureSurgeIntervalSec: 2.6`.
-  - 시작 시 플레이어 반경 `380px` 안전지대 보장 + 맵 6구역 분산 배치 (`zoneSpreadChance: 0.70`, `waveMinDistPx: 460`).
-- **구역 어그로 AI (`SURV_CONFIG.enemyAggro`)**:
-  - `aggroRadiusPx: 390` (가까이 가야 `❗` 반응 후 추적), `deaggroRadiusPx: 640` (멀어지면 추적 해제 후 `homeX, homeY` 복귀), `patrolRadiusPx: 115`, `aggroOnDamage: true`, `allyAlertRadiusPx: 135`.
+## 15. 카이팅 몰이 보존 + 초반 완만·후반 대군단 리젠 커브 · 이벤트 카드 · 스킬 변화 UI (`2026-12-21`, V28)
+- **사전 백업 경로**: `_backups\pre_v28_kiting_curve_20261221` (직전 V27: `_backups\pre_spawn_aggro_event_skill_20261221`)
+- **다 몰림 유지 (카이팅 핵심 보존)**: `SURV_CONFIG.enemyAggro.enabled = false` 기본값 (모든 적이 플레이어로 몰려와 카이팅 + "떼로 쓸어담기" 쾌감 100% 유지, `zoneSpreadChance = 0.0`).
+- **초반 완만 → 후반 대군단 커브 + 상한 (`SURV_CONFIG.waves` / `runArc` / `spawnControl`)**:
+  - Wave 1 `1.25s / maxAlive 20` → Wave 2 `0.92s / 32` → Wave 3 `0.80s / 40` → Wave 4 `0.66s / 48` → Wave 5 `0.68s / 54`.
+  - `minSpawnIntervalSec: 0.50` (폭주 방지 하한), `maxAliveCap: 54` (후반 떼로 쓸기 쾌감 보존), `initialPlayerSafeRadiusPx: 320` (시작 8마리 안전거리 바깥).
 - **돌발 이벤트 연출 (`SURV_CONFIG.fieldEvents`)**:
   - 3종(`supply` 황금 공중 보급 / `gold_rush` 황금 오리 행진 / `star_fever` 12초 별빛 피버 골드·EXP 2배 + 공속 +25%) + 전용 `#event-card-hud` 카드(카운트다운 바·거리/목표·보상 표시) + 화면 플래시·충격파 링.
 - **스킬 상세 설명 & 변화 확인**:
