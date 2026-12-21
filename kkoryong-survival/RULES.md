@@ -1,7 +1,7 @@
 # 📜 꼬룡이 서바이벌! (Kkoryong Survival) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_survival`
-> 마지막 갱신: 2026-12-21 (난이도 선택 시스템 3단계 쉬움/보통/어려움 완료 · V28 카이팅 커브 보존)
+> 마지막 갱신: 2026-12-21 (첫 플레이 점진적 5단계 키즈 가이드/튜토리얼 완료 · Lv.5까지 상황별 한 번에 하나씩)
 
 ---
 
@@ -121,3 +121,14 @@
 - **키즈 직관 UX (6세+ 글 못 읽어도 선택 가능)**:
   - 로비(`#diff-grid`) + 스테이지 시작 직전 화면(`#intro-diff-grid`) 양쪽에 큰 아이콘(`🐣🐣`/`🐥🐥`/`🦖🦖`) + 신호등 색(초록/노랑/빨강) + 별 개수(`⭐`/`⭐⭐`/`⭐⭐⭐`) 3버튼 배치 및 실시간 동기화.
 - **저장 & 이어하기 호환 (`src/storage.js`)**: `saveState.difficultyId` 영구 저장, `saveState.stageBestDiff[stageId]` 최고 클리어 난이도 기록, `activeRun.difficultyId` 중간 저장·이어하기 보존 (기존 세이브 100% 하위 호환).
+
+## 17. 첫 플레이 점진적 5단계 가이드/튜토리얼 — 6세+ 키즈 직관 (`2026-12-21`)
+- **사전 백업 경로**: `_backups\pre_tutorial_progressive_v2_20261221` (1차 백업: `_backups\pre_tutorial_guide_20261221`)
+- **핵심 원칙**: 레벨 5까지(`maxGuideLevel: 5`) **"한 번에 하나씩"**, 해당 상황이 실제로 발생할 때만 등장하며 완료 시 즉시 숨김 (한꺼번에 쏟아붓지 않음).
+- **Config 중심 설계 (`SURV_CONFIG.tutorial`)**: 전체 `enabled`, `maxGuideLevel`, `showBilingualSub`(한·베 병기), `guideCharacter`(🐷 꿀꿀 가이드), `damageMultDuringTutorial`, `firstCompleteBonusGold` 및 5개 단계별 `enabled` / `trigger` / `minLevel` / `maxLevel` / `delaySec` / `ko·vi·en` 텍스트 전부 Config 노출:
+  1. `move` (`trigger: "start"`): 조이스틱으로 이동 (`👇 여기를 움직여!` 화살표 + `#joystick-zone` 하이라이트)
+  2. `kite` (`trigger: "enemies_near"`): "가만히 있지 말고 움직여서 피해!" (카이팅 + `#btn-dash` 화살표/하이라이트)
+  3. `gems` (`trigger: "gems_dropped"`): 보석 주우면 레벨업 (연습 보석 자동 생성 + `#hud-exp-txt` 화살표/하이라이트)
+  4. `levelup_pick` (`trigger: "levelup_modal"`): 레벨업 모달 내부 전용 말풍선(`#lvup-tut-guide`) + `👇 👇 👇` 3택1 카드 안내
+  5. `pet_ult` (`trigger: "pet_or_ult"`): 🐷 펫 & 🐉 필살기(`#btn-ult` 에너지 100% 충전 + `👇 필살기 꾹!` 화살표) → 완료 시 `+50G` 선물
+- **저장 & 스킵/다시보기 (`src/storage.js`)**: `saveState.tutorialDone` / `tutorialRewardClaimed` 영구 저장 (완료·스킵 시 재방문 미표시, 기존 유저 세이브는 자동 `tutorialDone: true` 마이그레이션, 로비 `📖 가이드` 버튼으로 언제든 다시보기 가능).

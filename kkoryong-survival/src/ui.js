@@ -156,6 +156,25 @@
   const eventCardReward = document.getElementById("event-card-reward");
   const eventCardFill = document.getElementById("event-card-fill");
 
+  const tutorialHud = document.getElementById("tutorial-hud");
+  const tutCharName = document.getElementById("tut-char-name");
+  const tutDots = document.getElementById("tut-dots");
+  const tutIcon = document.getElementById("tut-icon");
+  const tutTitle = document.getElementById("tut-title");
+  const tutDesc = document.getElementById("tut-desc");
+  const tutSubVi = document.getElementById("tut-sub-vi");
+  const tutFill = document.getElementById("tut-fill");
+  const btnTutNext = document.getElementById("btn-tut-next");
+  const btnTutSkip = document.getElementById("btn-tut-skip");
+  const tutPointer = document.getElementById("tut-pointer");
+  const tutPointerTxt = document.getElementById("tut-pointer-txt");
+  const lvupTutGuide = document.getElementById("lvup-tut-guide");
+  const lvupTutTitle = document.getElementById("lvup-tut-title");
+  const lvupTutDesc = document.getElementById("lvup-tut-desc");
+  const lvupTutVi = document.getElementById("lvup-tut-vi");
+  const btnLvupTutSkip = document.getElementById("btn-lvup-tut-skip");
+  const btnLobbyTutorial = document.getElementById("btn-lobby-tutorial");
+
   const btnBuildInfo = document.getElementById("btn-build-info");
   const buildModal = document.getElementById("build-modal");
   const buildStatsGrid = document.getElementById("build-stats-grid");
@@ -489,6 +508,9 @@
       }
     }
 
+    // 📖 첫 플레이 인터랙티브 가이드 / 튜토리얼 HUD 실시간 동기화!
+    renderTutorialHud(info.tutorial);
+
     const expPct = Math.min(100, Math.round((info.exp / Math.max(1, info.expNeed)) * 100));
     hudExpFill.style.width = `${expPct}%`;
     hudExpTxt.textContent = `ST.${info.stageNum || 1} · Lv.${info.level} (${expPct}%)`;
@@ -715,6 +737,10 @@
     if (engine.mode === "paused") {
       engine.mode = buildPrevMode || "playing";
       engine.lastAt = performance.now();
+    }
+    const tutNow = engine.getTutorialSnapshot ? engine.getTutorialSnapshot() : null;
+    if (tutNow && tutNow.active && tutNow.step && tutNow.step.goalType === "confirm") {
+      engine.finishTutorial(false);
     }
   }
 
@@ -1220,6 +1246,139 @@
     if (petModal) petModal.hidden = false;
   }
 
+  let lastTutHighlightKey = "";
+  let lastTutStepKey = "";
+
+  function pickTutText(val, lang) {
+    if (!val) return "";
+    if (typeof val === "string") return val;
+    const l = lang || (saveState && saveState.lang) || "ko";
+    return val[l] || val.ko || val.en || "";
+  }
+
+  function clearTutorialHighlights() {
+    document.querySelectorAll(".tut-highlight").forEach((el) => el.classList.remove("tut-highlight"));
+    lastTutHighlightKey = "";
+    if (tutPointer) tutPointer.hidden = true;
+  }
+
+  function positionTutorialPointer(targetId, labelText) {
+    if (!tutPointer || !hudLayer) return;
+    if (!targetId) {
+      tutPointer.hidden = true;
+      return;
+    }
+    const el = document.getElementById(targetId);
+    if (!el || el.hidden) {
+      tutPointer.hidden = true;
+      return;
+    }
+    const hudRect = hudLayer.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (hudRect.width < 10 || r.width < 4) {
+      tutPointer.hidden = true;
+      return;
+    }
+    const cx = Math.max(76, Math.min(hudRect.width - 76, (r.left - hudRect.left) + r.width * 0.5));
+    const topY = Math.max(44, (r.top - hudRect.top) - 6);
+    tutPointer.style.left = `${Math.round(cx)}px`;
+    tutPointer.style.top = `${Math.round(topY)}px`;
+    if (tutPointerTxt) tutPointerTxt.textContent = labelText || "👇 여기!";
+    tutPointer.hidden = false;
+  }
+
+  function renderTutorialHud(tut) {
+    const lang = (saveState && saveState.lang) || "ko";
+    const showVisible = !!(tut && tut.active && tut.visible && tut.step);
+
+    // Step 4 (levelup_pick): 레벨업 모달 내부 전용 말풍선 처리!
+    if (lvupTutGuide) {
+      if (showVisible && tut.inModal) {
+        const st = tut.step;
+        lvupTutGuide.hidden = false;
+        if (lvupTutTitle) lvupTutTitle.textContent = `${st.icon || "⭐"} ${tut.stepIdx + 1}/${tut.totalSteps} ${pickTutText(st.title, lang)}`;
+        if (lvupTutDesc) lvupTutDesc.textContent = pickTutText(st.text, lang);
+        if (lvupTutVi) {
+          const viSub = (tut.showBilingualSub && lang !== "vi" && st.text && st.text.vi) ? `🇻🇳 ${st.text.vi}` : "";
+          lvupTutVi.textContent = viSub;
+          lvupTutVi.hidden = !viSub;
+        }
+      } else {
+        lvupTutGuide.hidden = true;
+      }
+    }
+
+    if (!tutorialHud) return;
+    if (!showVisible || tut.inModal) {
+      if (!tutorialHud.hidden) tutorialHud.hidden = true;
+      if (!showVisible) {
+        if (lastTutHighlightKey) clearTutorialHighlights();
+        lastTutStepKey = "";
+      } else if (tut.inModal) {
+        if (tutPointer) tutPointer.hidden = true;
+        const hlIds = Array.isArray(tut.step.highlightIds) ? tut.step.highlightIds : [];
+        const hlKey = hlIds.join(",");
+        if (hlKey !== lastTutHighlightKey) {
+          clearTutorialHighlights();
+          lastTutHighlightKey = hlKey;
+          hlIds.forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add("tut-highlight");
+          });
+        }
+      }
+      return;
+    }
+
+    tutorialHud.hidden = false;
+    const step = tut.step;
+    const stepKey = `${tut.stepIdx}:${tut.totalSteps}:${tut.bonusGold || 0}:${lang}`;
+    if (stepKey !== lastTutStepKey) {
+      lastTutStepKey = stepKey;
+      if (tutCharName && tut.guideCharacter) {
+        tutCharName.textContent = pickTutText(tut.guideCharacter.name, lang) || "꿀꿀 가이드";
+      }
+      if (tutIcon) tutIcon.textContent = step.icon || "📖";
+      if (tutTitle) tutTitle.textContent = `${tut.stepIdx + 1}/${tut.totalSteps} ${pickTutText(step.title, lang)}`;
+      if (tutDesc) tutDesc.textContent = pickTutText(step.text, lang);
+      if (tutSubVi) {
+        const sub = (tut.showBilingualSub && lang !== "vi" && step.text && step.text.vi)
+          ? `🇻🇳 ${step.text.vi}`
+          : (tut.showBilingualSub && lang === "vi" && step.text && step.text.ko ? `🇰🇷 ${step.text.ko}` : "");
+        tutSubVi.textContent = sub;
+        tutSubVi.hidden = !sub;
+      }
+      if (tutDots) {
+        let html = "";
+        for (let i = 0; i < tut.totalSteps; i += 1) {
+          const cls = i < tut.stepIdx ? "is-done" : (i === tut.stepIdx ? "is-active" : "");
+          html += `<span class="tut-dot ${cls}"></span>`;
+        }
+        tutDots.innerHTML = html;
+      }
+      if (btnTutNext) {
+        if (tut.isLast) {
+          btnTutNext.textContent = tut.bonusGold > 0 ? `🎉 완료! (+${tut.bonusGold}G)` : "🎉 완료!";
+        } else {
+          btnTutNext.textContent = "다음 ▶";
+        }
+      }
+    }
+    if (tutFill) tutFill.style.width = `${Math.max(8, tut.pct || 0)}%`;
+
+    const hlIds = Array.isArray(step.highlightIds) ? step.highlightIds : [];
+    const hlKey = hlIds.join(",");
+    if (hlKey !== lastTutHighlightKey) {
+      clearTutorialHighlights();
+      lastTutHighlightKey = hlKey;
+      hlIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add("tut-highlight");
+      });
+    }
+    positionTutorialPointer(step.pointerTargetId, pickTutText(step.arrowLabel, lang));
+  }
+
   function renderDifficultyBar(containerEl, descEl) {
     if (!containerEl) return;
     const diffRoot = (CFG && CFG.difficulties) || {};
@@ -1651,6 +1810,9 @@
     if (relicModal) relicModal.hidden = true;
     if (buildModal) buildModal.hidden = true;
     if (eventCardHud) eventCardHud.hidden = true;
+    if (tutorialHud) tutorialHud.hidden = true;
+    if (lvupTutGuide) lvupTutGuide.hidden = true;
+    clearTutorialHighlights();
     lobbyModal.hidden = false;
     refreshLobby();
   }
@@ -1781,6 +1943,35 @@
   btnRetry.addEventListener("click", launchBattleNow);
   btnChangeHero.addEventListener("click", openLobby);
   btnLobbyBack.addEventListener("click", openLobby);
+  if (btnTutNext) {
+    btnTutNext.addEventListener("click", (e) => {
+      e.stopPropagation();
+      SFX.unlock();
+      engine.advanceTutorialStep();
+    });
+  }
+  if (btnTutSkip) {
+    btnTutSkip.addEventListener("click", (e) => {
+      e.stopPropagation();
+      SFX.unlock();
+      engine.finishTutorial(true);
+    });
+  }
+  if (btnLvupTutSkip) {
+    btnLvupTutSkip.addEventListener("click", (e) => {
+      e.stopPropagation();
+      SFX.unlock();
+      engine.finishTutorial(true);
+    });
+  }
+  if (btnLobbyTutorial) {
+    btnLobbyTutorial.addEventListener("click", () => {
+      SFX.unlock();
+      engine.requestTutorialReplay();
+      launchBattleNow();
+    });
+  }
+
   if (btnBuildInfo) {
     btnBuildInfo.addEventListener("click", () => {
       SFX.unlock();
@@ -2170,6 +2361,9 @@
     setCamera: (mode) => { const m = engine.setCameraMode(mode); syncCameraButtons(); return m; },
     setStage: (id, force = false) => { const s = engine.setStage(id, force); saveState.stageId = s; renderStageSelector(); syncCameraButtons(); return s; },
     setDifficulty: (id) => { const d = engine.setDifficulty(id); saveState.difficultyId = d.id; renderDifficultySelector(); return d; },
+    startTutorial: (isReplay = true) => engine.startTutorial(isReplay),
+    advanceTutorial: () => engine.advanceTutorialStep(),
+    skipTutorial: () => engine.finishTutorial(true),
     setLang,
     resetAll: performFullReset,
     getState: () => engine.getState(),

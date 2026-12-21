@@ -118,6 +118,8 @@
       pets: createDefaultPets(),
       stats: createDefaultStats(),
       claimedQuests: {},
+      tutorialDone: false,
+      tutorialRewardClaimed: false,
       activeRun: null,
     };
   }
@@ -349,6 +351,10 @@
       pets: sanitizePets(raw.pets),
       stats,
       claimedQuests: cq,
+      tutorialDone: typeof raw.tutorialDone === "boolean"
+        ? raw.tutorialDone
+        : ((Math.floor(Number(raw.bestKills) || 0) > 0) || (Math.floor(Number(raw.bestTimeSec) || 0) > 0)),
+      tutorialRewardClaimed: !!raw.tutorialRewardClaimed,
       activeRun: sanitizeRun(raw.activeRun),
     };
     if (!isStageUnlocked(st, st.stageId)) {
@@ -667,6 +673,22 @@
     return { ok: true, pet: p, equipped, equippedList: [...st.pets.equipped] };
   }
 
+  function completeTutorial(st, rewardGold = 0) {
+    if (!st) return { rewarded: false, bonusGold: 0 };
+    st.tutorialDone = true;
+    let rewarded = false;
+    let bonusGold = 0;
+    const g = Math.max(0, Math.floor(Number(rewardGold) || 0));
+    if (g > 0 && !st.tutorialRewardClaimed) {
+      st.tutorialRewardClaimed = true;
+      st.gold = (st.gold || 0) + g;
+      rewarded = true;
+      bonusGold = g;
+    }
+    save(st);
+    return { rewarded, bonusGold };
+  }
+
   window.SURV_STORAGE = {
     load,
     save,
@@ -689,6 +711,7 @@
     getPetUpgradeCost,
     getDifficultyCfg,
     sanitizeDifficultyId,
+    completeTutorial,
     expandPetSlot,
     unlockPet,
     upgradePet,

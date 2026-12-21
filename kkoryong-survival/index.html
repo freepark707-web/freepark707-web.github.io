@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=29" />
+  <link rel="stylesheet" href="styles.css?v=30" />
 </head>
 <body>
 <div id="app-stage" class="app-stage">
@@ -83,6 +83,54 @@
       </div>
       <div id="event-card-reward" class="event-card-reward">🎁 전설 유물 3택1 · +100G · 체력 30% 회복</div>
       <div class="event-card-track"><div id="event-card-fill" class="event-card-fill" style="width:100%"></div></div>
+    </div>
+
+    <!-- 📖 첫 플레이 점진적 가이드 말풍선 (귀여운 돼지 펫 가이드 + 한·베 병기 · Lv.5까지 한 번에 하나씩!) -->
+    <div id="tutorial-hud" class="tutorial-hud" hidden>
+      <div class="tut-avatar-col">
+        <div id="tut-avatar" class="tut-avatar" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="46" height="46">
+            <circle cx="32" cy="34" r="24" fill="#f9a8d4" stroke="#db2777" stroke-width="2.6"/>
+            <ellipse cx="14" cy="18" rx="7" ry="9" transform="rotate(-24 14 18)" fill="#f472b6" stroke="#db2777" stroke-width="2.2"/>
+            <ellipse cx="50" cy="18" rx="7" ry="9" transform="rotate(24 50 18)" fill="#f472b6" stroke="#db2777" stroke-width="2.2"/>
+            <path d="M19 16 Q32 5 45 16 Z" fill="#facc15" stroke="#b45309" stroke-width="2"/>
+            <circle cx="32" cy="10" r="3.2" fill="#38bdf8"/>
+            <circle cx="22.5" cy="30" r="3.4" fill="#1e293b"/>
+            <circle cx="21.4" cy="28.8" r="1.1" fill="#ffffff"/>
+            <circle cx="41.5" cy="30" r="3.4" fill="#1e293b"/>
+            <circle cx="40.4" cy="28.8" r="1.1" fill="#ffffff"/>
+            <ellipse cx="15" cy="36" rx="4.2" ry="2.6" fill="#fb7185" opacity="0.65"/>
+            <ellipse cx="49" cy="36" rx="4.2" ry="2.6" fill="#fb7185" opacity="0.65"/>
+            <ellipse cx="32" cy="39" rx="9.5" ry="6.5" fill="#fbcfe8" stroke="#db2777" stroke-width="2"/>
+            <circle cx="28.5" cy="39" r="1.7" fill="#be185d"/>
+            <circle cx="35.5" cy="39" r="1.7" fill="#be185d"/>
+            <path d="M26 48 Q32 53 38 48" fill="none" stroke="#9d174d" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <span id="tut-char-name" class="tut-char-name">꿀꿀 가이드</span>
+      </div>
+      <div class="tut-bubble">
+        <div class="tut-top-row">
+          <div class="tut-badge-row">
+            <span id="tut-icon" class="tut-mini-ico">🕹️</span>
+            <b id="tut-title" class="tut-title">1/5 조이스틱으로 움직여!</b>
+            <div id="tut-dots" class="tut-dots"></div>
+          </div>
+          <button id="btn-tut-skip" class="tut-skip-btn" type="button">⏭️ 건너뛰기</button>
+        </div>
+        <div id="tut-desc" class="tut-desc">여기를 움직이면 공격은 자동으로 나가요!</div>
+        <div id="tut-sub-vi" class="tut-sub-vi">🇻🇳 Đẩy nút này để đi, rồng sẽ tự động đánh!</div>
+        <div class="tut-foot-row">
+          <div class="tut-track"><div id="tut-fill" class="tut-fill" style="width:0%"></div></div>
+          <button id="btn-tut-next" class="tut-next-btn" type="button">다음 ▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 👇 타깃 버튼을 직접 가리키는 통통 튀는 화살표 포인터 (글 못 읽는 6세+ 키즈 직관!) -->
+    <div id="tut-pointer" class="tut-pointer" hidden>
+      <span id="tut-pointer-txt" class="tut-pointer-txt">👇 여기를 움직여!</span>
+      <span class="tut-pointer-arr">▼</span>
     </div>
 
     <!-- 상단 중앙 보스 전용 HP 바 (보스 출격 시 표시!) -->
@@ -222,6 +270,7 @@
       <div class="save-bar">
         <span id="lobby-save-time" class="save-time-txt">💾 자동저장 ON</span>
         <div class="save-bar-btns">
+          <button id="btn-lobby-tutorial" class="btn-tut-pill" type="button">📖 가이드</button>
           <button id="btn-open-pets" class="btn-pet-pill" type="button">🐾 펫 도감 <span id="pet-equipped-badge" class="pet-badge">1/1</span></button>
           <button id="btn-lobby-rotate" class="btn-rot-pill" type="button">🔄 가로회전</button>
           <button id="btn-lobby-fullscreen" class="btn-fs-pill" type="button">⛶ 전체화면</button>
@@ -305,6 +354,18 @@
       <div class="lvup-badge">⚡ LEVEL UP! · 선택 시 변하는 수치를 확인하세요</div>
       <h2 id="lvup-title" class="lvup-title">Lv.2 도달! 스킬을 고르세요!</h2>
       <div id="lvup-my-stats" class="lvup-my-stats"></div>
+      <div id="lvup-tut-guide" class="lvup-tut-guide" hidden>
+        <div class="lvup-tut-row">
+          <span class="lvup-tut-pig">🐷</span>
+          <div class="lvup-tut-texts">
+            <b id="lvup-tut-title">⭐ 4/5 레벨업! 능력 3개 중 1개 선택!</b>
+            <div id="lvup-tut-desc">아래 카드 3장 중 마음에 드는 걸 꾹 눌러 강해져요!</div>
+            <div id="lvup-tut-vi" class="tut-sub-vi">🇻🇳 Chạm 1 trong 3 thẻ bên dưới để mạnh hơn nhé!</div>
+          </div>
+          <button id="btn-lvup-tut-skip" class="tut-skip-btn" type="button">⏭️ 스킵</button>
+        </div>
+        <div class="lvup-tut-arrows">👇 &nbsp; 👇 &nbsp; 👇</div>
+      </div>
       <div id="lvup-choices" class="lvup-choices"></div>
       <button id="btn-lvup-auto" class="btn-modal-auto" type="button">⚡ 추천 자동 선택 &amp; 계속</button>
     </div>
@@ -403,11 +464,11 @@
 
 </div>
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=29"></script>
-  <script src="src/storage.js?v=29"></script>
-  <script src="src/sfx.js?v=29"></script>
-  <script src="src/renderer3d.js?v=29"></script>
-  <script src="src/engine.js?v=29"></script>
-  <script src="src/ui.js?v=29"></script>
+  <script src="src/config.js?v=30"></script>
+  <script src="src/storage.js?v=30"></script>
+  <script src="src/sfx.js?v=30"></script>
+  <script src="src/renderer3d.js?v=30"></script>
+  <script src="src/engine.js?v=30"></script>
+  <script src="src/ui.js?v=30"></script>
 </body>
 </html>

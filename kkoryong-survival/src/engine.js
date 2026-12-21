@@ -126,6 +126,8 @@
       this.difficultyId = (window.SURV_STORAGE && window.SURV_STORAGE.sanitizeDifficultyId)
         ? window.SURV_STORAGE.sanitizeDifficultyId(this.saveState && this.saveState.difficultyId)
         : ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy");
+      this.tutorial = null;
+      this._forceTutorialReplay = false;
 
       this.px = TILE_W * 1.5;
       this.py = TILE_H * 0.5;
@@ -622,6 +624,263 @@
         window.SURV_STORAGE.save(this.saveState);
       }
       return this.getDifficultyConfig(cleanId);
+    }
+
+    // ===== 📖 첫 플레이 점진적 가이드 / 튜토리얼 엔진 (레벨 5까지 한 번에 하나씩 · 100% Config 주도!) =====
+    getTutorialCfg() {
+      const t = (CFG && CFG.tutorial) || {};
+      const rawSteps = Array.isArray(t.steps) ? t.steps : [];
+      const steps = rawSteps.filter((s) => s && s.enabled !== false);
+      return {
+        enabled: t.enabled !== false,
+        autoStartFirstPlay: t.autoStartFirstPlay !== false,
+        maxGuideLevel: Math.max(2, Math.floor(Number(t.maxGuideLevel) || 5)),
+        showBilingualSub: t.showBilingualSub !== false,
+        damageMultDuringTutorial: typeof t.damageMultDuringTutorial === "number" ? t.damageMultDuringTutorial : 0.35,
+        minHpRatioDuringTutorial: typeof t.minHpRatioDuringTutorial === "number" ? t.minHpRatioDuringTutorial : 0.35,
+        firstCompleteBonusGold: Math.max(0, Math.floor(Number(t.firstCompleteBonusGold) || 50)),
+        guideCharacter: t.guideCharacter || { id: "pig_guide", icon: "🐷", name: { ko: "꿀꿀 가이드", vi: "Heo Hướng Dẫn", en: "Piggy Guide" } },
+        steps,
+      };
+    }
+
+    requestTutorialReplay() {
+      this._forceTutorialReplay = true;
+    }
+
+    startTutorial(isReplay = false) {
+      const cfg = this.getTutorialCfg();
+      if (!cfg.enabled || !cfg.steps.length) {
+        this.tutorial = null;
+        return null;
+      }
+      this.tutorial = {
+        active: true,
+        replay: !!isReplay,
+        stepIdx: 0,
+        visible: false,
+        waitElapsed: 0,
+        stepElapsed: 0,
+        movedDist: 0,
+        kiteDist: 0,
+        gemsCollected: 0,
+        completedIds: {},
+      };
+      // Step 0가 start 트리거면 즉시 표시 여부 체크
+      this.checkTutorialTriggers(0);
+      this.emitHud();
+      return this.getTutorialSnapshot();
+    }
+
+    showTutorialStep(idx) {
+      if (!this.tutorial || !this.tutorial.active) return;
+      const cfg = this.getTutorialCfg();
+      const step = cfg.steps[idx];
+      if (!step) return;
+      this.tutorial.stepIdx = idx;
+      this.tutorial.visible = true;
+      this.tutorial.stepElapsed = 0;
+      this.tutorial.waitElapsed = 0;
+      if (step.goalType === "gems") {
+        const nearbyGems = this.gems.filter((g) => Math.hypot(g.x - this.px, g.y - this.py) < 260).length;
+        const needSpawn = Math.max(0, (Math.floor(Number(step.gemSpawnCount) || 4)) - nearbyGems);
+        const rad = Math.max(85, Number(step.gemSpawnRadiusPx) || 125);
+        for (let i = 0; i < needSpawn; i += 1) {
+          const ang = -Math.PI * 0.75 + (Math.PI * 1.5 * i) / Math.max(1, needSpawn - 1);
+          const gx = Math.max(90, Math.min(WORLD_W - 90, this.px + Math.cos(ang) * rad));
+          const gy = Math.max(90, Math.min(WORLD_H - 90, this.py + Math.sin(ang) * rad));
+          const pt = this.findOpenPoint(gx, gy, 24);
+          this.spawnPopGem("exp", pt.x, pt.y, 32);
+        }
+      } else if (step.goalType === "ult" && step.grantFullUltEnergy) {
+        this.energy = this.maxEnergy;
+      }
+      this.emitHud();
+    }
+
+    checkTutorialTriggers(dtSec) {
+      if (!this.tutorial || !this.tutorial.active || this.tutorial.visible) return;
+      const cfg = this.getTutorialCfg();
+      if (!this.tutorial.replay && this.level > cfg.maxGuideLevel) {
+        this.finishTutorial(false);
+        return;
+      }
+      const step = cfg.steps[this.tutorial.stepIdx];
+      if (!step) {
+        this.finishTutorial(false);
+        return;
+      }
+      if (!this.tutorial.replay && step.maxLevel && this.level > step.maxLevel) {
+        this.completeCurrentTutorialStep(true);
+        return;
+      }
+      this.tutorial.waitElapsed += dtSec;
+      const delay = Math.max(0, Number(step.delaySec) || 0);
+      if (this.tutorial.waitElapsed < delay) return;
+
+      const trig = step.trigger || "start";
+      if (trig === "start") {
+        this.showTutorialStep(this.tutorial.stepIdx);
+      } else if (trig === "enemies_near") {
+        const distLim = Math.max(150, Number(step.nearEnemyDistPx) || 320);
+        const reqCnt = Math.max(1, Math.floor(Number(step.nearEnemyCount) || 2));
+        const nearCnt = this.enemies.filter((e) => e.hp > 0 && Math.hypot(e.x - this.px, e.y - this.py) <= distLim).length;
+        const fb = Number(step.fallbackAfterSec) || 6.0;
+        if (nearCnt >= reqCnt || this.tutorial.waitElapsed >= fb) {
+          this.showTutorialStep(this.tutorial.stepIdx);
+        }
+      } else if (trig === "gems_dropped") {
+        const fb = Number(step.fallbackAfterSec) || 5.0;
+        if (this.gems.length >= 1 || this.tutorial.waitElapsed >= fb) {
+          this.showTutorialStep(this.tutorial.stepIdx);
+        }
+      } else if (trig === "levelup_modal") {
+        // 레벨업 모달은 openLevelUpChoices()에서 직접 트리거됨!
+      } else if (trig === "pet_or_ult") {
+        const minLv = Math.max(1, Number(step.minLevel) || 2);
+        const fb = Number(step.fallbackAfterSec) || 4.5;
+        if (this.level >= minLv || this.energy >= CFG.world.ultCost || this.tutorial.waitElapsed >= fb) {
+          this.showTutorialStep(this.tutorial.stepIdx);
+        }
+      }
+    }
+
+    notifyTutorialLevelUpOpen() {
+      if (!this.tutorial || !this.tutorial.active) return;
+      const cfg = this.getTutorialCfg();
+      const idx = cfg.steps.findIndex((s) => s.id === "levelup_pick" || s.trigger === "levelup_modal");
+      if (idx < 0 || this.tutorial.completedIds[cfg.steps[idx].id]) return;
+      // 이전 단계(gems 등)가 완료 직전이었어도 레벨업 모달이 뜨면 즉시 레벨업 선택 가이드를 보여줌!
+      this.tutorial.stepIdx = idx;
+      this.showTutorialStep(idx);
+    }
+
+    notifyTutorialLevelUpPicked() {
+      if (!this.tutorial || !this.tutorial.active) return;
+      const cfg = this.getTutorialCfg();
+      const step = cfg.steps[this.tutorial.stepIdx];
+      if (step && (step.goalType === "levelup_pick" || step.trigger === "levelup_modal")) {
+        this.completeCurrentTutorialStep(false);
+      }
+    }
+
+    completeCurrentTutorialStep(silent = false) {
+      if (!this.tutorial || !this.tutorial.active) return this.getTutorialSnapshot();
+      const cfg = this.getTutorialCfg();
+      const curStep = cfg.steps[this.tutorial.stepIdx];
+      if (curStep) this.tutorial.completedIds[curStep.id] = true;
+      this.tutorial.visible = false;
+      this.tutorial.waitElapsed = 0;
+      this.tutorial.stepElapsed = 0;
+
+      if (!silent) {
+        if (SFX.gem) SFX.gem();
+        this.spawnBurst(this.px, this.py, "#fde047", 14);
+      }
+      // 아직 완료되지 않은 다음 단계 찾기
+      let nextIdx = -1;
+      for (let i = this.tutorial.stepIdx + 1; i < cfg.steps.length; i += 1) {
+        if (!this.tutorial.completedIds[cfg.steps[i].id]) {
+          nextIdx = i;
+          break;
+        }
+      }
+      if (nextIdx < 0) {
+        return this.finishTutorial(false);
+      }
+      this.tutorial.stepIdx = nextIdx;
+      if (!silent) {
+        this.pushFloatText(this.px, this.py - 56, `✨ ${nextIdx}/${cfg.steps.length} 잘했어요!`, "#4ade80", { life: 1.0, big: true });
+      }
+      this.emitHud();
+      return this.getTutorialSnapshot();
+    }
+
+    advanceTutorialStep() {
+      if (!this.tutorial || !this.tutorial.active) return this.getTutorialSnapshot();
+      // 사용자가 '다음 ▶'을 누르면 현재 단계를 완료하고, 다음 단계가 대기 중이면 바로 진행!
+      return this.completeCurrentTutorialStep(false);
+    }
+
+    finishTutorial(skipped = false) {
+      const wasActive = !!(this.tutorial && this.tutorial.active);
+      this.tutorial = null;
+      const cfg = this.getTutorialCfg();
+      let res = { rewarded: false, bonusGold: 0 };
+      if (window.SURV_STORAGE && window.SURV_STORAGE.completeTutorial && this.saveState) {
+        res = window.SURV_STORAGE.completeTutorial(this.saveState, skipped ? 0 : cfg.firstCompleteBonusGold);
+        if (typeof this.cb.onSaveUpdated === "function") this.cb.onSaveUpdated(this.saveState);
+      }
+      if (wasActive) {
+        if (!skipped) {
+          if (SFX.levelUp) SFX.levelUp();
+          this.spawnBurst(this.px, this.py, "#4ade80", 22);
+          const giftTxt = res.rewarded ? ` (+${res.bonusGold}G 선물!)` : "";
+          this.pushFloatText(this.px, this.py - 62, `🎉 가이드 완료! 이제 용사님 차례!${giftTxt}`, "#fde047", { life: 1.5, big: true });
+        } else {
+          this.pushFloatText(this.px, this.py - 56, "⏭️ 가이드를 건너뛰었어요!", "#bae6fd", { life: 1.1 });
+        }
+      }
+      this.emitHud();
+      return { done: true, skipped: !!skipped, ...res };
+    }
+
+    recordTutorialDash() {
+      if (!this.tutorial || !this.tutorial.active || !this.tutorial.visible) return;
+      const cfg = this.getTutorialCfg();
+      const step = cfg.steps[this.tutorial.stepIdx];
+      if (step && step.goalType === "kite") {
+        this.completeCurrentTutorialStep(false);
+      }
+    }
+
+    recordTutorialUlt() {
+      if (!this.tutorial || !this.tutorial.active) return;
+      const cfg = this.getTutorialCfg();
+      const step = cfg.steps[this.tutorial.stepIdx];
+      if (step && step.goalType === "ult") {
+        this.completeCurrentTutorialStep(false);
+      }
+    }
+
+    recordTutorialGem() {
+      if (!this.tutorial || !this.tutorial.active || !this.tutorial.visible) return;
+      const cfg = this.getTutorialCfg();
+      const step = cfg.steps[this.tutorial.stepIdx];
+      if (!step || step.goalType !== "gems") return;
+      this.tutorial.gemsCollected += 1;
+      if (this.tutorial.gemsCollected >= (step.goalTarget || 2)) {
+        this.completeCurrentTutorialStep(false);
+      }
+    }
+
+    getTutorialSnapshot() {
+      if (!this.tutorial || !this.tutorial.active) return null;
+      const cfg = this.getTutorialCfg();
+      const step = cfg.steps[this.tutorial.stepIdx];
+      if (!step) return null;
+      const target = Math.max(1, Number(step.goalTarget) || 1);
+      let cur = 0;
+      if (step.goalType === "move") cur = Math.min(target, Math.round(this.tutorial.movedDist));
+      else if (step.goalType === "kite") cur = Math.min(target, Math.round(this.tutorial.kiteDist));
+      else if (step.goalType === "gems") cur = Math.min(target, this.tutorial.gemsCollected);
+      else cur = 0;
+      return {
+        active: true,
+        visible: !!this.tutorial.visible,
+        replay: !!this.tutorial.replay,
+        stepIdx: this.tutorial.stepIdx,
+        totalSteps: cfg.steps.length,
+        isLast: this.tutorial.stepIdx >= cfg.steps.length - 1,
+        inModal: step.trigger === "levelup_modal",
+        showBilingualSub: cfg.showBilingualSub,
+        guideCharacter: cfg.guideCharacter,
+        step,
+        progress: cur,
+        target,
+        pct: Math.min(100, Math.round((cur / target) * 100)),
+        bonusGold: (!this.saveState || !this.saveState.tutorialRewardClaimed) ? cfg.firstCompleteBonusGold : 0,
+      };
     }
 
     getStageConfig() {
@@ -1484,6 +1743,14 @@
       this.saveCurrentRun(false);
       this.showBanner(`${this.hero.icon} ${this.hero.name} · ${stCfg.startBanner}`, 2.4, "start");
       this.initActivePets();
+      const tutCfg = this.getTutorialCfg();
+      const wantReplay = !!this._forceTutorialReplay;
+      this._forceTutorialReplay = false;
+      if (tutCfg.enabled && (wantReplay || (tutCfg.autoStartFirstPlay && this.saveState && !this.saveState.tutorialDone))) {
+        this.startTutorial(wantReplay);
+      } else {
+        this.tutorial = null;
+      }
       this.emitHud();
     }
 
@@ -1871,6 +2138,7 @@
         SFX.dash();
         this.spawnBurst(this.px, this.py, "#38bdf8", 14);
       }
+      this.recordTutorialDash();
       return true;
     }
 
@@ -1887,6 +2155,7 @@
       SFX.ultSquad();
       this.spawnBurst(this.px, this.py, "#facc15", 32);
       this.showBanner("🐉 꼬룡이 4형제 합동 총공격!! ALL-OUT FIRE!!", 2.8);
+      this.recordTutorialUlt();
       this.emitHud();
       return true;
     }
@@ -2754,6 +3023,7 @@
       const feverExpMult = this.feverTimer > 0 ? 1.45 : 1.0;
       const starExpMult = (this.starFeverTimer || 0) > 0 ? 2.0 : 1.0;
       this.exp += Math.round(amount * feverExpMult * starExpMult);
+      this.recordTutorialGem();
       this.tryTriggerPendingLevelUp(bypassCooldown);
     }
 
@@ -3043,6 +3313,7 @@
         });
       }
       this.lastLevelUpPicks = picks;
+      this.notifyTutorialLevelUpOpen();
       this.emitHud();
       if (typeof this.cb.onLevelUp === "function") {
         try {
@@ -3149,6 +3420,7 @@
       this.awardAccountExp(25);
       this.trySpawnStageBoss();
       this.saveCurrentRun(false);
+      this.notifyTutorialLevelUpPicked();
       this.emitHud();
     }
 
@@ -3352,12 +3624,20 @@
 
     damagePlayer(amount, label = "") {
       if (this.invulnTimer > 0) return;
-      this.hp = Math.max(0, this.hp - amount);
+      let finalAmt = amount;
+      if (this.tutorial && this.tutorial.active) {
+        const tCfg = this.getTutorialCfg();
+        finalAmt = Math.max(1, Math.round(amount * tCfg.damageMultDuringTutorial));
+        const minHp = Math.max(1, Math.round(this.maxHp * tCfg.minHpRatioDuringTutorial));
+        this.hp = Math.max(minHp, this.hp - finalAmt);
+      } else {
+        this.hp = Math.max(0, this.hp - finalAmt);
+      }
       this.invulnTimer = 0.55;
       this.hitFlash = 0.45;
       this.triggerShake(0.20, 1.1, null, null, true);
       SFX.hit();
-      this.floatTexts.push({ x: this.px, y: this.py - 52, text: `${label ? label + " " : ""}-${amount}`, color: "#fca5a5", life: 0.9 });
+      this.floatTexts.push({ x: this.px, y: this.py - 52, text: `${label ? label + " " : ""}-${finalAmt}`, color: "#fca5a5", life: 0.9 });
       if (this.hp <= 0) this.triggerGameOver();
     }
 
@@ -3688,6 +3968,25 @@
 
       // 눈밭 발자국 + 발밑 눈보라 스텝 파티클 생성 (달리는 손맛 강화!)
       const movedD = Math.hypot(this.px - prevPx, this.py - prevPy);
+      if (this.tutorial && this.tutorial.active) {
+        this.checkTutorialTriggers(dtSec);
+        if (this.tutorial && this.tutorial.active && this.tutorial.visible) {
+          const tCfg = this.getTutorialCfg();
+          const tStep = tCfg.steps[this.tutorial.stepIdx];
+          this.tutorial.stepElapsed += dtSec;
+          if (tStep && tStep.goalType === "move" && movedD > 0.1) {
+            this.tutorial.movedDist += movedD;
+            if (this.tutorial.movedDist >= (tStep.goalTarget || 85)) {
+              this.completeCurrentTutorialStep(false);
+            }
+          } else if (tStep && tStep.goalType === "kite" && movedD > 0.1) {
+            this.tutorial.kiteDist += movedD;
+            if (this.tutorial.kiteDist >= (tStep.goalTarget || 115)) {
+              this.completeCurrentTutorialStep(false);
+            }
+          }
+        }
+      }
       this.stepDistAccum += movedD;
       if (this.stepDistAccum >= 22) {
         this.stepDistAccum = 0;
@@ -4537,6 +4836,7 @@
         if (d < 34) {
           if (g.kind === "coin") {
             this.runGold += g.val;
+            this.recordTutorialGem();
             SFX.gem();
           } else if (g.kind === "exp") {
             SFX.gem();
@@ -6200,6 +6500,7 @@
             ? Math.round(Math.hypot(this.activeEvent.x - this.px, this.activeEvent.y - this.py) / 14)
             : 0,
         } : null,
+        tutorial: this.getTutorialSnapshot(),
         streakCount: this.streakCount || 0,
         synergies: [...(this.synergies || [])],
         relics: (this.relics || []).map((id) => (CFG.relics || []).find((r) => r.id === id)).filter(Boolean),
@@ -6239,6 +6540,8 @@
         stageId: this.stageId,
         difficultyId: this.difficultyId || ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy"),
         difficulty: this.getDifficultyConfig(),
+        tutorial: this.getTutorialSnapshot(),
+        tutorialDone: !!(this.saveState && this.saveState.tutorialDone),
         stagePhase: this.stagePhase,
         missionsDone: this.missions ? this.missions.filter((m) => m.done).length : 0,
         missionsTotal: this.missions ? this.missions.length : 0,

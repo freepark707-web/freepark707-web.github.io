@@ -383,6 +383,112 @@
       ],
     },
 
+    // ===== 📖 첫 플레이 점진적 가이드 / 튜토리얼 (레벨 5까지 "한 번에 하나씩" · 6세+ 키즈 직관 · 100% Config 제어!) =====
+    tutorial: {
+      enabled: true,
+      autoStartFirstPlay: true,         // 최초 플레이(tutorialDone === false) 시 자동 시작!
+      maxGuideLevel: 5,                 // 레벨 5까지 점진적 안내 (Lv.6+ 되면 자동 종료)
+      showBilingualSub: true,           // 한·베 이중언어 짧은 자막 동시 표시 ON/OFF
+      damageMultDuringTutorial: 0.35,   // 가이드 진행 중 적 데미지 완화 (어린이 보호)
+      minHpRatioDuringTutorial: 0.35,   // 가이드 진행 중 체력 35% 미만 보호
+      firstCompleteBonusGold: 50,       // 최초 가이드 완료 선물 (+50G)
+      guideCharacter: {
+        id: "pig_guide",
+        icon: "🐷",
+        name: { ko: "꿀꿀 가이드", vi: "Heo Hướng Dẫn", en: "Piggy Guide" },
+      },
+      // ★ 각 단계별 on/off(enabled), 표시 시점(trigger / minLevel / maxLevel / delaySec), 한·베·영 텍스트 전부 Config 노출!
+      steps: [
+        {
+          id: "move",
+          enabled: true,
+          trigger: "start",             // 시점: 게임 시작 직후
+          minLevel: 1,
+          maxLevel: 5,
+          delaySec: 0.25,
+          icon: "🕹️",
+          arrowLabel: { ko: "👇 여기를 움직여!", vi: "👇 Di chuyển ở đây!", en: "👇 Move here!" },
+          title: { ko: "조이스틱으로 움직여!", vi: "Di chuyển bằng cần gạt!", en: "Move with the joystick!" },
+          text: { ko: "여기를 움직이면 공격은 자동으로 나가요!", vi: "Đẩy nút này để đi, rồng sẽ tự động đánh!", en: "Move here — attacks fire automatically!" },
+          goalType: "move",
+          goalTarget: 85,
+          highlightIds: ["joystick-zone"],
+          pointerTargetId: "joystick-zone",
+        },
+        {
+          id: "kite",
+          enabled: true,
+          trigger: "enemies_near",      // 시점: 적이 몰려올 때 (카이팅 유도!)
+          minLevel: 1,
+          maxLevel: 5,
+          delaySec: 2.0,
+          nearEnemyCount: 2,
+          nearEnemyDistPx: 320,
+          fallbackAfterSec: 6.0,
+          icon: "🏃",
+          arrowLabel: { ko: "👇 움직여서 피해!", vi: "👇 Chạy né & Lướt!", en: "👇 Kite & Dash!" },
+          title: { ko: "가만히 있지 말고 움직여서 피해!", vi: "Đừng đứng yên! Hãy chạy né quái!", en: "Keep moving — kite the horde!" },
+          text: { ko: "적이 몰리면 빙글빙글 유인하고, 위험할 땐 🏃 대시!", vi: "Quái đông thì chạy vòng dụ quái, bấm 🏃 để né!", en: "Lead enemies in circles & tap 🏃 Dash if cornered!" },
+          goalType: "kite",
+          goalTarget: 115,
+          highlightIds: ["joystick-zone", "btn-dash"],
+          pointerTargetId: "btn-dash",
+        },
+        {
+          id: "gems",
+          enabled: true,
+          trigger: "gems_dropped",      // 시점: 보석 드롭 시 (없으면 근처에 연습 보석 생성)
+          minLevel: 1,
+          maxLevel: 5,
+          delaySec: 2.0,
+          gemSpawnCount: 4,
+          gemSpawnRadiusPx: 125,
+          fallbackAfterSec: 5.0,
+          icon: "💎",
+          arrowLabel: { ko: "👇 보석 → 레벨업!", vi: "👇 Ngọc → Lên cấp!", en: "👇 Gems → Lv UP!" },
+          title: { ko: "보석 주우면 레벨업!", vi: "Nhặt ngọc để lên cấp!", en: "Grab gems to level up!" },
+          text: { ko: "반짝 보석을 주우면 아래 EXP 바가 차서 레벨업해요!", vi: "Nhặt ngọc lấp lánh để đầy thanh EXP và lên cấp!", en: "Collect glowing gems to fill the EXP bar!" },
+          goalType: "gems",
+          goalTarget: 2,
+          highlightIds: ["hud-exp-txt"],
+          pointerTargetId: "hud-exp-txt",
+        },
+        {
+          id: "levelup_pick",
+          enabled: true,
+          trigger: "levelup_modal",     // 시점: 레벨업 모달이 실제로 열렸을 때!
+          minLevel: 2,
+          maxLevel: 5,
+          icon: "⭐",
+          arrowLabel: { ko: "👇 3장 중 1장 꾹!", vi: "👇 Chọn 1 trong 3 thẻ!", en: "👇 Tap 1 of 3 cards!" },
+          title: { ko: "레벨업! 능력 3개 중 1개 선택!", vi: "Lên cấp! Chọn 1 trong 3 kỹ năng!", en: "Level Up! Pick 1 of 3 powers!" },
+          text: { ko: "아래 카드 3장 중 마음에 드는 걸 꾹 눌러 강해져요!", vi: "Chạm 1 trong 3 thẻ bên dưới để mạnh hơn nhé!", en: "Tap one of the 3 cards below to grow stronger!" },
+          goalType: "levelup_pick",
+          goalTarget: 1,
+          highlightIds: ["lvup-choices"],
+          pointerTargetId: null,        // 레벨업 모달 내부 전용 말풍선(#lvup-tut-guide) 사용!
+        },
+        {
+          id: "pet_ult",
+          enabled: true,
+          trigger: "pet_or_ult",        // 시점: 레벨 2~5 + 레벨업 이후 필살기/펫 소개 (에너지 100% 충전 선물!)
+          minLevel: 2,
+          maxLevel: 5,
+          delaySec: 2.2,
+          grantFullUltEnergy: true,
+          fallbackAfterSec: 4.5,
+          icon: "🐉",
+          arrowLabel: { ko: "👇 필살기 꾹!", vi: "👇 Bấm tuyệt chiêu!", en: "👇 Tap ULT!" },
+          title: { ko: "🐷 펫 친구 & 🐉 필살기 쓰기!", vi: "🐷 Thú cưng & 🐉 Tuyệt chiêu ULT!", en: "🐷 Pet Buddy & 🐉 Ultimate!" },
+          text: { ko: "🐷 돼지 펫이 보석을 같이 줍고, 🐉 ULT 버튼을 누르면 4형제 필살기!", vi: "🐷 Heo giúp nhặt ngọc! Bấm 🐉 ULT để tung chiêu 4 anh em!", en: "🐷 Piggy collects gems! Tap 🐉 ULT for 4-Dragon Super!" },
+          goalType: "ult",
+          goalTarget: 1,
+          highlightIds: ["btn-ult"],
+          pointerTargetId: "btn-ult",
+        },
+      ],
+    },
+
     // ===== 🗺️ 적 추적 / 구역 어그로 Config (기본값: 다 몰림 유지 = 뱀서 카이팅 핵심!) =====
     enemyAggro: {
       enabled: false,                    // ★ 기본 OFF: 전방위 추적 유지 → 카이팅 + 떼로 쓸어담기 쾌감 보존! (필요시 true로 실험 가능)
