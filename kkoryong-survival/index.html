@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=26" />
+  <link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body>
 <div id="app-stage" class="app-stage">
@@ -69,6 +69,22 @@
       <span id="arc-next-txt" class="arc-next-txt">🛡️ 미니보스 50초</span>
     </div>
 
+    <!-- 🎉 성의 있는 돌발 이벤트 전용 HUD 카드 (공중보급 / 황금오리 행진 / 별빛 피버 타임!) -->
+    <div id="event-card-hud" class="event-card-hud" hidden>
+      <div class="event-card-top">
+        <span id="event-card-ico" class="event-card-ico">🪂</span>
+        <div class="event-card-head">
+          <div class="event-card-title-row">
+            <b id="event-card-title" class="event-card-title">황금 공중 보급 투하!</b>
+            <span id="event-card-meta" class="event-card-meta">⏱️ 25s · 18m</span>
+          </div>
+          <div id="event-card-desc" class="event-card-desc">빛나는 구역으로 이동해 보급상자를 회수하세요!</div>
+        </div>
+      </div>
+      <div id="event-card-reward" class="event-card-reward">🎁 전설 유물 3택1 · +100G · 체력 30% 회복</div>
+      <div class="event-card-track"><div id="event-card-fill" class="event-card-fill" style="width:100%"></div></div>
+    </div>
+
     <!-- 상단 중앙 보스 전용 HP 바 (보스 출격 시 표시!) -->
     <div id="boss-bar-wrap" class="boss-bar-wrap" hidden>
       <div id="boss-bar-name" class="boss-bar-name">👑 프로스트 예티 킹</div>
@@ -85,6 +101,7 @@
         <canvas id="radar-canvas" width="96" height="96"></canvas>
       </div>
       <div class="radar-btns">
+        <button id="btn-build-info" class="mini-round-btn is-build" type="button" title="내 스킬 & 능력치 변화 확인">📋</button>
         <button id="btn-rotate-hud" class="mini-round-btn is-rot" type="button" title="아이폰/잘로 90° 가로화면 강제 회전">🔄</button>
         <button id="btn-fullscreen" class="mini-round-btn is-fs" type="button" title="전체화면 전환 (주소창 숨기기)">⛶</button>
         <button id="btn-cam-mode" class="mini-round-btn is-cam" type="button" title="시점 전환: 3D 걸어가기 ↔ 탑뷰 (V)">🎥</button>
@@ -279,13 +296,26 @@
     </div>
   </div>
 
-  <!-- ===== ⚡ 레벨업 3택1 로그라이크 스킬 선택 모달 ===== -->
+  <!-- ===== ⚡ 레벨업 3택1 로그라이크 스킬 선택 모달 (상세 설명 + Before→After 변화 + 현재 스탯!) ===== -->
   <div id="levelup-modal" class="modal-backdrop" hidden>
     <div class="modal-card levelup-card">
-      <div class="lvup-badge">⚡ LEVEL UP!</div>
+      <div class="lvup-badge">⚡ LEVEL UP! · 선택 시 변하는 수치를 확인하세요</div>
       <h2 id="lvup-title" class="lvup-title">Lv.2 도달! 스킬을 고르세요!</h2>
+      <div id="lvup-my-stats" class="lvup-my-stats"></div>
       <div id="lvup-choices" class="lvup-choices"></div>
       <button id="btn-lvup-auto" class="btn-modal-auto" type="button">⚡ 추천 자동 선택 &amp; 계속</button>
+    </div>
+  </div>
+
+  <!-- ===== 📋 내 스킬 & 능력치 변화 확인 모달 (전투 중 일시정지 상태로 언제든 열람!) ===== -->
+  <div id="build-modal" class="modal-backdrop" hidden>
+    <div class="modal-card build-card-modal">
+      <div class="lvup-badge">📋 MY BUILD &amp; STATS · 현재 스킬 설명 &amp; 변화된 능력치</div>
+      <h2 class="go-title">내 스킬 &amp; 능력치 현황</h2>
+      <div id="build-stats-grid" class="build-stats-grid"></div>
+      <div id="build-skills-list" class="build-skills-list"></div>
+      <div id="build-extras-bar" class="build-extras-bar" hidden></div>
+      <button id="btn-close-build" class="btn-start-big" type="button">▶️ 전투 계속하기</button>
     </div>
   </div>
 
@@ -365,11 +395,11 @@
 
 </div>
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=26"></script>
-  <script src="src/storage.js?v=26"></script>
-  <script src="src/sfx.js?v=26"></script>
-  <script src="src/renderer3d.js?v=26"></script>
-  <script src="src/engine.js?v=26"></script>
-  <script src="src/ui.js?v=26"></script>
+  <script src="src/config.js?v=27"></script>
+  <script src="src/storage.js?v=27"></script>
+  <script src="src/sfx.js?v=27"></script>
+  <script src="src/renderer3d.js?v=27"></script>
+  <script src="src/engine.js?v=27"></script>
+  <script src="src/ui.js?v=27"></script>
 </body>
 </html>

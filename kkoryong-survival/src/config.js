@@ -309,27 +309,65 @@
       waypointRadiusCompact: 14,        // 모바일 가로 방향표시 크기
     },
 
-    // ===== 🎬 Phase B: 런 기승전결(Arc) & 시간 경과 난이도/미니보스/끝판보스 설정 (아이도 신나게 깨는 완만한 커브!) =====
+    // ===== 🎬 Phase B: 런 기승전결(Arc) & 시간 경과 난이도/미니보스/끝판보스 설정 (적당한 리젠 + 완만한 커브!) =====
     runArc: {
       durationSec: 180,                  // 표준 런 길이 (초)
-      difficultyStepSec: 22,             // 22초마다 난이도 티어 +1 상승
-      hpScalePerStep: 0.10,              // 티어당 적 체력 +10% (기존 16% -> 완만화)
-      dmgScalePerStep: 0.055,            // 티어당 적 공격력 +5.5% (기존 9% -> 완만화)
-      spdScalePerStep: 0.025,            // 티어당 이동속도 +2.5% (기존 4% -> 완만화)
-      spawnRateScalePerStep: 0.06,       // 티어당 스폰 속도 가속
-      maxAlivePerStep: 2,                // 티어당 동시 최대 적 +2마리
-      maxAliveCap: 54,                   // 성능·가독성 보호 상한선
-      miniBossScheduleSec: [50, 105],    // 1차·2차 미니보스 출격 시각 (초)
-      finalBossTimeSec: 165,             // 끝판 보스 강림 시각 (초) — 3미션+목표레벨 달성 시 조기 소환도 가능!
-      miniBossHpMult: 8.0,               // 일반 적 대비 미니보스 체력 배수 (기존 11.5 -> 8.0)
-      miniBossDmgMult: 1.25,             // 일반 적 대비 미니보스 공격력 배수 (기존 1.55 -> 1.25)
-      miniBossRewardGold: 120,           // 미니보스 격파 기본 골드
+      difficultyStepSec: 26,             // 26초마다 난이도 티어 +1 상승 (여유 있는 템포)
+      hpScalePerStep: 0.09,              // 티어당 적 체력 +9%
+      dmgScalePerStep: 0.05,             // 티어당 적 공격력 +5%
+      spdScalePerStep: 0.02,             // 티어당 이동속도 +2%
+      spawnRateScalePerStep: 0.03,       // 티어당 스폰 속도 가속 (기존 0.06 → 절반 완화!)
+      minSpawnIntervalSec: 0.68,         // ★ 리젠 간격 하한 (초) — 아무리 후반이어도 0.68초 이하로 폭주하지 않음!
+      maxAlivePerStep: 1,                // 티어당 동시 최대 적 +1마리 (기존 +2 → 완화)
+      maxAliveCap: 38,                   // 동시 최대 적 상한 (기존 54 → 38 쾌적 유지!)
+      miniBossScheduleSec: [55, 115],    // 1차·2차 미니보스 출격 시각 (초)
+      finalBossTimeSec: 170,             // 끝판 보스 강림 시각 (초) — 3미션+목표레벨 달성 시 조기 소환도 가능!
+      miniBossHpMult: 7.5,               // 일반 적 대비 미니보스 체력 배수
+      miniBossDmgMult: 1.20,             // 일반 적 대비 미니보스 공격력 배수
+      miniBossRewardGold: 130,           // 미니보스 격파 기본 골드
       acts: [
-        { id: "act1", startSec: 0,   badge: "🌱 기 · 탐색",     title: "능력을 모으며 난이도 상승에 대비하세요!", color: "#38bdf8" },
-        { id: "act2", startSec: 50,  badge: "⚔️ 승 · 미니보스", title: "1차 미니보스 출현! 격파하고 보물상자를 챙기세요!", color: "#f59e0b" },
-        { id: "act3", startSec: 105, badge: "🔥 전 · 대위기",   title: "적 군단 폭증 & 2차 미니보스 강림!!", color: "#f97316" },
-        { id: "act4", startSec: 165, badge: "👑 결 · 끝판보스", title: "끝판 보스를 격파해 명소를 해방하세요!!", color: "#ef4444" },
+        { id: "act1", startSec: 0,   badge: "🌱 기 · 탐색",     title: "구역을 탐험하며 능력을 모으세요!", color: "#38bdf8" },
+        { id: "act2", startSec: 55,  badge: "⚔️ 승 · 미니보스", title: "1차 미니보스 출현! 격파하고 보물상자를 챙기세요!", color: "#f59e0b" },
+        { id: "act3", startSec: 115, badge: "🔥 전 · 대위기",   title: "2차 미니보스 강림! 빌드 완성 찬스!", color: "#f97316" },
+        { id: "act4", startSec: 170, badge: "👑 결 · 끝판보스", title: "끝판 보스를 격파해 명소를 해방하세요!!", color: "#ef4444" },
       ],
+    },
+
+    // ===== 🗺️ 구역 어그로(인식 반경) & 리젠 템포 제어 (전부 Config 노출 — 그 구역에 가야 따라옴!) =====
+    enemyAggro: {
+      enabled: true,                     // true = 구역 수호/순찰 AI (가까이 가야 발견 '❗' 후 추적!)
+      aggroRadiusPx: 390,                // 플레이어가 이 거리 안으로 들어와야 추적 시작 (px)
+      deaggroRadiusPx: 640,              // 이 거리 밖으로 멀어지면 추적 포기 후 자기 구역으로 복귀 (px)
+      patrolRadiusPx: 115,               // 대기/순찰 시 자기 구역(home) 주변 배회 반경 (px)
+      patrolSpeedMult: 0.42,             // 순찰 시 이동속도 배율 (느긋하게 배회)
+      returnSpeedMult: 0.72,             // 구역 복귀 시 이동속도 배율
+      aggroOnDamage: true,               // 원거리 피격 시 즉시 발견 및 추적!
+      allyAlertRadiusPx: 135,            // 한 마리가 맞으면 주변 동료도 함께 반응하는 반경 (px)
+      bossAggroRadiusPx: 760,            // 보스·미니보스 인식 반경 (일반 몹보다 넓음)
+    },
+    spawnControl: {
+      initialZoneGroups: 6,              // 시작 시 맵 전역 6개 구역에 소규모 수비대(2마리씩) 분산 배치
+      initialGroupSize: 2,               // 구역당 초기 수비대 마릿수
+      initialPlayerSafeRadiusPx: 380,    // 시작 시 플레이어 반경 380px 이내 안전 지대 보장!
+      zoneSpreadChance: 0.70,            // 주기 리젠 시 70%는 맵 곳곳의 구역에 분산 배치 (나머지 30%만 외곽 스폰)
+      waveMinDistPx: 460,                // 주기 리젠 최소 거리 (플레이어 코앞 즉시 리젠 금지!)
+      captureSurgeIntervalSec: 2.6,      // 미션 점령 중 추가 스폰 간격 (기존 1.05s → 2.6s 대폭 완화!)
+      captureSurgeMaxAlive: 24,          // 미션 점령 중 추가 스폰 상한
+    },
+
+    // ===== 🎉 돌발 현장 이벤트 시스템 (성의 있는 연출 + 전용 이벤트 HUD 카드 + 명확한 보상!) =====
+    fieldEvents: {
+      enabled: true,
+      firstEventSec: 24,                 // 첫 이벤트 등장 시각 (초)
+      intervalMinSec: 36,                // 이벤트 간 최소 간격 (초)
+      intervalMaxSec: 46,                // 이벤트 간 최대 간격 (초)
+      supplyDurationSec: 25,             // 공중 보급상자 유지 시간 (초)
+      supplyGoldBase: 100,               // 공중 보급 기본 골드
+      supplyHealPct: 0.30,               // 공중 보급 HP 회복 비율
+      goldRushCount: 3,                  // 황금 오리 행진 마릿수
+      goldRushDurationSec: 22,           // 황금 오리 행진 이벤트 카드 표시 시간
+      starFeverDurationSec: 12,          // 별빛 피버 타임 지속 시간 (골드·EXP 2배 + 공속 +25%!)
+      starFeverBonusMobs: 5,             // 별빛 피버 보너스 보석 적 마릿수 (적당한 5마리!)
     },
 
     // ===== 🪐 회전 무기 (Orbit Weapon — 회전 수호성! 진짜 공격·Lv.1~5 업그레이드·궤도 표시·XP보석과 100% 시각 차별화!) =====
@@ -1338,27 +1376,29 @@
       { id: "q_kills_300", icon: "🏆", name: "전설의 4형제 군단", desc: "누적 몬스터 300마리 처치", stat: "totalKills", target: 300, rewardGold: 420, rewardExp: 320 },
     ],
 
-    // ===== ⚡ Phase A: 확장 능력 풀 16종 (무기/공격 8종 + 패시브 8종, 모두 Lv.1~5 & Config 수치!) =====
+    // ===== ⚡ Phase A: 확장 능력 풀 16종 (무기/공격 8종 + 패시브 8종, 상세 설명 + 발동방식 + Lv.1~5 수치!) =====
     skills: [
       // --- 🔥 무기 / 공격 8종 ---
       {
         id: "main_up",
         category: "weapon",
+        triggerType: "auto",
         icon: "🔥",
         name: "주무기 화력",
-        desc: "꼬룡이 기본 무기가 훨씬 세지고 넓어져요!",
+        desc: "꼬룡이 기본 공격의 피해량과 탄환 위력이 크게 강해져요. Lv.5 달성 시 초월 무기로 대각성!",
         maxLv: 5,
         weight: 1.25,
         unit: "배",
         valuesByLv: [1.0, 1.35, 1.72, 2.15, 2.75],
-        valueLabels: ["기본", "+35%", "+72%", "+115%", "★초월각성!"],
+        valueLabels: ["기본(100%)", "화력 135%", "화력 172%", "화력 215%", "★초월각성(275%)"],
       },
       {
         id: "extra_proj",
         category: "weapon",
+        triggerType: "auto",
         icon: "➕",
         name: "투사체 +1개",
-        desc: "나가는 총알과 로켓이 한 발씩 더 늘어나요!",
+        desc: "기본 공격·산탄포·로켓·번개 등 모든 공격의 동시 발사 수가 +1발씩 늘어나요!",
         maxLv: 5,
         weight: 1.05,
         unit: "발",
@@ -1368,61 +1408,66 @@
       {
         id: "pierce_up",
         category: "weapon",
+        triggerType: "auto",
         icon: "🎯",
         name: "관통 탄환",
-        desc: "총알이 적을 뚫고 뒤에 있는 적까지 맞춰요!",
+        desc: "탄환이 앞의 적을 뚫고 지나가 뒤에 줄지어 있는 적까지 연속으로 타격해요!",
         maxLv: 5,
         weight: 1.0,
         unit: "회",
         valuesByLv: [1, 2, 3, 4, 5],
-        valueLabels: ["1관통", "2관통", "3관통", "4관통", "5관통"],
+        valueLabels: ["1회 관통", "2회 관통", "3회 관통", "4회 관통", "5회 관통"],
       },
       {
         id: "scatter",
         category: "weapon",
+        triggerType: "manual",
         icon: "🔫",
         name: "불꽃 산탄포",
-        desc: "가까운 적에게 불꽃 탄환을 팡팡 쏴요!",
+        desc: "하단 버튼을 누르면 가까운 적 방향으로 여러 발의 불꽃 산탄을 한꺼번에 퍼부어요!",
         maxLv: 5,
         weight: 1.15,
         valuesByLv: [60, 88, 122, 162, 210],
         cdByLv: [0.98, 0.86, 0.74, 0.62, 0.50],
         pelletsByLv: [3, 3, 4, 4, 5],
-        valueLabels: ["피해 60", "피해 88", "피해 122", "피해 162", "피해 210"],
+        valueLabels: ["3발·피해60", "3발·피해88", "4발·피해122", "4발·피해162", "5발·피해210"],
       },
       {
         id: "nova",
         category: "weapon",
+        triggerType: "manual",
         icon: "⚡",
         name: "번개 폭풍",
-        desc: "하늘에서 찌릿찌릿 번개가 내려쳐요!",
+        desc: "하단 버튼을 누르면 주변 적 머리 위로 강력한 낙뢰를 동시에 여러 발 떨어뜨려요!",
         maxLv: 5,
         weight: 1.15,
         valuesByLv: [130, 185, 250, 330, 430],
         cdByLv: [2.35, 2.05, 1.80, 1.55, 1.32],
         targetsByLv: [3, 4, 5, 6, 8],
-        valueLabels: ["3발·130", "4발·185", "5발·250", "6발·330", "8발·430"],
+        valueLabels: ["3타겟·130", "4타겟·185", "5타겟·250", "6타겟·330", "8타겟·430"],
       },
       {
         id: "ice_ring",
         category: "weapon",
+        triggerType: "manual",
         icon: "❄️",
         name: "얼음 결정 폭풍",
-        desc: "주변 적을 꽁꽁 얼리고 느리게 만들어요!",
+        desc: "하단 버튼을 누르면 내 주변 원형으로 얼음 파동을 터뜨려 적을 얼리고 느리게 만들어요!",
         maxLv: 5,
         weight: 1.15,
         valuesByLv: [90, 130, 178, 235, 305],
         cdByLv: [2.65, 2.40, 2.15, 1.92, 1.70],
         radiusByLv: [155, 185, 215, 248, 285],
         chillSecByLv: [1.5, 1.8, 2.1, 2.4, 2.8],
-        valueLabels: ["반경155", "반경185", "반경215", "반경248", "반경285"],
+        valueLabels: ["반경155·피해90", "반경185·피해130", "반경215·피해178", "반경248·피해235", "반경285·피해305"],
       },
       {
         id: "orbit",
         category: "weapon",
+        triggerType: "orbit",
         icon: "🪐",
         name: "회전 수호성",
-        desc: "주위를 도는 회전 무기가 닿는 적을 공격! (개수+1·속도↑·크기↑·데미지↑)",
+        desc: "캐릭터 주위를 상시 회전하며 닿는 적을 자동 베어요! 버튼 탭 시 3초간 광폭 회전!",
         maxLv: 5,
         weight: 1.35,
         valuesByLv: [78, 115, 160, 215, 285],
@@ -1430,29 +1475,31 @@
         rotSpeedByLv: [3.2, 3.7, 4.3, 4.9, 5.6],
         radiusByLv: [96, 104, 112, 120, 128],
         sizeByLv: [1.0, 1.12, 1.25, 1.38, 1.52],
-        valueLabels: ["2개·78", "3개·속도↑·115", "4개·크기↑·160", "5개·크기↑·215", "6개·MAX·285"],
+        valueLabels: ["2개·78", "3개·115", "4개·160", "5개·215", "6개·285"],
       },
       {
         id: "missile",
         category: "weapon",
+        triggerType: "manual",
         icon: "🚀",
         name: "범위 폭발 로켓",
-        desc: "맞으면 쾅! 넓게 터지는 로켓을 쏴요!",
+        desc: "하단 버튼을 누르면 적에게 명중 시 넓게 폭발하는 고화력 로켓을 발사해요!",
         maxLv: 5,
         weight: 1.15,
         valuesByLv: [150, 210, 280, 365, 470],
         cdByLv: [1.82, 1.58, 1.38, 1.18, 0.98],
         splashByLv: [115, 130, 148, 168, 190],
-        valueLabels: ["범위115", "범위130", "범위148", "범위168", "범위190"],
+        valueLabels: ["폭발115·피해150", "폭발130·피해210", "폭발148·피해280", "폭발168·피해365", "폭발190·피해470"],
       },
 
       // --- ✨ 패시브 8종 ---
       {
         id: "atk_power",
         category: "passive",
+        triggerType: "passive",
         icon: "⚔️",
         name: "공격력 강화",
-        desc: "모든 무기 공격력이 쑥쑥 올라가요!",
+        desc: "기본 공격·보조 무기·회전 수호성 등 내가 주는 모든 피해량이 퍼센트로 상승해요!",
         maxLv: 5,
         weight: 1.1,
         valuesByLv: [0.18, 0.36, 0.55, 0.75, 1.00],
@@ -1461,9 +1508,10 @@
       {
         id: "atk_speed",
         category: "passive",
+        triggerType: "passive",
         icon: "⏩",
         name: "공격속도 강화",
-        desc: "모든 무기가 훨씬 빠르게 팡팡 나가요!",
+        desc: "기본 무기 연사 속도가 빨라지고, 모든 보조 무기 쿨타임도 함께 짧아져요!",
         maxLv: 5,
         weight: 1.1,
         valuesByLv: [0.15, 0.30, 0.48, 0.68, 0.90],
@@ -1472,44 +1520,48 @@
       {
         id: "haste",
         category: "passive",
+        triggerType: "passive",
         icon: "💨",
         name: "이동속도 강화",
-        desc: "발걸음이 빨라지고 대시 에너지가 빨리 차요!",
+        desc: "달리기 속도가 빨라져 적 공격을 쉽게 피하고, 대시 에너지 회복 속도도 빨라져요!",
         maxLv: 5,
         weight: 1.05,
         valuesByLv: [0.10, 0.20, 0.30, 0.42, 0.55],
         energyMultByLv: [0.20, 0.40, 0.65, 0.90, 1.20],
-        valueLabels: ["+10%", "+20%", "+30%", "+42%", "+55%"],
+        valueLabels: ["이속+10%", "이속+20%", "이속+30%", "이속+42%", "이속+55%"],
       },
       {
         id: "heal",
         category: "passive",
+        triggerType: "passive",
         icon: "❤️",
         name: "최대체력 강화",
-        desc: "최대 체력이 크게 늘고 즉시 35% 회복해요!",
+        desc: "최대 체력이 영구적으로 늘어나고, 선택 즉시 전체 체력의 35%를 회복해요!",
         maxLv: 5,
         weight: 1.0,
         valuesByLv: [600, 1200, 1900, 2700, 3600],
         healRatio: 0.35,
-        valueLabels: ["+600", "+1200", "+1900", "+2700", "+3600"],
+        valueLabels: ["+600 HP", "+1200 HP", "+1900 HP", "+2700 HP", "+3600 HP"],
       },
       {
         id: "regen",
         category: "passive",
+        triggerType: "passive",
         icon: "💚",
         name: "체력 자동재생",
-        desc: "싸우는 동안 체력이 초마다 저절로 차올라요!",
+        desc: "싸우는 동안 매초 체력이 자동으로 회복되어 오래 버틸 수 있어요!",
         maxLv: 5,
         weight: 0.95,
         valuesByLv: [35, 75, 120, 175, 240],
-        valueLabels: ["35/초", "75/초", "120/초", "175/초", "240/초"],
+        valueLabels: ["초당 +35", "초당 +75", "초당 +120", "초당 +175", "초당 +240"],
       },
       {
         id: "magnet_up",
         category: "passive",
+        triggerType: "passive",
         icon: "🧲",
         name: "자석 범위 강화",
-        desc: "멀리 떨어진 경험치 보석도 쏙쏙 끌어와요!",
+        desc: "경험치 보석과 코인이 캐릭터 쪽으로 빨려오는 자석 범위가 넓어져요!",
         maxLv: 5,
         weight: 0.95,
         valuesByLv: [50, 105, 165, 235, 320],
@@ -1518,9 +1570,10 @@
       {
         id: "crit_up",
         category: "passive",
+        triggerType: "passive",
         icon: "💥",
         name: "크리티컬 확률↑",
-        desc: "노란 대박 치명타가 훨씬 자주 터져요!",
+        desc: "1.85배 대박 피해를 주는 황금 치명타가 터질 확률이 높아져요!",
         maxLv: 5,
         weight: 1.05,
         valuesByLv: [0.08, 0.16, 0.25, 0.35, 0.48],
@@ -1529,9 +1582,10 @@
       {
         id: "proj_size",
         category: "passive",
+        triggerType: "passive",
         icon: "🔍",
         name: "투사체 크기↑",
-        desc: "총알과 폭발, 얼음 파동 크기가 왕창 커져요!",
+        desc: "총알·폭발 로켓·얼음 파동·회전 무기의 공격 범위와 크기가 커져 명중률이 높아져요!",
         maxLv: 5,
         weight: 1.0,
         valuesByLv: [0.16, 0.32, 0.50, 0.70, 0.95],
@@ -1539,13 +1593,13 @@
       },
     ],
 
-    // ===== 5단계 서바이벌 웨이브 (돌진 오리 / 저격 오리 / 황금 오리 / 프로스트 예티 보스!) =====
+    // ===== 5단계 서바이벌 웨이브 (리젠 속도 대폭 완화 — 숨 쉴 틈 + 탐험과 전투 리듬 균형!) =====
     waves: [
-      { wave: 1, startSec: 0, title: "WAVE 1 · 좀비 오리 떼 습격!", spawnInterval: 0.72, hpMult: 1.0, spdMult: 1.0, maxAlive: 26, dashChance: 0.08, sniperChance: 0.05 },
-      { wave: 2, startSec: 32, title: "WAVE 2 · 돌진 오리 & 눈덩이 저격수 출현!", spawnInterval: 0.54, hpMult: 1.4, spdMult: 1.1, maxAlive: 34, dashChance: 0.22, sniperChance: 0.18 },
-      { wave: 3, startSec: 68, title: "⚠️ BOSS WAVE · 프로스트 예티 킹 출격!!", spawnInterval: 0.62, hpMult: 1.8, spdMult: 1.16, maxAlive: 38, dashChance: 0.25, sniperChance: 0.2, spawnBoss: true, bossName: "👑 프로스트 예티 킹" },
-      { wave: 4, startSec: 112, title: "WAVE 4 · 끝없는 겨울 대군단!", spawnInterval: 0.42, hpMult: 2.35, spdMult: 1.24, maxAlive: 48, dashChance: 0.3, sniperChance: 0.24 },
-      { wave: 5, startSec: 155, title: "👑 FINAL BOSS · 아이스 엠퍼러 총공격!!", spawnInterval: 0.46, hpMult: 2.95, spdMult: 1.3, maxAlive: 52, dashChance: 0.32, sniperChance: 0.26, spawnBoss: true, bossName: "👑 아이스 엠퍼러 예티" },
+      { wave: 1, startSec: 0,   title: "WAVE 1 · 구역 수비대 출현!",       spawnInterval: 1.55, hpMult: 1.0,  spdMult: 1.0,  maxAlive: 16, dashChance: 0.06, sniperChance: 0.04 },
+      { wave: 2, startSec: 36,  title: "WAVE 2 · 돌진·저격 부대 합류!",     spawnInterval: 1.28, hpMult: 1.32, spdMult: 1.07, maxAlive: 22, dashChance: 0.16, sniperChance: 0.14 },
+      { wave: 3, startSec: 76,  title: "⚠️ BOSS WAVE · 정예 대군단 출격!",  spawnInterval: 1.18, hpMult: 1.65, spdMult: 1.12, maxAlive: 26, dashChance: 0.20, sniperChance: 0.16, spawnBoss: true, bossName: "👑 프로스트 예티 킹" },
+      { wave: 4, startSec: 120, title: "WAVE 4 · 후반 총공세 시작!",        spawnInterval: 0.98, hpMult: 2.05, spdMult: 1.18, maxAlive: 32, dashChance: 0.24, sniperChance: 0.18 },
+      { wave: 5, startSec: 165, title: "👑 FINAL BOSS · 최후의 결전!",      spawnInterval: 1.02, hpMult: 2.50, spdMult: 1.22, maxAlive: 36, dashChance: 0.26, sniperChance: 0.20, spawnBoss: true, bossName: "👑 아이스 엠퍼러 예티" },
     ],
   };
 })();

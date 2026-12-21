@@ -1907,3 +1907,225 @@ html.is-rotated-landscape .ctrl-tip { display: none; }
 }
 html.is-rotated-landscape .pet-card-modal { width: min(740px, 96%); }
 html.is-rotated-landscape .pet-list { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+
+/* ===== 🎉 성의 있는 돌발 이벤트 전용 HUD 카드 ===== */
+@keyframes eventCardPop {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.event-card-hud {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 42px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, 84vw);
+  padding: 8px 12px 7px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.94), rgba(30, 41, 59, 0.92));
+  border: 2px solid #facc15;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(250, 204, 21, 0.32);
+  z-index: 26;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: eventCardPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.event-card-hud[hidden] { display: none !important; }
+.event-card-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.event-card-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.2);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.event-card-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.event-card-title-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.event-card-title { font-size: 13px; font-weight: 900; color: #fef08a; }
+.event-card-meta {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #e0f2fe;
+  background: rgba(2, 6, 23, 0.65);
+  padding: 1px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.event-card-desc { font-size: 11px; color: #e2e8f0; line-height: 1.25; }
+.event-card-reward {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #86efac;
+  background: rgba(20, 83, 45, 0.42);
+  border: 1px solid rgba(134, 239, 172, 0.35);
+  border-radius: 8px;
+  padding: 3px 8px;
+}
+.event-card-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.8);
+  overflow: hidden;
+}
+.event-card-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #facc15, #f97316);
+  transition: width 0.12s linear;
+}
+.mini-round-btn.is-build {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border-color: #93c5fd;
+}
+
+/* ===== ⚡ 레벨업 카드 상세 설명 + Before→After 변화 표시 + 내 현재 스탯 ===== */
+.lvup-my-stats {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #e0f2fe;
+}
+.lvup-stat-chip {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.lvup-trig-pill {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(14, 116, 144, 0.45);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+.lvup-changes-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(250, 204, 21, 0.25);
+}
+.lvup-change-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+.lvup-ch-lbl { color: #94a3b8; }
+.lvup-ch-val { color: #fef08a; }
+.lvup-ch-delta {
+  color: #4ade80;
+  font-size: 10px;
+  background: rgba(20, 83, 45, 0.55);
+  padding: 0 5px;
+  border-radius: 999px;
+}
+
+/* ===== 📋 내 스킬 & 능력치 변화 확인 모달 ===== */
+.build-card-modal { width: min(680px, 95%); }
+.build-stats-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 6px;
+}
+.build-stat-cell {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1.5px solid rgba(56, 189, 248, 0.32);
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+.build-stat-cell span { font-size: 10px; color: #94a3b8; font-weight: 800; }
+.build-stat-cell b { font-size: 13px; color: #fde047; font-weight: 900; }
+.build-skills-list {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  max-height: 44vh;
+  overflow-y: auto;
+}
+.build-skill-item {
+  background: rgba(15, 23, 42, 0.86);
+  border: 1.5px solid rgba(148, 163, 184, 0.38);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+.build-skill-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 900; color: #f8fafc; }
+.build-skill-desc { font-size: 10.5px; color: #cbd5e1; line-height: 1.3; }
+.build-skill-now { font-size: 10.5px; font-weight: 800; color: #86efac; background: rgba(2, 6, 23, 0.55); padding: 3px 7px; border-radius: 7px; }
+.build-skill-next { font-size: 10px; font-weight: 800; color: #fde047; }
+.build-extras-bar {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(88, 28, 135, 0.35);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  font-size: 11px;
+  font-weight: 800;
+  color: #f3e8ff;
+  text-align: left;
+}
+
+@media (max-height: 520px) {
+  .event-card-hud {
+    top: calc(max(4px, env(safe-area-inset-top)) + 26px);
+    width: min(330px, 50vw);
+    padding: 5px 8px;
+    gap: 3px;
+  }
+  .event-card-ico { width: 26px; height: 26px; font-size: 15px; }
+  .event-card-title { font-size: 11px; }
+  .event-card-desc, .event-card-reward { font-size: 9.2px; }
+  .lvup-my-stats { font-size: 9.2px; padding: 3px 6px; gap: 4px; }
+  .lvup-changes-box { padding: 3px 5px; gap: 2px; }
+  .lvup-change-row { font-size: 9.2px; }
+  .build-card-modal { width: min(740px, 96vw); }
+  .build-skills-list { max-height: 40vh; grid-template-columns: repeat(2, 1fr); }
+}
+html.is-rotated-landscape .event-card-hud {
+  top: 30px;
+  width: min(330px, 50%);
+  padding: 5px 8px;
+  gap: 3px;
+}
+html.is-rotated-landscape .lvup-my-stats { font-size: 9.2px; padding: 3px 6px; }
+html.is-rotated-landscape .lvup-change-row { font-size: 9.2px; }
+html.is-rotated-landscape .build-card-modal { width: min(740px, 96%); }

@@ -140,8 +140,24 @@
 
   const levelupModal = document.getElementById("levelup-modal");
   const lvupTitle = document.getElementById("lvup-title");
+  const lvupMyStats = document.getElementById("lvup-my-stats");
   const lvupChoices = document.getElementById("lvup-choices");
   const btnLvupAuto = document.getElementById("btn-lvup-auto");
+
+  const eventCardHud = document.getElementById("event-card-hud");
+  const eventCardIco = document.getElementById("event-card-ico");
+  const eventCardTitle = document.getElementById("event-card-title");
+  const eventCardMeta = document.getElementById("event-card-meta");
+  const eventCardDesc = document.getElementById("event-card-desc");
+  const eventCardReward = document.getElementById("event-card-reward");
+  const eventCardFill = document.getElementById("event-card-fill");
+
+  const btnBuildInfo = document.getElementById("btn-build-info");
+  const buildModal = document.getElementById("build-modal");
+  const buildStatsGrid = document.getElementById("build-stats-grid");
+  const buildSkillsList = document.getElementById("build-skills-list");
+  const buildExtrasBar = document.getElementById("build-extras-bar");
+  const btnCloseBuild = document.getElementById("btn-close-build");
 
   const stageIntroModal = document.getElementById("stage-intro-modal");
   const eduTag = document.getElementById("edu-tag");
@@ -443,6 +459,31 @@
       bossBarWrap.hidden = true;
     }
 
+    // 🎉 돌발 이벤트 전용 HUD 카드 실시간 동기화!
+    if (eventCardHud) {
+      const ev = info.activeEvent;
+      if (ev && ev.timer > 0) {
+        eventCardHud.hidden = false;
+        eventCardHud.style.borderColor = ev.color || "#facc15";
+        if (eventCardIco) eventCardIco.textContent = ev.icon || "🎉";
+        if (eventCardTitle) eventCardTitle.textContent = ev.title || "돌발 이벤트!";
+        if (eventCardDesc) eventCardDesc.textContent = ev.desc || "";
+        if (eventCardReward) eventCardReward.textContent = ev.rewardText || "";
+        if (eventCardMeta) {
+          const secTxt = `⏱️ ${Math.ceil(ev.timer)}s`;
+          if (ev.kind === "supply") eventCardMeta.textContent = `${secTxt} · 📍 ${ev.distM || 0}m`;
+          else if (ev.targetCount) eventCardMeta.textContent = `${secTxt} · 🎯 ${ev.killedCount || 0}/${ev.targetCount}`;
+          else eventCardMeta.textContent = secTxt;
+        }
+        if (eventCardFill) {
+          const pct = Math.max(0, Math.min(100, (ev.timer / Math.max(1, ev.maxTimer || 1)) * 100));
+          eventCardFill.style.width = `${pct}%`;
+        }
+      } else {
+        eventCardHud.hidden = true;
+      }
+    }
+
     const expPct = Math.min(100, Math.round((info.exp / Math.max(1, info.expNeed)) * 100));
     hudExpFill.style.width = `${expPct}%`;
     hudExpTxt.textContent = `ST.${info.stageNum || 1} · Lv.${info.level} (${expPct}%)`;
@@ -530,7 +571,18 @@
   function onLevelUp(level, picks) {
     releaseAllInputs(true);
     if (relicModal) relicModal.hidden = true;
+    if (buildModal) buildModal.hidden = true;
     lvupTitle.textContent = t("lvupTitle", { lv: level });
+    if (lvupMyStats && engine.getPlayerStatSnapshot) {
+      const snap = engine.getPlayerStatSnapshot();
+      lvupMyStats.innerHTML = `
+        <span class="lvup-stat-chip">⚔️ 공격 ${snap.atkPct}%</span>
+        <span class="lvup-stat-chip">⏩ 공속 ${snap.fireRatePct}%</span>
+        <span class="lvup-stat-chip">💨 이속 ${snap.moveSpdPct}%</span>
+        <span class="lvup-stat-chip">💥 치명 ${snap.critPct}%</span>
+        <span class="lvup-stat-chip">🧲 자석 ${snap.pickupPx}px</span>
+      `;
+    }
     lvupChoices.innerHTML = "";
     const openedAt = performance.now();
     let chosen = false;
@@ -561,7 +613,19 @@
           : (pk.nextLv >= (pk.maxLv || 5))
             ? `Lv.${pk.curLv} → ★MAX`
             : `Lv.${pk.curLv} → Lv.${pk.nextLv}`;
-      const valHtml = pk.valSummary ? `<span class="lvup-val-pill">${pk.valSummary}</span>` : "";
+      const trigHtml = pk.triggerLabel ? `<span class="lvup-trig-pill">${pk.triggerLabel}</span>` : "";
+      let changesHtml = "";
+      if (Array.isArray(pk.changes) && pk.changes.length > 0) {
+        const rows = pk.changes.slice(0, 3).map((ch) => `
+          <div class="lvup-change-row">
+            <span class="lvup-ch-lbl">${ch.label}</span>
+            <span class="lvup-ch-val">${ch.before} → <b>${ch.after}</b> ${ch.delta ? `<span class="lvup-ch-delta">${ch.delta}</span>` : ""}</span>
+          </div>
+        `).join("");
+        changesHtml = `<div class="lvup-changes-box">${rows}</div>`;
+      } else if (pk.valSummary) {
+        changesHtml = `<div class="lvup-changes-box"><div class="lvup-change-row"><span class="lvup-ch-lbl">변화</span><span class="lvup-ch-val">${pk.valSummary}</span></div></div>`;
+      }
       const hintHtml = pk.evoHint ? `<div class="lvup-evo-hint">${pk.evoHint}</div>` : "";
       btn.innerHTML = `
         <span class="lvup-ico">${pk.icon}</span>
@@ -569,9 +633,11 @@
           <div class="lvup-head-row">
             <span class="lvup-cat-pill">${catTag}</span>
             <span class="lvup-lv-pill">${lvTag}</span>
+            ${trigHtml}
           </div>
           <div class="lvup-name">${pk.name}</div>
-          <div class="lvup-desc">${pk.desc} ${valHtml}</div>
+          <div class="lvup-desc">${pk.desc}</div>
+          ${changesHtml}
           ${hintHtml}
         </div>
       `;
@@ -580,6 +646,71 @@
     });
     lvupAutoAction = picks.length > 0 ? () => chooseSkill(picks[0]) : null;
     levelupModal.hidden = false;
+  }
+
+  let buildPrevMode = "playing";
+  function openBuildModal() {
+    if (!buildModal || !engine.getPlayerStatSnapshot) return;
+    if (engine.mode !== "playing" && engine.mode !== "paused") return;
+    buildPrevMode = engine.mode === "playing" ? "playing" : buildPrevMode;
+    engine.mode = "paused";
+    releaseAllInputs(true);
+    const snap = engine.getPlayerStatSnapshot();
+    if (buildStatsGrid) {
+      buildStatsGrid.innerHTML = `
+        <div class="build-stat-cell"><span>❤️ 체력</span><b>${snap.hp} / ${snap.maxHp}</b></div>
+        <div class="build-stat-cell"><span>⚔️ 총 공격력</span><b>${snap.atkPct}%</b></div>
+        <div class="build-stat-cell"><span>⏩ 공속·쿨감</span><b>${snap.fireRatePct}%</b></div>
+        <div class="build-stat-cell"><span>💨 이동속도</span><b>${snap.moveSpdPct}%</b></div>
+        <div class="build-stat-cell"><span>💥 치명타</span><b>${snap.critPct}%</b></div>
+        <div class="build-stat-cell"><span>🧲 자석 반경</span><b>${snap.pickupPx}px</b></div>
+        <div class="build-stat-cell"><span>➕ 추가 투사체</span><b>+${snap.extraProj}발 · ${snap.extraPierce}관통</b></div>
+        <div class="build-stat-cell"><span>💚 초당 재생</span><b>+${snap.regenPerSec}HP/s</b></div>
+      `;
+    }
+    if (buildSkillsList) {
+      buildSkillsList.innerHTML = "";
+      snap.ownedSkills.forEach((sk) => {
+        const el = document.createElement("div");
+        el.className = "build-skill-item";
+        const nextRow = (sk.nextChanges && sk.nextChanges.length > 0)
+          ? `<div class="build-skill-next">⬆️ 다음 Lv.${sk.lv + 1}: ${sk.nextChanges.slice(0, 2).map((c) => `${c.label} ${c.before}→${c.after}`).join(" · ")}</div>`
+          : `<div class="build-skill-next">🌟 MAX 도달!</div>`;
+        el.innerHTML = `
+          <div class="build-skill-head">
+            <span>${sk.icon} ${sk.name} <small style="color:#fde047;">Lv.${sk.lv}/${sk.maxLv}</small></span>
+            <span class="lvup-trig-pill">${sk.triggerLabel}</span>
+          </div>
+          <div class="build-skill-desc">${sk.desc}</div>
+          <div class="build-skill-now">현재 효과: ${sk.curValues || "활성"}</div>
+          ${nextRow}
+        `;
+        buildSkillsList.appendChild(el);
+      });
+    }
+    if (buildExtrasBar) {
+      const parts = [];
+      if (snap.ownedEvos.length) parts.push(`🌟 진화: ${snap.ownedEvos.map((e) => `${e.icon}${e.name}`).join(", ")}`);
+      if (snap.ownedRelics.length) parts.push(`🎲 유물: ${snap.ownedRelics.map((r) => `${r.icon}${r.name}`).join(", ")}`);
+      if (snap.activePets.length) parts.push(`🐾 동행 펫: ${snap.activePets.map((p) => `${p.icon}${p.name} Lv.${p.lv}`).join(", ")}`);
+      if (parts.length) {
+        buildExtrasBar.hidden = false;
+        buildExtrasBar.innerHTML = parts.join("<br/>");
+      } else {
+        buildExtrasBar.hidden = true;
+      }
+    }
+    buildModal.hidden = false;
+  }
+
+  function closeBuildModal() {
+    if (!buildModal) return;
+    buildModal.hidden = true;
+    releaseAllInputs(false);
+    if (engine.mode === "paused") {
+      engine.mode = buildPrevMode || "playing";
+      engine.lastAt = performance.now();
+    }
   }
 
   function onRelicPick(picks) {
@@ -1440,7 +1571,7 @@
   function openLobby() {
     releaseAllInputs(true);
     // 전투 중 로비로 돌아갈 때는 진행 상황을 안전하게 자동 저장!
-    if (engine.mode === "playing" || engine.mode === "levelup" || engine.mode === "relic") {
+    if (engine.mode === "playing" || engine.mode === "levelup" || engine.mode === "relic" || engine.mode === "paused") {
       engine.saveCurrentRun(false);
     }
     engine.mode = "lobby";
@@ -1453,6 +1584,8 @@
     if (questModal) questModal.hidden = true;
     if (petModal) petModal.hidden = true;
     if (relicModal) relicModal.hidden = true;
+    if (buildModal) buildModal.hidden = true;
+    if (eventCardHud) eventCardHud.hidden = true;
     lobbyModal.hidden = false;
     refreshLobby();
   }
@@ -1582,6 +1715,18 @@
   btnRetry.addEventListener("click", launchBattleNow);
   btnChangeHero.addEventListener("click", openLobby);
   btnLobbyBack.addEventListener("click", openLobby);
+  if (btnBuildInfo) {
+    btnBuildInfo.addEventListener("click", () => {
+      SFX.unlock();
+      openBuildModal();
+    });
+  }
+  if (btnCloseBuild) {
+    bindModalTap(btnCloseBuild, () => {
+      SFX.unlock();
+      closeBuildModal();
+    }, 0);
+  }
   if (btnQuickSave) {
     btnQuickSave.addEventListener("click", () => {
       SFX.unlock();
@@ -1926,6 +2071,8 @@
     openSaveModal,
     openQuestModal,
     openPetModal,
+    openBuildModal,
+    closeBuildModal,
     toggleFullscreen,
     toggleRotateLandscape,
     getViewportInfo: () => ({
