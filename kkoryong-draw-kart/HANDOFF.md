@@ -1,8 +1,26 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V5 완료 (전방 주시 3D 시그니처 꼬룡이 4형제 + 이유 있는 낙상 + 동시 2×2 출발 그리드 수정 + 마리오카트급 다층 3D 카트 & 풍성한 하노이 배경 업그레이드 · 미커밋)**
-> 사전 백업: `_backups\pre_v5_mega_quality_upgrade_20261221`
+> 상태: **V6 완료 (후처리 Post-FX[Bloom·SSAO·ACES·FXAA] + 4점 조명·그림자·FogExp2 + 통일 따뜻한 팔레트 + 베벨 모서리·접촉 그림자 + 저사양 바이패스 · 미커밋)**
+> 사전 백업: `_backups\pre_v6_postfx_lighting_color_20261221`
+
+---
+
+## 0-C. V6 후처리(Post-FX) · 조명 · 대기 · 색 팔레트 대폭 상향 (`2026-12-21`)
+1. **경량 멀티패스 후처리 파이프라인 신규 추가 ([`src/postfx.js`](src/postfx.js), 외부 CDN 0%)**:
+   - **Depth 기반 SSAO (`aoRT` + Depth-aware Bilateral Blur)**: 오브젝트 바닥·틈새 접촉 음영으로 입체감 강화.
+   - **2단계 Separable Gaussian Bloom**: 밝은 햇살·호수 반사·등불·`?` 아이템박스·LED에만 은은한 따뜻한 빛번짐 적용.
+   - **ACES Filmic 톤매핑 + 통일된 따뜻한 팔레트 색보정**: 따뜻한 햇살 하이라이트(`#ffedc4`) + 쿨-티일 그림자(`#1e3a60`) + 채도·대비·은은한 시네마틱 비네팅.
+   - **FXAA 안티에일리어싱**: 건물 셔터·와이어·카트 윤곽선 계단 현상 제거.
+2. **4점 조명 + 소프트 그림자 + 대기 안개(`FogExp2`) + 페인터리 스카이박스**:
+   - **태양 방향광(`DirectionalLight`) + 앰비언트(`AmbientLight`) + 헤미스피어(`HemisphereLight`) + 림라이트** 4점 조명 조합 + `PCFSoftShadowMap`(`high: 1024`, `medium: 512`, `low: OFF`, `normalBias: 0.04`).
+   - `THREE.FogExp2` 지수 원경 안개 + 태양 산란 광륜·부드러운 권운 띠가 그려진 512px 그라데이션 스카이박스.
+3. **베벨 모서리 & 접촉 그림자 (`createBeveledBoxGeo` + `contactShadowsEnabled`)**:
+   - 카트 본체·사이드 포드·엔진 블록·리어 스포일러·`?` 아이템박스에 트라이플래너 UV 베벨 지오메트리 적용 + 카트 본체·좌우 바퀴·아이템박스·가로등 바닥 접촉 그림자 추가.
+4. **모바일 성능 보호 & 전체 Config 노출 (`config.graphics`)**:
+   - `graphics.postfx`, `graphics.palette`, `graphics.fog`, `graphics.lightingPresets`, `graphics.lightingOverrides`, `shadowMapSize`, `contactShadowsEnabled`, `bevelEnabled`, `lowSpecMode` 전부 노출.
+   - `⚡ 저사양` 토글 시 Post-FX 자동 바이패스 + 그림자 OFF + DPR `1.25` 제한으로 프레임 대폭 확보(SwiftShader 기준 프레임 시간 약 절반 단축) + `localStorage` 영구 저장.
+   - QA/실시간 조절 API 추가: `window.KKORYONG_DRAW_KART.setPostFx(patch)`, `setPaletteTone(tone)`, `getPostFxStatus()`.
 
 ---
 

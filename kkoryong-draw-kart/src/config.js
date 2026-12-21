@@ -11,7 +11,7 @@
    * - ★ 모든 조작·속도·넘어짐/복귀·조향·그래픽·조명·그림자·저사양 토글 수치를 Config로 노출!
    */
   window.DRAW_KART_CONFIG = {
-    version: "3.0.0-premium-tuning",
+    version: "6.0.0-postfx-premium-visuals",
     storageKey: "kkoryong_draw_kart_v2",
 
     // ===== 0. ★ 배경 / 환경 설정 (하노이 호안끼엠 프리미엄 3D 환경 · 벽 없는 포용적 코스 100% 유지!) =====
@@ -26,76 +26,185 @@
       buildingOffsetFromRoad: 24.5, // 건물 이격 거리 (벽 없는 포용 코스: 이탈해도 건물과 부딪히지 않게 넉넉히!)
     },
 
-    // ===== 0-A. ★ 프리미엄 그래픽 · 조명 · 그림자 · 저사양 토글 Config =====
+    // ===== 0-A. ★ V6 프리미엄 그래픽 · 후처리(Post-FX) · 조명 · 안개 · 통일 팔레트 · 저사양 토글 Config =====
     graphics: {
-      detailLevel: "high",          // "high" (프리미엄 기본) | "medium" | "low" (저사양)
-      lowSpecMode: false,           // 저사양 폰 토글 (true 시 그림자 OFF · 프롭 경량화 · DPR 1.25 제한)
-      lightingPreset: "hanoi_golden", // "hanoi_golden" (따뜻한 오후 햇살) | "hanoi_sunset" (노을빛) | "sunny_bright" (상쾌한 아침)
+      detailLevel: "high",          // "high" (풀 Post-FX + 그림자) | "medium" (Bloom+ACES+FXAA, 그림자 512) | "low" (저사양)
+      lowSpecMode: false,           // 저사양 폰 토글 (true 시 Post-FX 바이패스 · 그림자 OFF · 프롭 경량화 · DPR 1.25 제한)
+      lightingPreset: "hanoi_golden", // "hanoi_golden" (따뜻한 하노이 오후 햇살) | "hanoi_sunset" (황금 노을) | "sunny_bright" (상쾌한 아침)
+
+      // 1) ★ 후처리(Post-FX) 파이프라인 파라미터 (전부 on/off 및 강도 직접 조절!)
+      postfx: {
+        enabled: true,              // 후처리 파이프라인 전체 ON/OFF (저사양 모드 시 자동 바이패스)
+        bloomEnabled: true,         // Bloom (따뜻한 햇살·아이템박스·등불 은은한 빛번짐)
+        bloomStrength: 0.28,        // Bloom 강도 (0.0 ~ 1.0)
+        bloomThreshold: 0.84,       // 빛번짐 시작 밝기 임계값 (하이라이트·등불·물결만 선별 발광!)
+        bloomRadius: 1.35,          // 블룸 확산 반경
+        ssaoEnabled: true,          // Depth 기반 SSAO (오브젝트 틈새·바닥 접촉 입체 음영)
+        ssaoIntensity: 0.56,        // SSAO 음영 강도 (0.0 ~ 1.0)
+        ssaoRadius: 1.85,           // SSAO 샘플 반경
+        ssaoBias: 0.18,             // 셀프 오클루전 방지 바이어스
+        ssaoMaxDist: 125.0,         // 원경 페이드 거리
+        ssaoBlurEnabled: true,      // 에지 보존 블러 (부드러운 틈새 음영)
+        toneMappingEnabled: true,   // ACES Filmic 톤매핑 ON/OFF
+        toneMappingExposure: 1.03,  // 노출 밝기 (풍부한 색감과 하이라이트 디테일 균형!)
+        aaEnabled: true,            // 안티에일리어싱 ON/OFF
+        aaMode: "fxaa",             // "fxaa" | "none"
+        aaSpanMax: 8.0,             // FXAA 에지 탐색 범위
+      },
+
+      // 2) ★ 통일된 따뜻한 색 팔레트 보정 (채도·명도·하이라이트 온기·그림자 쿨톤 조화)
+      palette: {
+        tone: "warm_sunlit",        // "warm_sunlit" (기본) | "golden_cinema" | "vibrant_arcade" | "soft_pastel"
+        // 아래 개별 수치를 숫자로 지정하면 프리셋보다 우선 적용 (null이면 프리셋 값 사용)
+        warmth: null,
+        saturation: null,
+        contrast: null,
+        brightness: null,
+        vignetteStrength: null,
+        shadowTint: null,
+        highlightTint: null,
+        presets: {
+          warm_sunlit: {
+            label: "☀️ 따뜻한 햇살 (기본)",
+            warmth: 0.20,
+            saturation: 1.14,
+            contrast: 1.10,
+            brightness: 0.99,
+            vignetteStrength: 0.18,
+            shadowTint: "#1e3a60",
+            highlightTint: "#ffedc4",
+          },
+          golden_cinema: {
+            label: "🌅 골든 시네마",
+            warmth: 0.28,
+            saturation: 1.14,
+            contrast: 1.09,
+            brightness: 1.00,
+            vignetteStrength: 0.22,
+            shadowTint: "#2e365c",
+            highlightTint: "#ffe4b5",
+          },
+          vibrant_arcade: {
+            label: "🎮 선명 아케이드",
+            warmth: 0.08,
+            saturation: 1.20,
+            contrast: 1.08,
+            brightness: 1.03,
+            vignetteStrength: 0.10,
+            shadowTint: "#1e3a5f",
+            highlightTint: "#fff8dc",
+          },
+          soft_pastel: {
+            label: "☁️ 부드러운 파스텔",
+            warmth: 0.10,
+            saturation: 0.96,
+            contrast: 1.00,
+            brightness: 1.05,
+            vignetteStrength: 0.08,
+            shadowTint: "#3b5270",
+            highlightTint: "#fff7e6",
+          },
+        },
+      },
+
+      // 3) ★ 대기 거리 안개 (Exp2 부드러운 원경 깊이감 + 농도/색 직접 조절)
+      fog: {
+        enabled: true,
+        mode: "exp2",               // "exp2" (자연스러운 지수 원경 안개) | "linear"
+        density: 0.0021,            // exp2 안개 농도 (0.0010 ~ 0.0040)
+        color: null,                // null이면 lightingPreset.fogColor 사용 (예: "#d9e9f7")
+        near: null,                 // linear 모드 시작 거리
+        far: null,                  // linear 모드 종료 거리
+      },
+
+      // 4) ★ 조명 프리셋 (방향광 태양 + 앰비언트 + 헤미스피어 + 림라이트)
       lightingPresets: {
         hanoi_golden: {
           label: "☀️ 하노이 오후 햇살",
-          toneMappingExposure: 1.08,
-          sunColor: "#fff1d6",
-          sunIntensity: 1.32,
-          sunOffset: { x: 46, y: 78, z: 36 },
-          hemiSkyColor: "#d8f0ff",
-          hemiGroundColor: "#4f6d4a",
-          hemiIntensity: 0.78,
+          toneMappingExposure: 1.12,
+          ambientColor: "#fff4e0",
+          ambientIntensity: 0.26,
+          sunColor: "#ffe8bf",
+          sunIntensity: 1.44,
+          sunOffset: { x: 48, y: 74, z: 34 },
+          hemiSkyColor: "#d6eeff",
+          hemiGroundColor: "#5c6e4b",
+          hemiIntensity: 0.68,
           rimColor: "#7dd3fc",
-          rimIntensity: 0.36,
-          fogColor: "#cfe8ff",
-          fogNear: 155,
-          fogFar: 510,
-          skyTop: "#0284c7",
-          skyMid: "#38bdf8",
-          skyHorizon: "#fef3c7",
+          rimIntensity: 0.42,
+          fogColor: "#d6eaf8",
+          fogDensity: 0.0021,
+          fogNear: 140,
+          fogFar: 490,
+          skyTop: "#1d6fb8",
+          skyMid: "#5bb5e8",
+          skyHorizon: "#fcecc9",
           skyGlow: "#fde68a",
           sunDiscColor: "#fef08a",
         },
         hanoi_sunset: {
           label: "🌅 호안끼엠 황금 노을",
-          toneMappingExposure: 1.06,
+          toneMappingExposure: 1.10,
+          ambientColor: "#ffe4c4",
+          ambientIntensity: 0.24,
           sunColor: "#fdba74",
-          sunIntensity: 1.38,
-          sunOffset: { x: 64, y: 46, z: -28 },
+          sunIntensity: 1.48,
+          sunOffset: { x: 64, y: 44, z: -28 },
           hemiSkyColor: "#fed7aa",
           hemiGroundColor: "#4c3f57",
-          hemiIntensity: 0.72,
+          hemiIntensity: 0.64,
           rimColor: "#c084fc",
-          rimIntensity: 0.42,
-          fogColor: "#fde6c4",
-          fogNear: 145,
-          fogFar: 480,
-          skyTop: "#1d4ed8",
-          skyMid: "#f97316",
-          skyHorizon: "#fde68a",
+          rimIntensity: 0.46,
+          fogColor: "#f7dec0",
+          fogDensity: 0.0023,
+          fogNear: 130,
+          fogFar: 460,
+          skyTop: "#274c9c",
+          skyMid: "#ea8a54",
+          skyHorizon: "#fde4a8",
           skyGlow: "#fef08a",
           sunDiscColor: "#fed7aa",
         },
         sunny_bright: {
           label: "🌤️ 상쾌한 아침",
-          toneMappingExposure: 1.06,
-          sunColor: "#ffffff",
-          sunIntensity: 1.22,
-          sunOffset: { x: 38, y: 86, z: 42 },
+          toneMappingExposure: 1.10,
+          ambientColor: "#f5faff",
+          ambientIntensity: 0.28,
+          sunColor: "#fff8eb",
+          sunIntensity: 1.32,
+          sunOffset: { x: 38, y: 84, z: 42 },
           hemiSkyColor: "#e0f2fe",
-          hemiGroundColor: "#4ade80",
-          hemiIntensity: 0.85,
+          hemiGroundColor: "#548258",
+          hemiIntensity: 0.74,
           rimColor: "#bae6fd",
-          rimIntensity: 0.32,
-          fogColor: "#dbeafe",
-          fogNear: 170,
-          fogFar: 540,
-          skyTop: "#0369a1",
-          skyMid: "#38bdf8",
-          skyHorizon: "#e0f2fe",
+          rimIntensity: 0.36,
+          fogColor: "#dceefa",
+          fogDensity: 0.0018,
+          fogNear: 160,
+          fogFar: 530,
+          skyTop: "#0f75bc",
+          skyMid: "#4db8ee",
+          skyHorizon: "#eef6ff",
           skyGlow: "#fef9c3",
           sunDiscColor: "#fef9c3",
         },
       },
+      // 조명 직접 오버라이드 (null이면 현재 lightingPreset 값 사용)
+      lightingOverrides: {
+        sunColor: null,
+        sunIntensity: null,
+        ambientColor: null,
+        ambientIntensity: null,
+        hemiSkyColor: null,
+        hemiGroundColor: null,
+        hemiIntensity: null,
+      },
       shadowsEnabled: true,         // 실시간 소프트 그림자 ON/OFF (저사양 모드 시 자동 OFF)
-      shadowMapSize: 1024,          // 그림자 맵 해상도 (512 / 1024 / 2048)
-      shadowFrustumHalf: 54,        // 플레이어 추적 그림자 반경
+      shadowMapSize: 1024,          // 그림자 맵 해상도 (512 / 1024 / 2048, medium은 512)
+      shadowFrustumHalf: 58,        // 플레이어 추적 그림자 반경
+      shadowNormalBias: 0.04,       // 베벨 표면 그림자 여드름 방지
+      contactShadowsEnabled: true,  // 바닥에 딱 붙는 부드러운 접촉 그림자(카트·건물·나무·가로등·파라솔)
+      bevelEnabled: true,           // 주요 3D 모델(카트·사이드포드·스포일러·아이템박스) 부드러운 베벨 모서리
       roadsidePropsEnabled: true,   // 빈티지 가로등·벤치·카페 파라솔·꽃화단·울타리·코너 안내 표지
       lanternGarlandsEnabled: true, // 주요 광장·출발선 위 베트남 축제 등불 줄
       flamboyantTreesEnabled: true, // 하노이 호숫가 붉은 화염수(Phượng Vĩ) & 황금 꽃나무
@@ -104,8 +213,8 @@
       floatingBalloonsEnabled: true,// 출발/광장 상공 축제 열기구·풍선
       animatedClouds: true,         // 하늘 입체 구름 천천히 이동
       dustParticlesEnabled: true,   // 낙상 바운스·드리프트 먼지 파티클 풀
-      maxDprHigh: 2.0,
-      maxDprLow: 1.25,
+      maxDprHigh: 1.75,             // 폰 고화질 DPR 상한 (Post-FX + 60fps 밸런스)
+      maxDprLow: 1.25,              // 저사양 DPR 상한
     },
 
     // ===== 0-B. ★ 꼬룡이 라이더(앞을 보고 운전!) · 고퀄리티 3D 레이싱 카트 마감 Config =====

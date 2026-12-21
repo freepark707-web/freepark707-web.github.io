@@ -397,6 +397,17 @@
     setLowSpecMode: (on) => { engine.setLowSpecMode(on); syncHeaderToggles(); },
     setGraphicsDetail: (level) => { engine.setGraphicsDetail(level); syncHeaderToggles(); },
     setLightingPreset: (preset) => engine.setLightingPreset(preset),
+    setPostFx: (patch = {}) => {
+      if (!window.DRAW_KART_CONFIG.graphics.postfx) window.DRAW_KART_CONFIG.graphics.postfx = {};
+      Object.assign(window.DRAW_KART_CONFIG.graphics.postfx, patch);
+      if (engine.renderer3d) engine.renderer3d.applyGraphicsSettings(false);
+    },
+    setPaletteTone: (tone) => {
+      if (!window.DRAW_KART_CONFIG.graphics.palette) window.DRAW_KART_CONFIG.graphics.palette = {};
+      window.DRAW_KART_CONFIG.graphics.palette.tone = tone || "warm_sunlit";
+      if (engine.renderer3d) engine.renderer3d.applyGraphicsSettings(false);
+    },
+    getPostFxStatus: () => (engine.renderer3d && engine.renderer3d.postfx ? engine.renderer3d.postfx.getActiveFlags() : { active: false }),
     setDifficulty: (diff) => { engine.setDifficulty(diff); syncHeaderToggles(); },
     setSteer: (dir) => {
       engine.input.left = dir === "left";
