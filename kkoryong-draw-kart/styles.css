@@ -34,13 +34,17 @@ html, body {
   display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
 }
 .header-toggles { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.env-pills, .diff-pills { display: flex; gap: 4px; }
-.env-btn {
+.env-pills, .gfx-pills, .diff-pills { display: flex; gap: 4px; }
+.env-btn, .gfx-btn {
   padding: 5px 9px; border-radius: 999px; border: 1.5px solid rgba(56, 189, 248, 0.5);
   background: rgba(15, 23, 42, 0.72); color: #bae6fd; font-size: 11px; font-weight: 900; cursor: pointer;
 }
 .env-btn.is-active {
   background: linear-gradient(135deg, #0ea5e9, #14b8a6); color: #ffffff; border-color: #ffffff;
+}
+.gfx-btn { border-color: rgba(168, 85, 247, 0.55); color: #e9d5ff; }
+.gfx-btn.is-active {
+  background: linear-gradient(135deg, #8b5cf6, #ec4899); color: #ffffff; border-color: #ffffff;
 }
 .lobby-tag {
   display: inline-block; font-size: 10.5px; font-weight: 800; color: #fef08a;
@@ -113,12 +117,16 @@ html, body {
   background: rgba(127, 29, 29, 0.55); color: #fecaca; font-size: 11px; font-weight: 900; cursor: pointer;
 }
 .draw-pad-wrap {
-  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 195px;
+  position: relative;
+  width: min(100%, 212px);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
   border-radius: 16px; overflow: hidden;
   background: #ffffff;
   border: 3px dashed #38bdf8;
   box-shadow: inset 0 0 18px rgba(14, 165, 233, 0.18);
   touch-action: none;
+  flex-shrink: 0;
 }
 #draw-pad { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
 .draw-hint {
@@ -305,7 +313,12 @@ html, body {
   .vehicle-card { padding: 6px 8px; gap: 4px; }
   .vc-icon { width: 32px; height: 32px; font-size: 19px; }
   .vc-desc { font-size: 9.5px; }
-  .draw-pad-wrap { max-height: 132px; }
+  .draw-pad-wrap {
+    width: min(156px, 40vh);
+    height: min(156px, 40vh);
+    max-height: none;
+    aspect-ratio: 1 / 1;
+  }
   .btn-start-race { padding: 7px 10px; font-size: 13px; }
   .ctrl-hint-line { display: none; }
   .steer-btn { width: 68px; height: 68px; font-size: 26px; }

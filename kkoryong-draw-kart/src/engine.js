@@ -24,11 +24,18 @@
       this.cb = callbacks;
 
       this.track = new window.DrawKartTrack(this.cfg.track, this.cfg.race.itemBoxes);
+      this.prefs = this._loadPrefs();
+      if (this.prefs.envPreset && this.cfg.environment) {
+        this.cfg.environment.preset = this.prefs.envPreset;
+      }
+      if (typeof this.prefs.lowSpecMode === "boolean" && this.cfg.graphics) {
+        this.cfg.graphics.lowSpecMode = this.prefs.lowSpecMode;
+      }
       this.renderer3d = new window.DrawKartRenderer3D(canvas, this.track, this.cfg);
 
       this.mode = "lobby"; // "lobby" | "countdown" | "racing" | "finished"
-      this.selectedRacerId = "kkoryong";
-      this.aiDifficulty = this.cfg.race.aiDifficulty || "normal";
+      this.selectedRacerId = this.prefs.selectedRacerId || "kkoryong";
+      this.aiDifficulty = this.prefs.aiDifficulty || this.cfg.race.aiDifficulty || "easy";
 
       const defaultPreset = window.DRAW_CLASSIFIER.getPresetDrawing("wheel");
       this.playerDrawing = {
@@ -59,16 +66,82 @@
       this._rafId = requestAnimationFrame(this._loop);
     }
 
+    _loadPrefs() {
+      const defaults = {
+        selectedRacerId: "kkoryong",
+        aiDifficulty: (this.cfg.race && this.cfg.race.aiDifficulty) || "easy",
+        envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
+        lowSpecMode: !!(this.cfg.graphics && this.cfg.graphics.lowSpecMode),
+        racesPlayed: 0,
+        wins: 0,
+        bestTimeSec: null,
+      };
+      try {
+        const raw = window.localStorage && window.localStorage.getItem(this.cfg.storageKey || "kkoryong_draw_kart_v2");
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return defaults;
+        return { ...defaults, ...parsed };
+      } catch (_err) {
+        return defaults;
+      }
+    }
+
+    _savePrefs() {
+      try {
+        if (!window.localStorage) return;
+        this.prefs.selectedRacerId = this.selectedRacerId;
+        this.prefs.aiDifficulty = this.aiDifficulty;
+        this.prefs.envPreset = (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem";
+        this.prefs.lowSpecMode = !!(this.cfg.graphics && this.cfg.graphics.lowSpecMode);
+        window.localStorage.setItem(this.cfg.storageKey || "kkoryong_draw_kart_v2", JSON.stringify(this.prefs));
+      } catch (_err) {}
+    }
+
     setEnvironmentPreset(presetId) {
       if (!this.cfg.environment) this.cfg.environment = {};
       this.cfg.environment.preset = presetId === "meadow_rainbow" ? "meadow_rainbow" : "hanoi_hoan_kiem";
       this.renderer3d.rebuildEnvironment();
+      this._savePrefs();
+      this._emitHud();
+    }
+
+    setLowSpecMode(enabled) {
+      if (!this.cfg.graphics) this.cfg.graphics = {};
+      this.cfg.graphics.lowSpecMode = !!enabled;
+      this.cfg.graphics.detailLevel = enabled ? "low" : "high";
+      if (this.renderer3d && typeof this.renderer3d.applyGraphicsSettings === "function") {
+        this.renderer3d.applyGraphicsSettings(true);
+      }
+      this._savePrefs();
+      this._emitHud();
+    }
+
+    setGraphicsDetail(level) {
+      if (!this.cfg.graphics) this.cfg.graphics = {};
+      const valid = ["high", "medium", "low"].includes(level) ? level : "high";
+      this.cfg.graphics.detailLevel = valid;
+      this.cfg.graphics.lowSpecMode = valid === "low";
+      if (this.renderer3d && typeof this.renderer3d.applyGraphicsSettings === "function") {
+        this.renderer3d.applyGraphicsSettings(true);
+      }
+      this._savePrefs();
+      this._emitHud();
+    }
+
+    setLightingPreset(presetId) {
+      if (!this.cfg.graphics) this.cfg.graphics = {};
+      this.cfg.graphics.lightingPreset = presetId || "hanoi_golden";
+      if (this.renderer3d && typeof this.renderer3d.applyGraphicsSettings === "function") {
+        this.renderer3d.applyGraphicsSettings(true);
+      }
       this._emitHud();
     }
 
     setSelectedRacer(id) {
       if (this.cfg.racers.some((r) => r.id === id)) {
         this.selectedRacerId = id;
+        this._savePrefs();
         if (this.mode === "lobby") this._setupPreviewRacers();
       }
     }
@@ -76,6 +149,7 @@
     setDifficulty(diffId) {
       if (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[diffId]) {
         this.aiDifficulty = diffId;
+        this._savePrefs();
       }
     }
 
@@ -133,13 +207,14 @@
         hopY: 0,
         fallState: "riding", // "riding" | "falling" | "climbing"
         fallTimer: 0,
-        fallMax: 0.78,
+        fallMax: 1.65,
         fallDir: 1,
         climbTimer: 0,
-        climbMax: 0.54,
+        climbMax: 1.15,
         climbStartX: 0,
         climbStartY: 0.3,
         climbStartZ: 0,
+        landSquashTimer: 0,
         ragOffX: 0,
         ragOffY: 1.5,
         ragOffZ: 0,
@@ -257,38 +332,44 @@
       if (racer.fallState !== "riding") return false;
       if (!forceBypassCd && racer.fallCd > 0) return false;
 
-      const fallDur = Math.max(0.45, Number(cCfg.fallDurationSec) || 0.78);
-      const str = Number(cCfg.ragdollStrength) || 1.0;
+      const fallDur = Math.max(0.65, Number(cCfg.fallDurationSec) || 1.65);
+      const exag = Math.max(0.6, Number(cCfg.ragdollExaggeration) || 1.45);
+      const str = (Number(cCfg.ragdollStrength) || 1.16) * (0.72 + exag * 0.24);
       const dir = Math.random() < 0.5 ? 1 : -1;
 
       racer.fallState = "falling";
       racer.fallTimer = fallDur;
       racer.fallMax = fallDur;
       racer.fallDir = dir;
-      racer.fallCd = Number(cCfg.cooldownSec) || 5.2;
+      racer.fallCd = Number(cCfg.cooldownSec) || 5.5;
       racer.tumbleCount += 1;
-      racer.dizzyTimer = Math.max(racer.dizzyTimer, fallDur + (Number(cCfg.dizzyDurationSec) || 1.6));
+      racer.dizzyTimer = Math.max(racer.dizzyTimer, fallDur + (Number(cCfg.climbBackDurationSec) || 1.15) + (Number(cCfg.dizzyDurationSec) || 2.1));
       racer.drifting = false;
       racer.driftGauge = 0;
 
-      // 래그돌 초기 포물선 탄도 (안장에서 옆·뒤로 뿅! 튕겨나가 바닥에 통통 데굴!)
+      // 래그돌 초기 포물선 탄도 (만화처럼 높게 뿅! 튕겨나가 카메라 앞에서 데굴통통!)
       const seatY = (this.cfg.vehicle && this.cfg.vehicle.seatOffsetY) || 1.48;
+      const throwSpd = Number(cCfg.ragdollThrowSpeed) || 6.2;
       racer.ragOffX = 0;
-      racer.ragOffY = seatY + 0.3;
+      racer.ragOffY = seatY + 0.35;
       racer.ragOffZ = -0.1;
-      racer.ragVx = dir * (Number(cCfg.ragdollThrowSpeed) || 7.5) * 0.65 * str;
-      racer.ragVy = (Number(cCfg.ragdollUpVel) || 8.8) * str;
-      racer.ragVz = -(Number(cCfg.ragdollThrowSpeed) || 7.5) * 0.42 * str;
+      racer.ragVx = dir * throwSpd * 0.52 * str;
+      racer.ragVy = (Number(cCfg.ragdollUpVel) || 10.6) * (0.78 + exag * 0.20);
+      racer.ragVz = -throwSpd * 0.34 * str;
       racer.ragRotZ = 0;
-      racer.ragRotVel = dir * (11.5 + Math.random() * 4.0) * str;
+      racer.ragRotVel = dir * (8.5 + Math.random() * 2.5) * (0.75 + exag * 0.25);
 
-      // 작은 시간 손실만 (완전 정지 ❌ → 54% 속도 유지!)
-      racer.speed = Math.max(racer.speed * (Number(cCfg.keepSpeedRatio) || 0.54), 14);
+      // 작은 시간 손실만 (완전 정지 ❌ → 42% 속도로 부드럽게 굴러가며 카메라가 낙상을 또렷하게 추적!)
+      racer.speed = Math.max(racer.speed * (Number(cCfg.keepSpeedRatio) || 0.42), 9.0);
+
+      if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+        this.renderer3d.spawnDustBurst(racer.x, 1.3, racer.z, "#fde68a", 6);
+      }
 
       if (racer.isPlayer) {
         this.sfx.crashTumble();
         const lines = cCfg.fallCallouts || ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵"];
-        this.showCallout(reason || lines[Math.floor(Math.random() * lines.length)], 1.4);
+        this.showCallout(reason || lines[Math.floor(Math.random() * lines.length)], Math.min(2.2, fallDur + 0.25));
       }
       return true;
     }
@@ -466,13 +547,14 @@
       if (r.dizzyTimer > 0) r.dizzyTimer = Math.max(0, r.dizzyTimer - dtSec);
       if (r.panicTimer > 0) r.panicTimer = Math.max(0, r.panicTimer - dtSec);
       if (r.panicCd > 0) r.panicCd = Math.max(0, r.panicCd - dtSec);
+      if (r.landSquashTimer > 0) r.landSquashTimer = Math.max(0, r.landSquashTimer - dtSec);
       if (r.itemRollingTimer > 0) r.itemRollingTimer = Math.max(0, r.itemRollingTimer - dtSec);
 
-      // ★ 래그돌 떨어짐 → 스스로 기어올라 재탑승 상태머신!
+      // ★ 래그돌 떨어짐(느리고 또렷하게!) → 스스로 기어올라 "벌떡!" 재탑승 상태머신!
       if (r.fallState === "falling") {
         r.fallTimer -= dtSec;
-        const grav = Number(cCfg.ragdollGravity) || 24.0;
-        const bounce = Number(cCfg.ragdollBounce) || 0.44;
+        const grav = Number(cCfg.ragdollGravity) || 15.2;
+        const bounce = Number(cCfg.ragdollBounce) || 0.56;
         r.ragOffX += r.ragVx * dtSec;
         r.ragOffY += r.ragVy * dtSec;
         r.ragOffZ += r.ragVz * dtSec;
@@ -480,23 +562,29 @@
         r.ragRotZ += r.ragRotVel * dtSec;
         if (r.ragOffY <= 0.30) {
           r.ragOffY = 0.30;
-          if (r.ragVy < -1.8) {
+          if (r.ragVy < -1.4) {
             r.ragVy = -r.ragVy * bounce;
-            r.ragVx *= 0.72;
-            r.ragVz *= 0.72;
-            r.ragRotVel *= 0.78;
+            r.ragVx *= 0.78;
+            r.ragVz *= 0.78;
+            r.ragRotVel *= 0.82;
+            if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+              this.renderer3d.spawnDustBurst(r.x, 0.35, r.z, "#f8fafc", 5);
+            }
             if (r.isPlayer) this.sfx.aigu();
           } else {
             r.ragVy = 0;
+            r.ragVx *= Math.exp(-3.2 * dtSec);
+            r.ragVz *= Math.exp(-3.2 * dtSec);
+            r.ragRotVel *= Math.exp(-2.8 * dtSec);
           }
         }
-        // 너무 멀어지지 않게 탈것 옆 반경 3.6u 이내 유지
-        r.ragOffX = clamp(r.ragOffX, -3.4, 3.4);
-        r.ragOffZ = clamp(r.ragOffZ, -3.2, 2.2);
+        // 카메라 정면 시야 안에서 데굴 구르는 모습이 잘 보이도록 반경 유지
+        r.ragOffX = clamp(r.ragOffX, -3.8, 3.8);
+        r.ragOffZ = clamp(r.ragOffZ, -3.4, 2.0);
 
         if (r.fallTimer <= 0) {
-          // 자동으로 기어올라 다시 탑승 시작!
-          const climbDur = Math.max(0.32, Number(cCfg.climbBackDurationSec) || 0.54);
+          // 자동으로 기어올라 "벌떡!" 다시 탑승 시작!
+          const climbDur = Math.max(0.55, Number(cCfg.climbBackDurationSec) || 1.15);
           r.fallState = "climbing";
           r.climbTimer = climbDur;
           r.climbMax = climbDur;
@@ -504,15 +592,19 @@
           r.climbStartY = r.ragOffY;
           r.climbStartZ = r.ragOffZ;
           if (r.isPlayer) {
-            const rLines = cCfg.recoverCallouts || ["영차! 다시 탑승! 뿅! ✨"];
-            this.showCallout(rLines[Math.floor(Math.random() * rLines.length)], 1.0);
+            const rLines = cCfg.recoverCallouts || ["영차! 벌떡! 다시 탑승! 뿅! ✨"];
+            this.showCallout(rLines[Math.floor(Math.random() * rLines.length)], Math.min(1.8, climbDur + 0.35));
           }
         }
       } else if (r.fallState === "climbing") {
         r.climbTimer -= dtSec;
         if (r.climbTimer <= 0) {
           r.fallState = "riding";
-          r.driftHopVel = Math.max(r.driftHopVel, 3.4);
+          r.driftHopVel = Math.max(r.driftHopVel, 4.2);
+          r.landSquashTimer = 0.32;
+          if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+            this.renderer3d.spawnDustBurst(r.x, 1.5, r.z, "#fde047", 7);
+          }
           if (r.isPlayer) {
             this.sfx.pyongMount();
             this.sfx.dizzyStars();
@@ -564,19 +656,30 @@
         }
       }
 
-      // 2) 조향 보간
-      const rate = rawSteer !== 0 ? (drv.steerInterpSpeed || 4.8) : (drv.steerReturnSpeed || 6.8);
+      // 2) ★ kkoryong_kart 정밀 조향 입력 보간 (눌렀을 때 또렷하게 상승, 떼면 깔끔하게 중앙 복귀!)
+      const steerCfg = drv.steering || {};
+      const interpSpd = Number(steerCfg.interpSpeed) || Number(drv.steerInterpSpeed) || 4.4;
+      const returnSpd = Number(steerCfg.returnSpeed) || Number(drv.steerReturnSpeed) || 7.2;
+      const hasSteerInput = Math.abs(rawSteer) > 0.02;
+      const rate = hasSteerInput ? interpSpd : returnSpd;
       r.steerValue += (rawSteer - r.steerValue) * (1 - Math.exp(-rate * dtSec));
+      if (!hasSteerInput && Math.abs(r.steerValue) < 0.004) r.steerValue = 0;
 
-      // 3) 선택 드리프트
-      const baseMax = (drv.baseSpeed || 42) * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus);
-      if (wantDrift && !r.drifting && r.speed >= baseMax * (driftCfg.minSpeedRatio || 0.42) && Math.abs(r.steerValue) > 0.14 && r.fallState === "riding" && r.spinTimer <= 0) {
+      // 3) ★ 6세+ 친화 최고속도 (쉬움 모드 시 플레이어도 부드럽게 감속) + 선택 드리프트
+      const activeDiff = (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[this.aiDifficulty]) || {
+        playerSpeedMult: 1.0, speedMult: 0.95, rubberBehind: 0.09, rubberAhead: 0.09,
+      };
+      const baseMaxRaw = Number(drv.maxSpeed) || Number(drv.baseSpeed) || 28.0;
+      const diffPlayerMult = r.isPlayer ? (Number(activeDiff.playerSpeedMult) || 1.0) : 1.0;
+      const baseMax = baseMaxRaw * diffPlayerMult * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus);
+
+      if (wantDrift && !r.drifting && r.speed >= baseMax * (driftCfg.minSpeedRatio || 0.38) && Math.abs(r.steerValue) > 0.12 && r.fallState === "riding" && r.spinTimer <= 0) {
         r.drifting = true;
         r.driftDir = r.steerValue > 0 ? 1 : -1;
         r.driftGauge = 0;
-        r.driftHopVel = driftCfg.hopVel || 5.2;
+        r.driftHopVel = driftCfg.hopVel || 4.8;
         if (r.isPlayer) this.sfx.driftHop();
-      } else if (r.drifting && (!wantDrift || r.speed < 10 || r.fallState !== "riding" || r.spinTimer > 0)) {
+      } else if (r.drifting && (!wantDrift || r.speed < 6 || r.fallState !== "riding" || r.spinTimer > 0)) {
         const levels = driftCfg.boostLevels || [];
         let best = null;
         for (const lv of levels) {
@@ -596,7 +699,10 @@
       }
       if (r.drifting) {
         const inner = (r.steerValue * r.driftDir) > 0 ? Math.abs(r.steerValue) : 0;
-        r.driftGauge = clamp(r.driftGauge + ((driftCfg.chargeRate || 0.72) + inner * (driftCfg.steerBonusCharge || 0.38)) * dtSec, 0, 1.0);
+        r.driftGauge = clamp(r.driftGauge + ((driftCfg.chargeRate || 0.72) + inner * (driftCfg.steerBonusCharge || 0.40)) * dtSec, 0, 1.0);
+        if (r.driftGauge > 0.35 && Math.random() < 0.25 && this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+          this.renderer3d.spawnDustBurst(r.x, 0.4, r.z, r.driftGauge > 0.65 ? "#fb923c" : "#38bdf8", 1);
+        }
       }
 
       // 4) 뒤뚱·통통·당황("어어어~") & 뒤집힘 각도 체크!
@@ -612,7 +718,7 @@
       r.wobblePitch = Math.cos(r.wobblePhase * 2) * ((sc.strideAmp || 0.1) * gWob * 0.22) * speedNorm;
 
       // 당황("어어어~") & 뒤집힘 임계각 체크
-      if (cCfg.enabled !== false && r.fallState === "riding" && !r.finished && r.speed > 18) {
+      if (cCfg.enabled !== false && r.fallState === "riding" && !r.finished && r.speed > 11) {
         const flipRad = ((Number(cCfg.flipAngleThresholdDeg) || 44) * Math.PI) / 180;
         const absTilt = Math.abs(r.wobbleRoll);
         if (cCfg.panicWobbleEnabled !== false && absTilt >= flipRad * (Number(cCfg.panicAngleRatio) || 0.68) && r.panicCd <= 0) {
@@ -660,69 +766,102 @@
         }
       }
 
-      // 5) 회전 + 벽 없는 포용적 코스 소프트 복귀 안내
-      const spdFactor = drv.lowSpeedSteerFactor - (drv.lowSpeedSteerFactor - drv.highSpeedSteerFactor) * clamp(speedNorm, 0, 1);
-      const maxTurn = (drv.maxTurnRate || 1.58) * (r.drifting ? (driftCfg.turnRateMult || 1.55) : 1.0);
-      const wiggleYaw = Math.sin(r.wobblePhase * 1.15) * (sc.lateralWiggle || 0.15) * gWob * 0.28 * speedNorm;
-      let targetTurn = r.steerValue * maxTurn * spdFactor + wiggleYaw;
-      if (r.drifting) targetTurn += r.driftDir * 0.45;
+      // 5) ★ kkoryong_kart 정밀 조향 회전 (비선형 커브 + 속도별 조향 + maxTurnRate + 드리프트 급커브 + 각속도 댐핑)
+      const lowSpdF = Number(steerCfg.lowSpeedSteerFactor) || Number(drv.lowSpeedSteerFactor) || 1.15;
+      const highSpdF = Number(steerCfg.highSpeedSteerFactor) || Number(drv.highSpeedSteerFactor) || 0.78;
+      const steerExp = Number(steerCfg.steerExponent) || 1.28;
+      const maxTurnRate = Number(steerCfg.maxTurnRate) || Number(drv.maxTurnRate) || 1.55;
+      const driftMaxTurn = Number(steerCfg.driftMaxTurnRate) || (maxTurnRate * (driftCfg.turnRateMult || 1.52));
+      const turnSmooth = Number(steerCfg.turnRateSmoothing) || 7.5;
+      const straightAssist = typeof steerCfg.straightAssist === "number" ? steerCfg.straightAssist : (Number(drv.gentleRoadAlign) || 0.14);
 
-      const roadDiff = normalizeAngle(proj.point.yaw - r.yaw);
-      if (r.isPlayer && Math.abs(rawSteer) < 0.05 && !r.drifting) {
-        targetTurn += clamp(roadDiff, -0.5, 0.5) * (drv.gentleRoadAlign || 0.26);
+      const shapedSteer = Math.sign(r.steerValue) * Math.pow(Math.abs(r.steerValue), steerExp);
+      const moveGate = clamp(r.speed / 3.5, 0.14, 1.0);
+      const spdFactor = lowSpdF + (highSpdF - lowSpdF) * clamp(speedNorm, 0, 1);
+
+      // 조향 입력 중에는 뒤뚱 흔들림이 조향을 방해하지 않도록 부드럽게 감쇠
+      const wiggleDamp = (r.isPlayer && hasSteerInput) ? 0.35 : 0.72;
+      const wiggleYaw = Math.sin(r.wobblePhase * 1.15) * (sc.lateralWiggle || 0.14) * gWob * 0.22 * speedNorm * wiggleDamp;
+
+      let targetTurn = 0;
+      let lateralSlideVel = 0;
+      let targetSlip = 0;
+
+      if (r.drifting && r.driftDir !== 0) {
+        const align = r.steerValue * r.driftDir; // +1 = 안쪽 급커브, -1 = 바깥 카운터스티어
+        const dMult = Number(driftCfg.driftSteerMult) || 1.18;
+        const turnFactor = align >= 0
+          ? (0.44 + align * 0.54) * dMult
+          : Math.max(0.08, 0.44 + align * 0.34) * dMult;
+        targetTurn = clamp(r.driftDir * driftMaxTurn * turnFactor * moveGate, -driftMaxTurn, driftMaxTurn);
+        lateralSlideVel = r.driftDir * r.speed * (Number(driftCfg.lateralSlide) || 0.28) * 0.24;
+        targetSlip = r.driftDir * (((Number(driftCfg.slipAngleDeg) || 30) * Math.PI) / 180);
+      } else {
+        targetTurn = clamp(shapedSteer * maxTurnRate * spdFactor * moveGate, -maxTurnRate, maxTurnRate) + wiggleYaw;
+        targetSlip = shapedSteer * 0.08;
       }
 
       // ★ 벽 없는 코스: 도로에서 멀어지면 부드럽게 곡선 안내 (하드 충돌/정지 0%!)
-      const softStart = offCfg.softReturnStartOffset || 13.0;
+      const softStart = offCfg.softReturnStartOffset || 14.0;
       if (absLat > softStart) {
-        const overRatio = clamp((absLat - softStart) / Math.max(3, (offCfg.maxRoamOffset || 22) - softStart), 0, 1);
-        const inwardPt = this.track.sampleAtT(r.trackT + 0.025);
+        const overRatio = clamp((absLat - softStart) / Math.max(3, (offCfg.maxRoamOffset || 22.5) - softStart), 0, 1);
+        const inwardPt = this.track.sampleAtT(r.trackT + 0.026);
         const backYaw = Math.atan2(inwardPt.x - r.x, inwardPt.z - r.z);
         const backDiff = normalizeAngle(backYaw - r.yaw);
-        targetTurn += clamp(backDiff * 2.1, -1.7, 1.7) * (offCfg.softReturnTurnRate || 1.50) * overRatio;
+        targetTurn += clamp(backDiff * 2.0, -1.65, 1.65) * (offCfg.softReturnTurnRate || 1.35) * overRatio;
       }
 
-      r.turnRate += (targetTurn - r.turnRate) * (1 - Math.exp(-9.0 * dtSec));
-      r.yaw = normalizeAngle(r.yaw + r.turnRate * dtSec);
+      // 프레임 독립 각속도 댐핑 → 순간이동 스냅 0%, 부드러운 곡선 주행!
+      r.turnRate += (targetTurn - r.turnRate) * (1 - Math.exp(-turnSmooth * dtSec));
+      let yawDelta = r.turnRate * dtSec;
 
-      const targetSlip = r.drifting ? (r.driftDir * ((driftCfg.slipAngleDeg || 28) * Math.PI) / 180) : 0;
+      // 직진 중(조향 입력 없을 때만) 미세 도로 정렬 보조
+      if (r.isPlayer && !hasSteerInput && !r.drifting && r.fallState === "riding" && straightAssist > 0 && r.speed > 5) {
+        const roadDiff = normalizeAngle(proj.point.yaw - r.yaw);
+        if (Math.abs(roadDiff) < 0.48) {
+          yawDelta += clamp(roadDiff * straightAssist * 3.8, -0.32, 0.32) * dtSec;
+        }
+      }
+
+      r.yaw = normalizeAngle(r.yaw + yawDelta);
       r.visualSlipYaw += (targetSlip - r.visualSlipYaw) * (1 - Math.exp(-8.5 * dtSec));
 
       // 6) ★ 자동 전진 목표 속도 & 벽 없는 코스 이탈 부드러운 감속
       let targetSpeed = baseMax;
       if (!r.isPlayer) {
-        const diffCfg = (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[this.aiDifficulty]) || { speedMult: 0.95, rubberBehind: 0.09, rubberAhead: 0.09 };
-        targetSpeed *= diffCfg.speedMult;
+        targetSpeed = baseMaxRaw * (Number(activeDiff.playerSpeedMult) || 1.0) * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus) * (activeDiff.speedMult || 0.94);
         if (this.player && !this.player.finished) {
           const gap = r.progress - this.player.progress;
-          if (gap < -0.06) targetSpeed *= (1 + (diffCfg.rubberBehind || 0.09));
-          else if (gap > 0.08) targetSpeed *= (1 - (diffCfg.rubberAhead || 0.09));
+          if (gap < -0.06) targetSpeed *= (1 + (activeDiff.rubberBehind || 0.08));
+          else if (gap > 0.08) targetSpeed *= (1 - (activeDiff.rubberAhead || 0.10));
         }
       }
 
       if (r.isOffroad) {
         const resist = clamp(sc.offroadResist || 0.06, 0, 0.25);
         const baseGrass = absLat > this.track.halfWidth + 6.5
-          ? (offCfg.farGrassSpeedMult || 0.60)
-          : (offCfg.grassSpeedMult || 0.72);
+          ? (offCfg.farGrassSpeedMult || 0.62)
+          : (offCfg.grassSpeedMult || 0.74);
         targetSpeed *= Math.min(0.95, baseGrass + resist);
       }
 
-      if (r.drifting) targetSpeed *= (driftCfg.speedKeep || 0.93);
+      if (r.drifting) targetSpeed *= (driftCfg.speedKeep || 0.92);
       if (r.slowTimer > 0) targetSpeed *= r.slowMult;
-      if (r.fallState === "falling") targetSpeed *= (Number(cCfg.keepSpeedRatio) || 0.54);
-      else if (r.fallState === "climbing") targetSpeed *= 0.78;
+      if (r.fallState === "falling") targetSpeed *= (Number(cCfg.keepSpeedRatio) || 0.42);
+      else if (r.fallState === "climbing") targetSpeed *= (Number(cCfg.climbSpeedRatio) || 0.72);
       if (r.spinTimer > 0) targetSpeed *= (drv.spinKeepSpeedRatio || 0.50);
       if (r.boostTimer > 0) targetSpeed += r.boostAddSpeed;
-      if (r.chaosSurgeTimer > 0) targetSpeed += (wCfg.chaosSurgeAddSpeed || 15.0);
+      if (r.chaosSurgeTimer > 0) targetSpeed += (wCfg.chaosSurgeAddSpeed || 10.0);
 
-      const accel = (r.speed < targetSpeed) ? (drv.accelRate || 23.0) : 26.0;
+      const accel = (r.speed < targetSpeed) ? (Number(drv.accelRate) || 14.5) : 18.0;
       if (r.speed < targetSpeed) r.speed = Math.min(targetSpeed, r.speed + accel * dtSec);
       else r.speed = Math.max(targetSpeed, r.speed - accel * dtSec);
 
-      r.x += Math.sin(r.yaw) * r.speed * dtSec;
-      r.z += Math.cos(r.yaw) * r.speed * dtSec;
-      r.wheelSpin += r.speed * dtSec * 0.55;
+      const fwdX = Math.sin(r.yaw);
+      const fwdZ = Math.cos(r.yaw);
+      r.x += (fwdX * r.speed - fwdZ * lateralSlideVel) * dtSec;
+      r.z += (fwdZ * r.speed + fwdX * lateralSlideVel) * dtSec;
+      r.wheelSpin += r.speed * dtSec * 0.65;
 
       // 건물·호수 진입만 막는 소프트 범위 제한 (속도 0 절대 금지!)
       const maxRoam = offCfg.maxRoamOffset || 22.0;
@@ -853,6 +992,14 @@
         }
       }
       this._updateRanks();
+      if (this.prefs) {
+        this.prefs.racesPlayed = (this.prefs.racesPlayed || 0) + 1;
+        if (this.player && this.player.rank === 1) this.prefs.wins = (this.prefs.wins || 0) + 1;
+        if (this.player && (!this.prefs.bestTimeSec || this.player.finishTime < this.prefs.bestTimeSec)) {
+          this.prefs.bestTimeSec = Number(this.player.finishTime.toFixed(2));
+        }
+        this._savePrefs();
+      }
       this._emitHud();
       if (typeof this.cb.onFinish === "function") this.cb.onFinish(this.getResults());
     }
@@ -931,6 +1078,8 @@
       this.cb.onHud({
         mode: this.mode,
         envPreset: env.preset || "hanoi_hoan_kiem",
+        lowSpecMode: !!(this.cfg.graphics && this.cfg.graphics.lowSpecMode),
+        detailLevel: (this.cfg.graphics && this.cfg.graphics.detailLevel) || "high",
         showOsmBadge: env.showOsmBadge !== false && env.preset !== "meadow_rainbow",
         osmAttribution: env.osmAttribution || "© OpenStreetMap contributors (ODbL)",
         countdown: Math.ceil(this.countdownTimer),
@@ -938,7 +1087,7 @@
         totalRacers: this.racers.length,
         lap: Math.min(pl.lap, this.cfg.race.laps),
         totalLaps: this.cfg.race.laps,
-        speedKmh: Math.round(pl.speed * (this.cfg.driving.speedDisplayMult || 3.0)),
+        speedKmh: Math.round(pl.speed * (this.cfg.driving.speedDisplayMult || 2.2)),
         isOffroad: pl.isOffroad,
         fallState: pl.fallState,
         isDizzy: pl.dizzyTimer > 0,
@@ -957,10 +1106,25 @@
 
     getState() {
       const pl = this.player;
+      const gCfg = this.cfg.graphics || {};
+      const cCfg = this.cfg.comedy || {};
       return {
         mode: this.mode,
         has3D: this.renderer3d.ready,
+        aiDifficulty: this.aiDifficulty,
         envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
+        graphics: {
+          detailLevel: gCfg.detailLevel || "high",
+          lowSpecMode: !!gCfg.lowSpecMode,
+          lightingPreset: gCfg.lightingPreset || "hanoi_golden",
+          shadowsActive: !!(this.renderer3d && this.renderer3d.shadowsActive),
+        },
+        comedyConfig: {
+          fallDurationSec: Number(cCfg.fallDurationSec) || 1.65,
+          climbBackDurationSec: Number(cCfg.climbBackDurationSec) || 1.15,
+          ragdollExaggeration: Number(cCfg.ragdollExaggeration) || 1.45,
+        },
+        savedPrefs: this.prefs ? { ...this.prefs } : null,
         raceTime: Number(this.raceTime.toFixed(2)),
         player: pl ? {
           id: pl.id,
@@ -968,10 +1132,16 @@
           quality: pl.quality,
           x: Number(pl.x.toFixed(2)),
           z: Number(pl.z.toFixed(2)),
+          yaw: Number(pl.yaw.toFixed(3)),
+          steerValue: Number(pl.steerValue.toFixed(3)),
+          turnRate: Number(pl.turnRate.toFixed(3)),
           speed: Number(pl.speed.toFixed(2)),
+          speedKmh: Math.round(pl.speed * (this.cfg.driving.speedDisplayMult || 2.2)),
           lateral: Number(pl.lateral.toFixed(2)),
           isOffroad: pl.isOffroad,
           fallState: pl.fallState,
+          fallTimer: Number(pl.fallTimer.toFixed(2)),
+          climbTimer: Number(pl.climbTimer.toFixed(2)),
           dizzyTimer: Number(pl.dizzyTimer.toFixed(2)),
           panicTimer: Number(pl.panicTimer.toFixed(2)),
           ragOffY: Number(pl.ragOffY.toFixed(2)),

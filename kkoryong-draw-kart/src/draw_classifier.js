@@ -341,8 +341,8 @@
 
   function getPresetDrawing(shapeId) {
     const key = PRESET_STROKES[shapeId] ? shapeId : "wheel";
-    // 프리셋을 240x180 캔버스 중앙 기준 좌표로 반환
-    const strokes = PRESET_STROKES[key].map((s) => s.map((p) => ({ x: 120 + p.x * 1.45, y: 90 + p.y * 1.45 })));
+    // 프리셋을 240x240 정사각형 캔버스 중앙(120, 120) 기준 좌표로 반환 (찌그러짐 0%!)
+    const strokes = PRESET_STROKES[key].map((s) => s.map((p) => ({ x: 120 + p.x * 1.80, y: 120 + p.y * 1.80 })));
     return {
       strokes,
       analysis: classifyStrokes(strokes, key),

@@ -1,62 +1,55 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V2 완료 (하노이 배경 재활용 + 제대로 탑승 + 래그돌 떨어짐/자동 복귀 + 코믹 반응/사운드 + 전체 보정 · 미커밋)**
-> 사전 백업: `_backups\pre_hanoi_comedy_polish_20261221`
+> 상태: **V3 완료 (조작 튜닝 + 프리미엄 하노이 그래픽 업그레이드 + 저사양 토글 · 미커밋)**
+> 사전 백업: `_backups\pre_v3_tuning_graphics_20261221`
 
 ---
 
-## 0. V2 주요 업그레이드 내역 (`2026-12-21`)
-- **A. 하노이 호안끼엠 배경 재활용 (벽 없는 포용 코스 유지)**:
-  - `kkoryong_kart`의 3D 하노이 환경(오후 하늘·태양·구름, 호안끼엠 에메랄드 호수·화강암 제방·연꽃·백조 보트, 거북탑 `Tháp Rùa`, 응옥선 사당 & 붉은 테훅 다리, 붓탑, 분수, 리타이또 정자, 구시가지 콜로니얼 건물·스카이라인 타워·수양버들) 전체 이식.
-  - 가드레일/벽 0% + 건물 `23u` 이격 배치로 벽 없는 포용적 코스(이탈 시 부드러운 감속 + 자연 복귀) 100% 보존.
-  - 로비/인게임 하단에 `Road layout inspired by © OpenStreetMap contributors (ODbL)` 출처 표기 + 로비에서 `🏙️ 하노이` / `🌈 초원` 즉시 전환 지원.
-- **B. 꼬룡이 제대로 탑승 + 래그돌 떨어짐 & 자동 복귀 + 코믹 반응/사운드**:
-  - 쿠션 안장 + 등받이 + 조향 연동 핸들바 + 고대비 다크 외곽선으로 꼬룡이가 탈것에 착! 앉아 타는 자세 보정.
-  - 탈것이 임계각(`44°`) 이상 뒤집히거나 아이템/강한 충돌 시 → 꼬룡이가 3D 포물선 **래그돌(`falling`, `0.78s`)**로 데굴 떨어졌다가 → **스스로 기어올라 재탑승(`climbing`, `0.54s`)** 후 계속 주행(**게임오버 없음**, 속도 `54%` 유지).
-  - 코믹 반응: 머리 위 3D **뱅글뱅글 황금 별(`dizzyGroup`)** + 당황 땀방울(`panicGroup`, `"어어어~ 기우뚱!"`) + HUD 상태 뱃지 + WebAudio 웃긴 사운드(`uhOh`, `crashTumble`, `aigu`, `pyongMount`, `dizzyStars`).
-- **C. 전체 보정 & 폰 시인성**:
-  - 따뜻한 하노이 오후 톤으로 조명·UI·캐릭터·아이템 박스(`boxScale: 2.65` + 바닥 황금 링) 일관성 정비.
-  - 몰입형 카메라(`followDistance: 7.4`, `height: 3.72`, `fov: 67`)로 폰(`844×390`)에서 캐릭터·탈것·전방 코너·아이템 박스가 모두 또렷하게 보이도록 튜닝.
+## 0. V3 주요 업그레이드 내역 (`2026-12-21`)
+### [A. 조작 튜닝 — 6세+ 조종 가능 + 웃긴 순간 또렷하게]
+1. **넘어짐/복귀 느리게 & 과장된 코미디 가독성 (`config.comedy`)**:
+   - `fallDurationSec`: `0.78s → 1.65s` (카툰 저중력 `15.2`, 바운스 탄성 `0.56`, 바운스마다 먼지 파티클, 공중 체공·스쿼시&스트레치·오버사이즈 뱅글별).
+   - `climbBackDurationSec`: `0.54s → 1.15s` (1단계 "영차!" 몸 일으키기 → 2단계 "벌떡! 뿅!" 높은 점프 포물선 재탑승 + 착지 쿠션 스쿼시).
+   - `ragdollExaggeration: 1.45`로 과장 정도 일괄 조절 가능. 낙상 중에도 속도 `42%` 유지(게임오버 ❌).
+2. **전체 속도 하향 (`config.driving` + `race.aiDifficulties`)**:
+   - `driving.maxSpeed`: `42.0 → 28.0` (`speedDisplayMult: 2.2`, 표시 약 `55~66 km/h`), `accelRate: 23.0 → 14.5`.
+   - 난이도별 플레이어 속도 배율 노출: 🐣 쉬움(기본) `0.84x` (`~48~55 km/h`) / 🐥 보통 `1.00x` / 🦖 어려움 `1.12x`.
+3. **`kkoryong_kart` 정밀 조향 시스템 이식 (`config.driving.steering` + `src/ui.js`)**:
+   - 입력 보간(`interpSpeed: 4.4`), 중앙 복귀(`returnSpeed: 7.2`), 비선형 커브(`steerExponent: 1.28`), 평상 `maxTurnRate: 1.55`, 드리프트 급커브 `driftMaxTurnRate: 2.35`, 각속도 댐핑(`turnRateSmoothing: 7.5`), 속도별 조향(`1.15 → 0.78`), 직진 미세 정렬(`straightAssist: 0.14`).
+   - 터치 버튼에 `setPointerCapture` + 독립 `pointerId` 추적을 적용해 모바일 멀티터치·손가락 미세 이탈 시 조향 끊김 해소.
+
+### [B. 프리미엄 그래픽 업그레이드 + 모바일 성능 최적화 (`config.graphics`)]
+4. **조명·톤매핑·실시간 그림자**:
+   - `ACESFilmicToneMapping` + 3종 조명 프리셋(`hanoi_golden` 기본 / `hanoi_sunset` / `sunny_bright`) + 플레이어 추적 `PCFSoftShadowMap` (`1024×1024`, 텍셀 스냅으로 그림자 떨림 제거).
+5. **프리미엄 PBR 재질 & 입체 하노이 구시가지**:
+   - `MeshStandardMaterial` 기반 512px 아스팔트(타이어결·이중 점선·연석), 화강암 베벨 보도, 에메랄드 호수 커스틱 물결, 수피 텍스처, 기와지붕 텍스처, 512px 프랑스-베트남 콜로니얼 스터코 파사드.
+   - 3D 돌출 줄무늬 카페 어닝, 연철 발코니 난간, 석조 기단, 거북탑·테훅 붉은다리·응옥선 사당·애니메이션 분수·백조 보트·스카이라인 타워.
+6. **길가 생활 디테일 & 모바일 최적화**:
+   - 빈티지 가로등, 베트남 축제 등불 가랜드, 카페 파라솔, 부겐빌레아 꽃화분, 코너 방향 화살표 표지판(충돌 0%), 흐르는 입체 구름, 풀링된 먼지 파티클 36개.
+   - 로비 상단 `✨ 고화질 / ⚡ 저사양` 토글(`graphics.lowSpecMode`, `detailLevel`) + 로컬 저장(`localStorage[storageKey]`)으로 선호 캐릭터·난이도·배경·그래픽 품질·최고기록 영구 유지.
 
 ---
 
-## 1. 핵심 재미 루프 구현 현황
-1. **레이스 전 1회 그리기 스튜디오 (`#draw-lobby`)**:
-   - 꼬룡이 4형제(`꼬룡이 / 귀룡이 / 나룡이 / 뚱룡이`) 선택 + AI 난이도(`쉬움 / 보통 / 어려움`) 선택.
-   - 자유 그리기 캔버스(`#draw-pad`, 마우스/터치 다중 스트로크 지원) + 1탭 프리셋 6종(`🛞 바퀴`, `🦵 다리`, `🌀 스프링`, `⭐ 별`, `🔲 네모`, `💥 낙서`).
-   - 실시간 모양 분류 + 속도/안정/뒤뚱 스탯 바 + 완성도 보너스 표시.
-2. **그린 모양 → 실제 3D 탈것 & 뒤뚱 물리**:
-   - 플레이어가 그린 스트로크 좌표를 실제 3D 튜브 바퀴/다리/스프링 메시(`buildDrawnPartMesh`)로 생성해 좌·우 차축에 장착하고, 꼬룡이가 그 위에 올라탄 모습으로 주행.
-   - 8종 모양별 고유 구동: `wheel`(빠르고 안정 구름), `legs`/`spider`(180° 교대 뒤뚱 걸음 + 잔디 저항), `spring`(스쿼시-스트레치 통통 점프), `star`/`square`/`triangle`(덜컹/쿵쿵 회전), `chaos`(대폭소 뒤뚱 + 가끔 엉뚱 터보 발동!).
-   - 귀여운 꽈당 연출: 가끔 옆으로 떼굴 넘어지다(`"앗! 꽈당~ 🤪"`) `0.72s` 만에 벌떡 회복 점프(속도 56% 유지 — 짜증 0%).
-3. **벽 없는 포용적 코스 (`src/track.js` + `src/engine.js`)**:
-   - 하드 벽/가드레일 0%. 도로 밖 잔디로 이탈 시 `grassSpeedMult: 0.72` / `farGrassSpeedMult: 0.60`로 부드럽게 감속만 되며, 멀리 벗어나면 길 쪽으로 부드럽게 자동 복귀 안내.
-4. **아이템(핵) + AI 레이스 + 피니시/순위**:
-   - `kkoryong_kart` 9종 활성 아이템 데이터 풀(로켓 부스트, 비눗방울 쉴드, 과일 폭탄, 유도 불씨, 코코넛 저격 1등, 먹구름 번개, 끈끈이 진흙, 두리안 함정, 스쿠터 떼)을 플레이어·AI 모두 사용.
-   - 3바퀴 완주 후 순위표(`#finish-modal`)에서 같은 탈것 재경기 또는 새 탈것 그리기 선택 가능.
+## 1. Config 구조 (`src/config.js` → `window.DRAW_KART_CONFIG`)
+- `environment`: `preset` (`hanoi_hoan_kiem` | `meadow_rainbow`), `showOsmBadge`, `osmAttribution`, `landmarksEnabled`, `buildingsEnabled`, `lakeEnabled`, `treesEnabled`, `buildingOffsetFromRoad`.
+- `graphics`: `detailLevel` (`high` | `medium` | `low`), `lowSpecMode`, `lightingPreset` (`hanoi_golden` | `hanoi_sunset` | `sunny_bright`), `lightingPresets{}`, `shadowsEnabled`, `shadowMapSize`, `shadowFrustumHalf`, `roadsidePropsEnabled`, `lanternGarlandsEnabled`, `animatedClouds`, `dustParticlesEnabled`, `maxDprHigh`, `maxDprLow`.
+- `vehicle`: `overallScale`, `drawnPartScale`, `seatOffset{X,Y,Z}`, `driverScale`, `driverOutlineEnabled`, `driverOutlineScale`, `handlebarsEnabled`, `leanEnabled`, `maxLeanDeg`.
+- `comedy`: `enabled`, `flipAngleThresholdDeg`, `bigCollisionThreshold`, `ragdollExaggeration`, `ragdollStrength`, `ragdollThrowSpeed`, `ragdollUpVel`, `ragdollGravity`, `ragdollBounce`, `fallDurationSec`, `climbBackDurationSec`, `keepSpeedRatio`, `climbSpeedRatio`, `cooldownSec`, `dizzyStarsEnabled`, `panicWobbleEnabled`, `soundsEnabled`.
+- `driving`: `autoForward`, `maxSpeed`, `accelRate`, `speedDisplayMult`, `steering.{interpSpeed, returnSpeed, steerExponent, maxTurnRate, driftMaxTurnRate, turnRateSmoothing, lowSpeedSteerFactor, highSpeedSteerFactor, straightAssist}`, `offroad.{hardWallsEnabled: false, grassSpeedMult, farGrassSpeedMult, maxRoamOffset, softReturnStartOffset, softReturnTurnRate}`, `drift.{enabled, turnRateMult, driftSteerMult, slipAngleDeg, lateralSlide, boostLevels[]}`.
+- `camera`: `followDistance`, `height`, `lookAheadDist`, `lookHeight`, `fov`, `driftDistAdd`, `driftFovAdd`, `boostDistAdd`, `boostFovAdd`, `followSmooth`, `lookSmooth`, `fovSmooth`.
+- `race`: `laps`, `aiCount`, `aiDifficulty`, `aiDifficulties.{easy, normal, hard}` (`playerSpeedMult` 포함), `aiShapePool`, `aiItemUse`, `itemBoxes`.
+- `shapes{}`, `track{}`, `racers[]`, `items[]`.
 
 ---
 
-## 2. Config 구조 (`src/config.js` → `window.DRAW_KART_CONFIG`)
-- `shapes.{wheel, legs, spider, spring, star, square, triangle, chaos}`: `speedMult`, `stability`, `wobbleAmp`, `wobbleFreq`, `lateralWiggle`, `strideAmp`, `hopHeight`, `hopFreq`, `spinStyle`, `offroadResist`, `tumbleChancePerSec`, `chaosSurgeChance`.
-- `drawingQuality`: `enabled`, `maxSpeedBonus` (`0.06`), `maxStabilityBonus` (`0.08`).
-- `wobble`: `globalScale` (`1.0`), `tumbleEnabled`, `tumbleDurationSec` (`0.72`), `tumbleKeepSpeedRatio` (`0.56`), `tumbleCooldownSec` (`5.5`), `chaosSurgeAddSpeed`, `funnyCallouts`.
-- `driving`: `autoForward` (`true`), `baseSpeed` (`40.0`), `accelRate`, `maxTurnRate`, `gentleRoadAlign`, `offroad.{hardWallsEnabled: false, grassSpeedMult: 0.72, farGrassSpeedMult: 0.60, softReturnStartOffset, softReturnTurnRate}`, `drift.{enabled, turnRateMult, boostLevels[]}`.
-- `race`: `laps` (`3`), `aiCount` (`3`), `aiDifficulty`, `aiDifficulties.{easy, normal, hard}`, `aiShapePool`, `aiItemUse`, `itemBoxes`.
-- `track`: `roadWidth` (`22.0`), `waypoints[]`, `boostPads[]`, `itemBoxRowsT[]`.
-- `racers[]`: 꼬룡이 4형제 자산 경로(`assets/kkoryong/*.png`).
-- `items[]`: 데이터 추가만으로 확장 가능한 아이템 풀 9종.
-
----
-
-## 3. 파일 구성
-- `index.html`, `styles.css`
-- `src/config.js` — 전체 파라미터·모양·아이템·트랙 Config
+## 2. 파일 구성
+- `index.html`, `styles.css` — 1회 그리기 스튜디오 + 고화질/저사양·환경·난이도 토글 + 레이스 HUD + 결과 모달
+- `src/config.js` — 전체 조작·코미디·그래픽·조명·모양·아이템·트랙 Config
 - `src/draw_classifier.js` — 그림 분류기 + 정규화 + 프리셋
-- `src/sfx.js` — WebAudio 뒤뚱/통통/꽈당/부스트/아이템 효과음
-- `src/track.js` — 벽 없는 순환 스플라인 트랙
-- `src/renderer3d.js` — Three.js 3D 그린 탈것 + 꼬룡이 라이더 + 공원 코스
-- `src/engine.js` — 자동전진 + 뒤뚱/꽈당 + 벽 없는 이탈 감속 + 아이템 + AI + 순위 엔진
-- `src/ui.js` — 1회 그리기 스튜디오 + 레이스 HUD + 결과 화면
+- `src/sfx.js` — WebAudio 우당탕/에구/어어어/뿅/뱅글별/부스트/아이템 효과음
+- `src/track.js` — 벽 없는 순환 스플라인 트랙 (하노이 호안끼엠 OSM)
+- `src/renderer3d.js` — 프리미엄 Three.js 3D 환경(PBR·그림자·길가 디테일) + 그린 탈것 + 느리고 과장된 래그돌 연출
+- `src/engine.js` — 6세+ 속도 + `kkoryong_kart` 정밀 조향 + 래그돌 상태머신 + 벽 없는 이탈 감속 + 아이템 + AI + 로컬 저장
+- `src/ui.js` — 그리기 패드 + 멀티터치 캡처 조향 바인딩 + 그래픽/난이도 토글 + QA API
 - `vendor/three.min.js`, `assets/kkoryong/*.png`

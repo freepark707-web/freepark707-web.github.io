@@ -13,6 +13,7 @@
 
   const racerGrid = document.getElementById("racer-grid");
   const envPills = document.getElementById("env-pills");
+  const gfxPills = document.getElementById("gfx-pills");
   const diffPills = document.getElementById("diff-pills");
   const drawPad = document.getElementById("draw-pad");
   const dctx = drawPad.getContext("2d");
@@ -166,12 +167,34 @@
     });
   }
 
-  // 2) 배경 환경 & 난이도 선택
+  // 2) 배경 환경 · 그래픽 품질(저사양 토글) · 난이도 선택
+  function syncHeaderToggles() {
+    if (envPills) {
+      const curEnv = (CFG.environment && CFG.environment.preset) || "hanoi_hoan_kiem";
+      envPills.querySelectorAll(".env-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.env === curEnv));
+    }
+    if (gfxPills) {
+      const curGfx = (CFG.graphics && CFG.graphics.lowSpecMode) ? "low" : "high";
+      gfxPills.querySelectorAll(".gfx-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.gfx === curGfx));
+    }
+    if (diffPills) {
+      diffPills.querySelectorAll(".diff-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.diff === engine.aiDifficulty));
+    }
+  }
   if (envPills) {
     envPills.querySelectorAll(".env-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         engine.setEnvironmentPreset(btn.dataset.env);
-        envPills.querySelectorAll(".env-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+        syncHeaderToggles();
+        SFX.drawStroke();
+      });
+    });
+  }
+  if (gfxPills) {
+    gfxPills.querySelectorAll(".gfx-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        engine.setLowSpecMode(btn.dataset.gfx === "low");
+        syncHeaderToggles();
         SFX.drawStroke();
       });
     });
@@ -179,7 +202,7 @@
   diffPills.querySelectorAll(".diff-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       engine.setDifficulty(btn.dataset.diff);
-      diffPills.querySelectorAll(".diff-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+      syncHeaderToggles();
       SFX.drawStroke();
     });
   });
@@ -312,16 +335,28 @@
     btnMute.textContent = SFX.muted ? "🔇" : "🔊";
   });
 
-  // 4) 터치/마우스 조작 버튼 바인딩 (자동 전진 → 좌/우 조향 + 아이템 + 선택 드리프트)
+  // 4) 터치/마우스 조작 버튼 바인딩 (setPointerCapture + 멀티터치 독립 pointerId로 손가락 미세 이탈 시에도 조향 유지!)
   function bindHold(el, key) {
+    let activePointerId = null;
     const setVal = (on) => {
       engine.input[key] = on;
       el.classList.toggle("is-pressed", on);
     };
-    el.addEventListener("pointerdown", (e) => { e.preventDefault(); SFX.unlock(); setVal(true); });
-    el.addEventListener("pointerup", () => setVal(false));
-    el.addEventListener("pointerleave", () => setVal(false));
-    el.addEventListener("pointercancel", () => setVal(false));
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      SFX.unlock();
+      activePointerId = e.pointerId;
+      try { if (typeof el.setPointerCapture === "function") el.setPointerCapture(e.pointerId); } catch (_err) {}
+      setVal(true);
+    });
+    const endHold = (e) => {
+      if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      activePointerId = null;
+      setVal(false);
+    };
+    el.addEventListener("pointerup", endHold);
+    el.addEventListener("pointercancel", endHold);
+    el.addEventListener("lostpointercapture", endHold);
   }
   bindHold(btnLeft, "left");
   bindHold(btnRight, "right");
@@ -349,15 +384,25 @@
 
   window.addEventListener("resize", () => engine.renderer3d.resize());
 
-  // 초기 화면 구성
+  // 초기 화면 구성 (저장된 선택·난이도·환경·그래픽 품질 동기화)
   renderRacerSelector();
+  syncHeaderToggles();
   applyPreset("wheel");
 
   // QA & 테스트 디버그 API 노출
   window.KKORYONG_DRAW_KART = {
     engine,
     applyPreset,
-    setEnvironment: (preset) => engine.setEnvironmentPreset(preset),
+    setEnvironment: (preset) => { engine.setEnvironmentPreset(preset); syncHeaderToggles(); },
+    setLowSpecMode: (on) => { engine.setLowSpecMode(on); syncHeaderToggles(); },
+    setGraphicsDetail: (level) => { engine.setGraphicsDetail(level); syncHeaderToggles(); },
+    setLightingPreset: (preset) => engine.setLightingPreset(preset),
+    setDifficulty: (diff) => { engine.setDifficulty(diff); syncHeaderToggles(); },
+    setSteer: (dir) => {
+      engine.input.left = dir === "left";
+      engine.input.right = dir === "right";
+    },
+    setDrift: (on) => { engine.input.drift = !!on; },
     triggerFall: (msg) => engine.triggerRagdollFall(engine.player, msg || "어어어~ 우당탕! 💫", true),
     drawStrokes(strokes) {
       activePresetId = null;

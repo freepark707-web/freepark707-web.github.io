@@ -2,68 +2,148 @@
   "use strict";
 
   /**
-   * ✏️🏎️ 꼬룡이 그림레이스 (Kkoryong Draw Kart) — V2 마스터 Config
+   * ✏️🏎️ 꼬룡이 그림레이스 (Kkoryong Draw Kart) — V3 마스터 Config (조작 튜닝 + 프리미엄 그래픽)
    * - 재활용 출처 (원본 수정 0건):
-   *   1) 배경/환경(하노이 호안끼엠 · 건물 · 호수 · 랜드마크 · OSM 출처): kkoryong_kart
-   *   2) 아이템 데이터 풀 · 순환 트랙 · AI: kkoryong_kart
+   *   1) 조향 시스템(입력 보간·비선형 커브·maxTurnRate·드리프트 급커브) & 하노이 호안끼엠 OSM 코스: kkoryong_kart
+   *   2) 아이템 데이터 풀 · AI 레이스 로직: kkoryong_kart
    *   3) 그림 그리기 · 모양 분류: kkoryong_draw_race
-   *   4) 꼬룡이 4형제 오리지널 캐릭터: kkoryong_survival
-   * - ★ 모든 수치(배경/이탈 감속/넘어짐 조건/래그돌/복귀/코믹 반응/사운드/카메라/스케일)를 Config로 노출!
+   *   4) 꼬룡이 4형제 오리지널 캐릭터 & 조명 톤 참고: kkoryong_survival
+   * - ★ 모든 조작·속도·넘어짐/복귀·조향·그래픽·조명·그림자·저사양 토글 수치를 Config로 노출!
    */
   window.DRAW_KART_CONFIG = {
-    version: "2.0.0-hanoi-comedy",
+    version: "3.0.0-premium-tuning",
     storageKey: "kkoryong_draw_kart_v2",
 
-    // ===== 0. ★ 배경 / 환경 설정 (kkoryong_kart 하노이 호안끼엠 3D 환경 재활용 · 벽 없는 포용적 코스 유지!) =====
+    // ===== 0. ★ 배경 / 환경 설정 (하노이 호안끼엠 프리미엄 3D 환경 · 벽 없는 포용적 코스 100% 유지!) =====
     environment: {
       preset: "hanoi_hoan_kiem",    // "hanoi_hoan_kiem" (하노이 호안끼엠 · 기본) | "meadow_rainbow" (초원 공원)
       osmAttribution: "Road layout inspired by © OpenStreetMap contributors (ODbL)",
       showOsmBadge: true,           // OSM 출처 표기 배지 표시 ON/OFF
-      landmarksEnabled: true,       // 거북탑·응옥선 사당·붉은 다리·붓탑·분수·정자 3D 랜드마크
-      buildingsEnabled: true,       // 하노이 구시가지 콜로니얼 건물 + 스카이라인 타워 (코스 밖 여유 배치)
-      lakeEnabled: true,            // 호안끼엠 에메랄드 호수 + 백조 보트 + 연꽃
+      landmarksEnabled: true,       // 거북탑·응옥선 사당·테훅 붉은 다리·붓탑·분수·리타이또 정자
+      buildingsEnabled: true,       // 하노이 구시가지 콜로니얼 3D 건물 + 스카이라인 타워 (코스 밖 여유 배치)
+      lakeEnabled: true,            // 호안끼엠 에메랄드 호수 + 화강암 제방 + 백조 보트 + 연꽃
       treesEnabled: true,           // 호숫가 수양버들 & 가로수
-      buildingOffsetFromRoad: 23.0, // 건물 이격 거리 (벽 없는 포용 코스: 이탈해도 건물과 부딪히지 않게 넉넉히!)
+      buildingOffsetFromRoad: 24.5, // 건물 이격 거리 (벽 없는 포용 코스: 이탈해도 건물과 부딪히지 않게 넉넉히!)
+    },
+
+    // ===== 0-A. ★ 프리미엄 그래픽 · 조명 · 그림자 · 저사양 토글 Config =====
+    graphics: {
+      detailLevel: "high",          // "high" (프리미엄 기본) | "medium" | "low" (저사양)
+      lowSpecMode: false,           // 저사양 폰 토글 (true 시 그림자 OFF · 프롭 경량화 · DPR 1.25 제한)
+      lightingPreset: "hanoi_golden", // "hanoi_golden" (따뜻한 오후 햇살) | "hanoi_sunset" (노을빛) | "sunny_bright" (상쾌한 아침)
+      lightingPresets: {
+        hanoi_golden: {
+          label: "☀️ 하노이 오후 햇살",
+          toneMappingExposure: 1.08,
+          sunColor: "#fff1d6",
+          sunIntensity: 1.32,
+          sunOffset: { x: 46, y: 78, z: 36 },
+          hemiSkyColor: "#d8f0ff",
+          hemiGroundColor: "#4f6d4a",
+          hemiIntensity: 0.78,
+          rimColor: "#7dd3fc",
+          rimIntensity: 0.36,
+          fogColor: "#cfe8ff",
+          fogNear: 155,
+          fogFar: 510,
+          skyTop: "#0284c7",
+          skyMid: "#38bdf8",
+          skyHorizon: "#fef3c7",
+          skyGlow: "#fde68a",
+          sunDiscColor: "#fef08a",
+        },
+        hanoi_sunset: {
+          label: "🌅 호안끼엠 황금 노을",
+          toneMappingExposure: 1.06,
+          sunColor: "#fdba74",
+          sunIntensity: 1.38,
+          sunOffset: { x: 64, y: 46, z: -28 },
+          hemiSkyColor: "#fed7aa",
+          hemiGroundColor: "#4c3f57",
+          hemiIntensity: 0.72,
+          rimColor: "#c084fc",
+          rimIntensity: 0.42,
+          fogColor: "#fde6c4",
+          fogNear: 145,
+          fogFar: 480,
+          skyTop: "#1d4ed8",
+          skyMid: "#f97316",
+          skyHorizon: "#fde68a",
+          skyGlow: "#fef08a",
+          sunDiscColor: "#fed7aa",
+        },
+        sunny_bright: {
+          label: "🌤️ 상쾌한 아침",
+          toneMappingExposure: 1.06,
+          sunColor: "#ffffff",
+          sunIntensity: 1.22,
+          sunOffset: { x: 38, y: 86, z: 42 },
+          hemiSkyColor: "#e0f2fe",
+          hemiGroundColor: "#4ade80",
+          hemiIntensity: 0.85,
+          rimColor: "#bae6fd",
+          rimIntensity: 0.32,
+          fogColor: "#dbeafe",
+          fogNear: 170,
+          fogFar: 540,
+          skyTop: "#0369a1",
+          skyMid: "#38bdf8",
+          skyHorizon: "#e0f2fe",
+          skyGlow: "#fef9c3",
+          sunDiscColor: "#fef9c3",
+        },
+      },
+      shadowsEnabled: true,         // 실시간 소프트 그림자 ON/OFF (저사양 모드 시 자동 OFF)
+      shadowMapSize: 1024,          // 그림자 맵 해상도 (512 / 1024 / 2048)
+      shadowFrustumHalf: 52,        // 플레이어 추적 그림자 반경
+      roadsidePropsEnabled: true,   // 빈티지 가로등·베트남 등불·카페 파라솔·꽃화분·코너 안내 표지
+      lanternGarlandsEnabled: true, // 주요 광장·출발선 위 베트남 축제 등불 줄
+      animatedClouds: true,         // 하늘 입체 구름 천천히 이동
+      dustParticlesEnabled: true,   // 낙상 바운스·드리프트 먼지 파티클 풀
+      maxDprHigh: 2.0,
+      maxDprLow: 1.25,
     },
 
     // ===== 0-B. ★ 캐릭터 탑승 자세 · 탈것 스케일 · 폰 시인성 =====
     vehicle: {
-      overallScale: 1.08,           // 탈것 + 캐릭터 전체 스케일 (폰 화면에서 또렷하게!)
-      drawnPartScale: 1.24,         // 그린 바퀴/다리/스프링 3D 크기
+      overallScale: 1.10,           // 탈것 + 캐릭터 전체 스케일 (폰 화면에서 또렷하게!)
+      drawnPartScale: 1.26,         // 그린 바퀴/다리/스프링 3D 크기
       seatOffsetX: 0.0,
-      seatOffsetY: 1.48,            // 쿠션 안장 속에 착! 앉은 자연스러운 높이 (어정쩡한 붕뜸 제거)
+      seatOffsetY: 1.48,            // 쿠션 안장 속에 착! 앉은 자연스러운 높이
       seatOffsetZ: -0.08,
-      driverScale: 3.15,            // 탑승 꼬룡이 크기 (폰에서도 표정·모습 또렷!)
+      driverScale: 3.18,            // 탑승 꼬룡이 크기 (폰에서도 표정·모습 또렷!)
       driverOutlineEnabled: true,   // 배경(하늘/건물)과 분리되는 고대비 다크 외곽선 ON/OFF
       driverOutlineScale: 1.09,
-      handlebarsEnabled: true,      // 앞쪽 조향 핸들바 + 등받이 쿠션 표시 (제대로 올라탄 느낌!)
+      handlebarsEnabled: true,      // 앞쪽 조향 핸들바 + 등받이 쿠션 표시
       leanEnabled: true,            // 코너/뒤뚱 시 꼬룡이 몸 기울임
       maxLeanDeg: 22.0,
     },
 
-    // ===== 0-C. ★ 코믹 실패 (넘어짐 · 래그돌 떨어짐 · 자동 기어올라 복귀 · 뱅글별 · 웃긴 사운드) =====
-    // ★ Forgiving 원칙: 떨어져도 게임오버 ❌, 잠깐 웃긴 순간 후 금방 자동 복귀 ✅!
+    // ===== 0-C. ★ 코믹 실패 (느리고 또렷하게 보이는 래그돌 데굴 + "벌떡!" 자동 복귀!) =====
+    // ★ Forgiving 원칙: 떨어져도 게임오버 ❌, 웃긴 순간을 천천히 즐긴 뒤 스스로 기어올라 계속 레이스 ✅!
     comedy: {
       enabled: true,
-      flipAngleThresholdDeg: 44.0,  // 탈것 기울기가 이 각도 이상 뒤집히면 래그돌로 데굴 떨어짐!
+      flipAngleThresholdDeg: 43.0,  // 탈것 기울기가 이 각도 이상 뒤집히면 래그돌로 데굴 떨어짐!
       bigCollisionThreshold: 1.0,   // 아이템 적중·강한 충돌 시 래그돌 떨어짐 발동 민감도
-      ragdollStrength: 1.0,         // 래그돌 날아가는 세기 배율 (0.6 = 살살 / 1.0 = 기본 / 1.4 = 과장!)
-      ragdollThrowSpeed: 7.5,       // 옆/앞으로 톡! 튕겨 데굴 구르는 수평 속도
-      ragdollUpVel: 8.8,            // 포물선 뿅! 튀어오르는 초기 수직 속도
-      ragdollGravity: 24.0,         // 중력 (바닥에 통통 튕기며 데굴!)
-      ragdollBounce: 0.44,          // 바닥 튕김 탄성
-      fallDurationSec: 0.78,        // 데굴 떨어져 굴러가는 코믹 시간 (초)
-      climbBackDurationSec: 0.54,   // 스스로 기어올라 다시 안장에 뿅! 올라타는 시간 (초)
-      keepSpeedRatio: 0.54,         // 떨어져도 탈것이 54% 속도 유지 (작은 시간 손실만, 멈춤/게임오버 금지!)
-      cooldownSec: 5.2,             // 연속 떨어짐 방지 쿨다운 (짜증 방지)
+      ragdollExaggeration: 1.45,    // ★ 래그돌 과장 정도 (포물선 높이·회전·스쿼시·별 크기·탈것 기울임 배율!)
+      ragdollStrength: 1.16,        // 래그돌 날아가는 세기 배율
+      ragdollThrowSpeed: 6.2,       // 옆/뒤로 톡! 튕겨 데굴 구르는 수평 속도 (카메라 시야 안에서 잘 보이게!)
+      ragdollUpVel: 10.6,           // 포물선 뿅! 높게 튀어오르는 초기 수직 속도 (만화처럼 체공!)
+      ragdollGravity: 15.2,         // 카툰 저중력 (공중 체공 + 2~3번 통통 바운스가 눈에 또렷이 읽힘!)
+      ragdollBounce: 0.56,          // 바닥 통통 튕김 탄성
+      fallDurationSec: 1.65,        // ★ 넘어짐·데굴 지속시간 (기존 0.78s → 1.65s, 웃긴 순간이 확 보임!)
+      climbBackDurationSec: 1.15,   // ★ 기어올라 "벌떡!" 복귀 지속시간 (기존 0.54s → 1.15s, 2단계 연출!)
+      keepSpeedRatio: 0.42,         // 떨어졌을 때 탈것 속도 유지율 (카메라 안에서 여유롭게 보임, 멈춤/게임오버 금지!)
+      climbSpeedRatio: 0.72,        // 다시 기어오르는 중 탈것 속도 유지율
+      cooldownSec: 5.5,             // 연속 떨어짐 방지 쿨다운 (짜증 방지)
       dizzyStarsEnabled: true,      // 뱅글뱅글 3D 황금 별 연출 ON/OFF
-      dizzyDurationSec: 1.6,        // 다시 탄 뒤 잠시 어지러움 별 유지 시간
+      dizzyDurationSec: 2.1,        // 다시 탄 뒤 어지러움 별 유지 시간
       panicWobbleEnabled: true,     // 크게 기우뚱할 때 "어어어~" 당황 땀방울 + 흔들림 ON/OFF
-      panicAngleRatio: 0.68,        // 뒤집힘 임계각의 68% 도달 시 "어어어~" 반응
+      panicAngleRatio: 0.66,        // 뒤집힘 임계각의 66% 도달 시 "어어어~" 반응
       soundsEnabled: true,          // 우당탕 / 에구 / 어어어 / 뿅 웃긴 사운드 ON/OFF
-      fallCallouts: ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵", "앗! 꽈당~ 🤪", "아이쿠야! 뱅글뱅글! ⭐"],
+      fallCallouts: ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵", "앗! 꽈당~ 통통! 🤪", "아이쿠야! 뱅글뱅글! ⭐"],
       panicCallouts: ["어어어~ 기우뚱! 💦", "위태위태~ 😝", "어어~ 잡아야 해! 🌀"],
-      recoverCallouts: ["영차! 다시 탑승! 뿅! ✨", "벌떡! 계속 달려! 💪", "후다닥 올라탔다! 뿅! 🎈"],
+      recoverCallouts: ["영차! 벌떡! 다시 탑승! 뿅! ✨", "벌떡! 계속 달려! 💪", "으쌰으쌰 올라탔다! 뿅! 🎈"],
     },
 
     // ===== 1. ★ 모양 → 이동 성격 매핑 (draw_race 모양분류 재활용 · 속도/안정/뒤뚱/통통/넘어짐!) =====
@@ -78,15 +158,15 @@
         desc: "매끄럽게 쌩쌩 구르는 정석 스피드 탈것!",
         speedMult: 1.07,
         stability: 0.94,
-        wobbleAmp: 0.16,
-        wobbleFreq: 4.5,
-        lateralWiggle: 0.08,
+        wobbleAmp: 0.18,
+        wobbleFreq: 4.2,
+        lateralWiggle: 0.06,
         strideAmp: 0.0,
         hopHeight: 0.0,
         hopFreq: 0.0,
         spinStyle: "roll",
         offroadResist: 0.06,
-        tumbleChancePerSec: 0.015,
+        tumbleChancePerSec: 0.014,
         chaosSurgeChance: 0.0,
         statBars: { speed: 95, stability: 95, funny: 32 },
       },
@@ -100,15 +180,15 @@
         desc: "양쪽 다리가 번갈아 성큼성큼 뒤뚱뒤뚱 달려요! 보도·잔디에서도 강함!",
         speedMult: 1.00,
         stability: 0.72,
-        wobbleAmp: 0.62,
-        wobbleFreq: 6.2,
-        lateralWiggle: 0.34,
-        strideAmp: 0.54,
-        hopHeight: 0.24,
-        hopFreq: 3.1,
+        wobbleAmp: 0.64,
+        wobbleFreq: 5.6,
+        lateralWiggle: 0.28,
+        strideAmp: 0.56,
+        hopHeight: 0.28,
+        hopFreq: 2.9,
         spinStyle: "stride",
         offroadResist: 0.16,
-        tumbleChancePerSec: 0.048,
+        tumbleChancePerSec: 0.044,
         chaosSurgeChance: 0.04,
         statBars: { speed: 78, stability: 70, funny: 86 },
       },
@@ -122,15 +202,15 @@
         desc: "여러 발이 타다닥 빠르게 움직여 코스 이탈에도 튼튼해요!",
         speedMult: 1.03,
         stability: 0.84,
-        wobbleAmp: 0.40,
-        wobbleFreq: 9.0,
-        lateralWiggle: 0.22,
-        strideAmp: 0.36,
-        hopHeight: 0.16,
-        hopFreq: 4.5,
+        wobbleAmp: 0.42,
+        wobbleFreq: 8.2,
+        lateralWiggle: 0.18,
+        strideAmp: 0.38,
+        hopHeight: 0.18,
+        hopFreq: 4.2,
         spinStyle: "stride",
         offroadResist: 0.20,
-        tumbleChancePerSec: 0.028,
+        tumbleChancePerSec: 0.026,
         chaosSurgeChance: 0.03,
         statBars: { speed: 84, stability: 82, funny: 74 },
       },
@@ -144,15 +224,15 @@
         desc: "통! 통! 리듬감 있게 튀어오르며 달리는 신나는 점프 탈것!",
         speedMult: 1.02,
         stability: 0.68,
-        wobbleAmp: 0.52,
-        wobbleFreq: 5.0,
-        lateralWiggle: 0.28,
+        wobbleAmp: 0.54,
+        wobbleFreq: 4.6,
+        lateralWiggle: 0.22,
         strideAmp: 0.16,
-        hopHeight: 1.48,
-        hopFreq: 2.6,
+        hopHeight: 1.55,
+        hopFreq: 2.4,
         spinStyle: "bounce",
         offroadResist: 0.14,
-        tumbleChancePerSec: 0.052,
+        tumbleChancePerSec: 0.048,
         chaosSurgeChance: 0.06,
         statBars: { speed: 82, stability: 65, funny: 92 },
       },
@@ -167,14 +247,14 @@
         speedMult: 1.04,
         stability: 0.80,
         wobbleAmp: 0.36,
-        wobbleFreq: 6.8,
-        lateralWiggle: 0.20,
+        wobbleFreq: 6.2,
+        lateralWiggle: 0.16,
         strideAmp: 0.18,
-        hopHeight: 0.22,
-        hopFreq: 3.6,
+        hopHeight: 0.24,
+        hopFreq: 3.3,
         spinStyle: "clunk",
         offroadResist: 0.15,
-        tumbleChancePerSec: 0.032,
+        tumbleChancePerSec: 0.030,
         chaosSurgeChance: 0.04,
         statBars: { speed: 86, stability: 80, funny: 66 },
       },
@@ -188,15 +268,15 @@
         desc: "네모 바퀴가 덜컹덜컹 4박자로 구르는 엉뚱 귀여운 탱크!",
         speedMult: 0.97,
         stability: 0.82,
-        wobbleAmp: 0.48,
-        wobbleFreq: 5.4,
-        lateralWiggle: 0.24,
-        strideAmp: 0.30,
-        hopHeight: 0.34,
-        hopFreq: 3.4,
+        wobbleAmp: 0.50,
+        wobbleFreq: 5.0,
+        lateralWiggle: 0.20,
+        strideAmp: 0.32,
+        hopHeight: 0.36,
+        hopFreq: 3.1,
         spinStyle: "clunk",
         offroadResist: 0.14,
-        tumbleChancePerSec: 0.036,
+        tumbleChancePerSec: 0.034,
         chaosSurgeChance: 0.06,
         statBars: { speed: 74, stability: 82, funny: 80 },
       },
@@ -211,14 +291,14 @@
         speedMult: 0.95,
         stability: 0.62,
         wobbleAmp: 0.72,
-        wobbleFreq: 5.8,
-        lateralWiggle: 0.40,
+        wobbleFreq: 5.4,
+        lateralWiggle: 0.32,
         strideAmp: 0.38,
-        hopHeight: 0.44,
-        hopFreq: 3.2,
+        hopHeight: 0.46,
+        hopFreq: 3.0,
         spinStyle: "clunk",
         offroadResist: 0.10,
-        tumbleChancePerSec: 0.062,
+        tumbleChancePerSec: 0.056,
         chaosSurgeChance: 0.10,
         statBars: { speed: 70, stability: 58, funny: 94 },
       },
@@ -232,15 +312,15 @@
         desc: "제멋대로 뒤뚱덜덜 거리다 가끔 엉뚱 터보가 터지는 대반전 탈것!",
         speedMult: 0.94,
         stability: 0.52,
-        wobbleAmp: 0.92,
-        wobbleFreq: 7.4,
-        lateralWiggle: 0.52,
+        wobbleAmp: 0.90,
+        wobbleFreq: 6.8,
+        lateralWiggle: 0.40,
         strideAmp: 0.46,
-        hopHeight: 0.54,
-        hopFreq: 3.8,
+        hopHeight: 0.56,
+        hopFreq: 3.4,
         spinStyle: "chaos",
         offroadResist: 0.10,
-        tumbleChancePerSec: 0.080,
+        tumbleChancePerSec: 0.072,
         chaosSurgeChance: 0.18,
         statBars: { speed: 68, stability: 48, funny: 100 },
       },
@@ -256,99 +336,118 @@
     // ===== 2. 뒤뚱 물리 전역 배율 =====
     wobble: {
       globalScale: 1.0,
-      chaosSurgeAddSpeed: 15.0,
-      chaosSurgeDurSec: 1.2,
+      chaosSurgeAddSpeed: 10.0,
+      chaosSurgeDurSec: 1.35,
       chaosSurgeCooldownSec: 6.0,
     },
 
-    // ===== 3. ★ 자동전진 · 조향 · 드리프트(선택) · 벽 없는 포용적 코스 이탈 감속 =====
+    // ===== 3. ★ 6세+ 친화 속도 · kkoryong_kart 정밀 조향 · 선택 드리프트 · 벽 없는 포용 코스 =====
     driving: {
       autoForward: true,
-      baseSpeed: 42.0,              // 하노이 호안끼엠 서킷에 맞춘 경쾌한 자동전진 속도
-      accelRate: 23.0,
-      speedDisplayMult: 3.0,
+      maxSpeed: 28.0,               // ★ 최고속도 (기존 42 → 28: 표시 ~56~66km/h, 6세+ 조종 가능 + 뒤뚱 잘 보임!)
+      baseSpeed: 28.0,              // 하위 호환 alias
+      accelRate: 14.5,              // ★ 가속도 (기존 23 → 14.5: 부드럽고 아기자기한 출발 가속!)
+      speedDisplayMult: 2.2,        // 내부 속도 → km/h 환산 배율 (28 * 2.2 ≈ 62 km/h)
 
-      steerInterpSpeed: 4.8,
-      steerReturnSpeed: 6.8,
-      maxTurnRate: 1.58,
-      lowSpeedSteerFactor: 1.12,
-      highSpeedSteerFactor: 0.76,
-      gentleRoadAlign: 0.26,
+      // ★ kkoryong_kart에서 다듬은 정밀 조향 시스템 (입력 보간 + 비선형 곡선 + maxTurnRate + 중앙복귀 + 속도별 계수)
+      steering: {
+        interpSpeed: 4.4,           // 입력 보간 속도 (/s — 순간이동 스냅 없이 또렷하게 반응!)
+        returnSpeed: 7.2,           // 중앙 복귀 속도 (/s — 떼면 깔끔하게 직진 복귀)
+        steerExponent: 1.28,        // 비선형 조향 곡선 (살짝=미세 차선 보정, 꾹=부드러운 커브)
+        maxTurnRate: 1.55,          // 평상 주행 최대 회전 각속도 (rad/s — 저속 28u/s에서 모든 코너 여유 선회!)
+        driftMaxTurnRate: 2.35,     // 선택 드리프트 시 급커브 최대 각속도 (rad/s)
+        turnRateSmoothing: 7.5,     // 각속도 댐핑 스무딩 (/s — 뚝뚝 끊김 없는 부드러운 곡선)
+        lowSpeedSteerFactor: 1.15,  // 저속 조향 계수
+        highSpeedSteerFactor: 0.78, // 고속 조향 계수
+        straightAssist: 0.14,       // 직진 시 도로 정렬 미세 보조 (조향 입력 중엔 미개입!)
+      },
+
+      // 하위 호환 alias
+      steerInterpSpeed: 4.4,
+      steerReturnSpeed: 7.2,
+      maxTurnRate: 1.55,
+      lowSpeedSteerFactor: 1.15,
+      highSpeedSteerFactor: 0.78,
+      gentleRoadAlign: 0.14,
 
       // ★ 벽 없는 포용적 코스 (하드 충돌·정지 0% — 코스 이탈 시 부드러운 감속 + 자연 복귀!)
       offroad: {
         hardWallsEnabled: false,       // ★ 벽 충돌 전면 OFF!
-        grassSpeedMult: 0.72,          // 코스 밖 보도/잔디: 부드럽게 72% 속도
-        farGrassSpeedMult: 0.60,       // 멀리 이탈 시: 60% 속도 (멈춤·크래시 절대 금지!)
-        maxRoamOffset: 22.0,           // 도로 중심 기준 부드러운 허용 폭 (건물/호수 직전 소프트 안내!)
-        softReturnStartOffset: 13.0,   // 이 거리 이상 벗어나면 길 쪽으로 아주 부드럽게 곡선 안내
-        softReturnTurnRate: 1.50,      // 자연 복귀 조향력 (급격한 튕김 ❌)
-        offroadWobbleMult: 1.38,       // 이탈 시 살짝 더 뒤뚱거리는 코믹 연출
+        grassSpeedMult: 0.74,          // 코스 밖 보도/잔디: 부드럽게 74% 속도
+        farGrassSpeedMult: 0.62,       // 멀리 이탈 시: 62% 속도 (멈춤·크래시 절대 금지!)
+        maxRoamOffset: 22.5,           // 도로 중심 기준 부드러운 허용 폭 (건물/호수 직전 소프트 안내!)
+        softReturnStartOffset: 14.0,   // 이 거리 이상 벗어나면 길 쪽으로 아주 부드럽게 곡선 안내
+        softReturnTurnRate: 1.35,      // 자연 복귀 조향력 (급격한 튕김 ❌)
+        offroadWobbleMult: 1.35,       // 이탈 시 살짝 더 뒤뚱거리는 코믹 연출
       },
 
       drift: {
         enabled: true,
-        minSpeedRatio: 0.42,
-        turnRateMult: 1.55,
-        slipAngleDeg: 28.0,
-        speedKeep: 0.93,
-        hopVel: 5.2,
-        gravity: 25.0,
+        minSpeedRatio: 0.38,
+        turnRateMult: 1.52,
+        driftSteerMult: 1.18,
+        slipAngleDeg: 30.0,
+        lateralSlide: 0.28,
+        speedKeep: 0.92,
+        hopVel: 4.8,
+        gravity: 22.0,
         chargeRate: 0.72,
-        steerBonusCharge: 0.38,
+        steerBonusCharge: 0.40,
         boostLevels: [
-          { level: 1, minGauge: 0.30, addSpeed: 12.0, durationSec: 0.95, color: "#38bdf8", name: "미니 부스트!" },
-          { level: 2, minGauge: 0.65, addSpeed: 18.0, durationSec: 1.40, color: "#fb923c", name: "슈퍼 부스트!!" },
-          { level: 3, minGauge: 0.95, addSpeed: 24.0, durationSec: 1.90, color: "#f472b6", name: "무지개 부스트!!!" },
+          { level: 1, minGauge: 0.30, addSpeed: 8.5,  durationSec: 1.05, color: "#38bdf8", name: "미니 부스트!" },
+          { level: 2, minGauge: 0.65, addSpeed: 12.5, durationSec: 1.50, color: "#fb923c", name: "슈퍼 부스트!!" },
+          { level: 3, minGauge: 0.95, addSpeed: 16.5, durationSec: 2.00, color: "#f472b6", name: "무지개 부스트!!!" },
         ],
       },
 
-      boostPadAddSpeed: 18.5,
-      boostPadDurationSec: 1.20,
-      hitInvulnSec: 2.3,
+      boostPadAddSpeed: 12.5,
+      boostPadDurationSec: 1.25,
+      hitInvulnSec: 2.6,
       spinKeepSpeedRatio: 0.50,
       racerBumpRadius: 2.05,
     },
 
-    // ===== 4. ★ 몰입형 체이스 카메라 (눈앞에서 크게 + 앞 커브·아이템 박스 시원하게!) =====
+    // ===== 4. ★ 몰입형 체이스 카메라 (눈앞에서 크게 + 앞 커브·아이템 박스·하노이 명소 시원하게!) =====
     camera: {
-      followDistance: 7.4,          // 기존 8.6 → 7.4 (폰에서 탈것·꼬룡이 또렷하고 크게!)
-      height: 3.72,                 // 기존 4.35 → 3.72 (지상에 붙은 몰입감 + 하노이 건물·호수 한눈에!)
-      lookAheadDist: 15.0,          // 앞 도로·커브·아이템 박스 충분히 보임
-      lookHeight: 2.15,
-      fov: 67,                      // 시원한 속도감
+      followDistance: 7.4,          // 폰에서 탈것·꼬룡이·래그돌 낙상 또렷하고 크게!
+      height: 3.68,                 // 지상에 붙은 몰입감 + 하노이 건물·호수·앞 커브 한눈에!
+      lookAheadDist: 15.5,          // 앞 도로·커브·아이템 박스 충분히 보임
+      lookHeight: 2.18,
+      fov: 66,
+      driftDistAdd: 0.65,
+      driftFovAdd: 3.5,
       boostDistAdd: 1.25,
-      boostFovAdd: 8.5,
-      followSmooth: 11.0,
-      lookSmooth: 13.5,
+      boostFovAdd: 7.5,
+      followSmooth: 10.5,
+      lookSmooth: 13.0,
       fovSmooth: 7.5,
     },
 
-    // ===== 5. 레이스 · AI · 아이템 박스 =====
+    // ===== 5. 레이스 · AI · 난이도별 속도(쉬움 모드 더 느리게!) · 아이템 박스 =====
     race: {
       laps: 3,
       aiCount: 3,
       countdownSec: 3,
-      aiDifficulty: "normal",
+      aiDifficulty: "easy",         // 기본: 🐣 쉬움 (6세+ 아이들도 바로 즐겁게 조종!)
       aiDifficulties: {
-        easy:   { label: "🐣 쉬움",   speedMult: 0.86, itemUseChance: 0.45, rubberBehind: 0.06, rubberAhead: 0.12, offroadMistake: 0.18 },
-        normal: { label: "🐥 보통",   speedMult: 0.95, itemUseChance: 0.72, rubberBehind: 0.09, rubberAhead: 0.09, offroadMistake: 0.10 },
-        hard:   { label: "🦖 어려움", speedMult: 1.03, itemUseChance: 0.88, rubberBehind: 0.12, rubberAhead: 0.05, offroadMistake: 0.04 },
+        easy:   { label: "🐣 쉬움",   playerSpeedMult: 0.84, speedMult: 0.88, itemUseChance: 0.42, rubberBehind: 0.06, rubberAhead: 0.12, offroadMistake: 0.18 },
+        normal: { label: "🐥 보통",   playerSpeedMult: 1.00, speedMult: 0.96, itemUseChance: 0.72, rubberBehind: 0.09, rubberAhead: 0.09, offroadMistake: 0.10 },
+        hard:   { label: "🦖 어려움", playerSpeedMult: 1.12, speedMult: 1.04, itemUseChance: 0.88, rubberBehind: 0.12, rubberAhead: 0.05, offroadMistake: 0.04 },
       },
       aiShapePool: ["wheel", "legs", "spring", "star", "square", "triangle", "chaos"],
       aiItemUse: {
         enabled: true,
-        minIntervalSec: 2.0,
-        maxIntervalSec: 4.0,
-        globalCooldownSec: 2.6,
+        minIntervalSec: 2.2,
+        maxIntervalSec: 4.4,
+        globalCooldownSec: 2.8,
       },
       itemBoxes: {
         rowCount: 6,
         boxesPerRow: 3,
         respawnSec: 4.2,
-        pickupRadius: 3.8,
+        pickupRadius: 3.9,
         rollDurationSec: 0.48,
-        boxScale: 2.65,             // 폰 화면에서 또렷하게 빛나는 아이템 박스 크기!
+        boxScale: 2.65,
       },
     },
 
@@ -361,8 +460,8 @@
       originLat: 21.02855,
       originLon: 105.85235,
       worldScale: 0.56,
-      roadWidth: 21.0,              // 넓고 쾌적한 아케이드 도로 폭
-      shoulderWidth: 4.2,           // 넓은 하노이 화강암 산책 보도 (벽 없음!)
+      roadWidth: 21.0,
+      shoulderWidth: 4.4,
       samples: 360,
       waypoints: [
         { lat: 21.02735, lon: 105.85405, zone: "딩띠엔황 출발 직선" },
@@ -464,28 +563,28 @@
     items: [
       {
         id: "rocket_boost", name: "로켓 부스트", icon: "🚀", category: "boost", targetRole: "self",
-        effectType: "speed_boost", effectValue: 20.0, durationSec: 2.0, weight: 20, enabled: true,
+        effectType: "speed_boost", effectValue: 13.5, durationSec: 2.1, weight: 20, enabled: true,
         color: "#f97316", desc: "로켓 불꽃으로 순간 폭발 가속!", params: { flameColor: "#fb923c" },
       },
       {
         id: "bubble_shield", name: "비눗방울 쉴드", icon: "🫧", category: "defense", targetRole: "self",
-        effectType: "shield", effectValue: 1, durationSec: 8.0, weight: 16, enabled: true,
+        effectType: "shield", effectValue: 1, durationSec: 8.5, weight: 16, enabled: true,
         color: "#38bdf8", desc: "방해·공격 1회를 완벽 방어!", params: { bubbleColor: "#7dd3fc" },
       },
       {
         id: "fruit_bomb", name: "과일 폭탄", icon: "🍉", category: "attack", targetRole: "front",
-        effectType: "projectile_straight", effectValue: 1.05, durationSec: 4.2, weight: 15, enabled: true,
-        color: "#22c55e", desc: "앞으로 직선 발사! 맞으면 우당탕!", params: { speed: 78, radius: 2.5, color: "#16a34a" },
+        effectType: "projectile_straight", effectValue: 1.05, durationSec: 4.5, weight: 15, enabled: true,
+        color: "#22c55e", desc: "앞으로 직선 발사! 맞으면 우당탕!", params: { speed: 58, radius: 2.5, color: "#16a34a" },
       },
       {
         id: "homing_ember", name: "유도 불씨", icon: "🔥", category: "attack", targetRole: "front",
-        effectType: "projectile_homing", effectValue: 1.10, durationSec: 6.0, weight: 15, enabled: true,
-        color: "#ef4444", desc: "앞 라이벌을 추적해 톡! 명중!", params: { speed: 70, turnRate: 6.2, radius: 2.5, color: "#f97316" },
+        effectType: "projectile_homing", effectValue: 1.10, durationSec: 6.2, weight: 15, enabled: true,
+        color: "#ef4444", desc: "앞 라이벌을 추적해 톡! 명중!", params: { speed: 52, turnRate: 6.0, radius: 2.5, color: "#f97316" },
       },
       {
         id: "coconut_sniper", name: "코코넛 저격(1등)", icon: "🥥", category: "attack", targetRole: "front",
-        effectType: "projectile_homing", effectValue: 1.25, durationSec: 8.0, weight: 10, enabled: true,
-        color: "#a16207", desc: "현재 1등 라이벌만 쫓아가 저격!", params: { speed: 84, turnRate: 8.0, radius: 2.7, targetRank: 1, color: "#92400e" },
+        effectType: "projectile_homing", effectValue: 1.25, durationSec: 8.5, weight: 10, enabled: true,
+        color: "#a16207", desc: "현재 1등 라이벌만 쫓아가 저격!", params: { speed: 62, turnRate: 7.5, radius: 2.7, targetRank: 1, color: "#92400e" },
       },
       {
         id: "storm_lightning", name: "먹구름 번개", icon: "⛈️", category: "attack", targetRole: "front",
@@ -495,7 +594,7 @@
       {
         id: "sticky_mud", name: "끈끈이 진흙", icon: "🟤", category: "disrupt", targetRole: "front",
         effectType: "throw_slow_zone", effectValue: 0.60, durationSec: 16.0, weight: 13, enabled: true,
-        color: "#92400e", desc: "앞차 쪽으로 진흙 투척! 밟으면 느려짐!", params: { throwSpeed: 72, throwRangeSec: 0.40, radius: 4.6, slowDurationSec: 2.1, color: "#78350f" },
+        color: "#92400e", desc: "앞차 쪽으로 진흙 투척! 밟으면 느려짐!", params: { throwSpeed: 54, throwRangeSec: 0.42, radius: 4.6, slowDurationSec: 2.1, color: "#78350f" },
       },
       {
         id: "durian_trap", name: "두리안 함정", icon: "🌵", category: "disrupt", targetRole: "rear",
