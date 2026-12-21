@@ -589,6 +589,74 @@
     return new THREE.CanvasTexture(c);
   }
 
+  function makeDrawnPartTexture(baseHex) {
+    const c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = baseHex || "#0ea5e9";
+    ctx.fillRect(0, 0, 128, 128);
+    // 세련된 토이 레이싱 타이어·줄무늬 광택 밴드
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    for (let x = 0; x < 128; x += 16) ctx.fillRect(x, 0, 6, 128);
+    ctx.fillStyle = "rgba(15,23,42,0.14)";
+    for (let y = 0; y < 128; y += 24) ctx.fillRect(0, y, 128, 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 1);
+    return tex;
+  }
+
+  function makeKartBodyTexture(mainHex, trimHex, numText) {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext("2d");
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, mainHex || "#22c55e");
+    g.addColorStop(1, mainHex || "#16a34a");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    // 레이싱 중앙 더블 스트라이프
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(102, 0, 16, 256);
+    ctx.fillRect(138, 0, 16, 256);
+    ctx.fillStyle = trimHex || "#facc15";
+    ctx.fillRect(118, 0, 20, 256);
+    // 측면 체크 포인트
+    for (let y = 16; y < 240; y += 32) {
+      ctx.fillStyle = "rgba(255,255,255,0.26)";
+      ctx.fillRect(14, y, 18, 16);
+      ctx.fillRect(224, y, 18, 16);
+    }
+    // 원형 레이싱 넘버 데칼
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(128, 128, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "900 36px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(numText || "1"), 128, 130);
+    return new THREE.CanvasTexture(c);
+  }
+
+  function makeShopSignTexture(label, bgHex, borderHex) {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 96;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = bgHex || "#b91c1c";
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.strokeStyle = borderHex || "#fde047";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(5, 5, 246, 86);
+    ctx.fillStyle = "#fffbeb";
+    ctx.font = "900 34px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 128, 50);
+    return new THREE.CanvasTexture(c);
+  }
+
   // Chaikin 곡선 다듬기: 플레이어가 그린 형태는 그대로 살리면서 삐뚤빼뚤 떨림만 둥글고 깔끔하게 정돈!
   function smoothStrokeChaikin(pts, passes = 2) {
     if (!Array.isArray(pts) || pts.length < 3 || passes <= 0) return pts || [];
@@ -612,31 +680,36 @@
     return cur;
   }
 
-  // 그린 정규화 스트로크를 둥글고 부드러운 토이 재질 3D 튜브 바퀴/다리/스프링으로 깔끔 정돈!
-  function buildDrawnPartMesh(normalizedStrokes, colorHex, partScale = 1.24, castShadow = true, finishCfg = {}) {
+  // 그린 정규화 스트로크를 둥글고 부드러운 토이 레이싱 재질 3D 튜브 바퀴/다리/스프링으로 깔끔 정돈!
+  function buildDrawnPartMesh(normalizedStrokes, colorHex, partScale = 1.26, castShadow = true, finishCfg = {}) {
     const group = new THREE.Group();
-    const tubeR = Math.max(0.11, Math.min(0.28, Number(finishCfg.partTubeRadius) || 0.19));
+    const tubeR = Math.max(0.11, Math.min(0.28, Number(finishCfg.partTubeRadius) || 0.20));
     const smoothPasses = typeof finishCfg.strokeSmoothingPasses === "number" ? Math.max(0, Math.min(3, finishCfg.strokeSmoothingPasses)) : 2;
+    const partTex = makeDrawnPartTexture(colorHex || "#0ea5e9");
     const mat = new THREE.MeshStandardMaterial({
-      color: colorHex || "#0ea5e9",
+      map: partTex,
+      color: "#ffffff",
       emissive: colorHex || "#0ea5e9",
-      emissiveIntensity: 0.14,
-      roughness: typeof finishCfg.partRoughness === "number" ? finishCfg.partRoughness : 0.24,
-      metalness: typeof finishCfg.partMetalness === "number" ? finishCfg.partMetalness : 0.12,
+      emissiveIntensity: 0.12,
+      roughness: typeof finishCfg.partRoughness === "number" ? finishCfg.partRoughness : 0.22,
+      metalness: typeof finishCfg.partMetalness === "number" ? finishCfg.partMetalness : 0.14,
     });
 
-    // 중앙 동글 귀여운 광택 허브캡 + 흰색 림 장식
+    // 중앙 메탈릭 허브캡 + 레이싱 스포크 링 장식
     if (finishCfg.glossyHubcaps !== false) {
-      const hubMat = new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.22, metalness: 0.30 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.25, metalness: 0.12 });
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.44, 16), hubMat);
+      const hubMat = new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.20, metalness: 0.45 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.22, metalness: 0.35 });
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.46, 16), hubMat);
       hub.rotation.z = Math.PI * 0.5;
       hub.castShadow = castShadow;
-      const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), rimMat);
+      const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), rimMat);
       hubCap.scale.set(0.55, 1, 1);
-      const hubCapL = hubCap.clone(); hubCapL.position.x = -0.22;
-      const hubCapR = hubCap.clone(); hubCapR.position.x = 0.22;
-      group.add(hub, hubCapL, hubCapR);
+      const hubCapL = hubCap.clone(); hubCapL.position.x = -0.24;
+      const hubCapR = hubCap.clone(); hubCapR.position.x = 0.24;
+      const spokeGeo = new THREE.CylinderGeometry(0.055, 0.055, partScale * 1.45, 6);
+      const sp1 = new THREE.Mesh(spokeGeo, rimMat);
+      const sp2 = new THREE.Mesh(spokeGeo, rimMat); sp2.rotation.x = Math.PI * 0.5;
+      group.add(hub, hubCapL, hubCapR, sp1, sp2);
     }
 
     const strokes = Array.isArray(normalizedStrokes) && normalizedStrokes.length
@@ -688,6 +761,7 @@
       this.hazardMeshes = [];
       this.dustPool = [];
       this.cloudGroups = [];
+      this.balloons = [];
       this.swanBoats = [];
       this.fountainSprays = [];
       this.textures = {};
@@ -869,6 +943,7 @@
       this.scene.add(this.envGroup);
       this.waterTex = null;
       this.cloudGroups = [];
+      this.balloons = [];
       this.swanBoats = [];
       this.fountainSprays = [];
 
@@ -923,12 +998,47 @@
       grass.receiveShadow = true;
       this.envGroup.add(grass);
 
-      // 공유 지오메트리·재질로 다층 열대수/수양버들 최적화 (드로우콜·메모리 최소화!)
+      // 2.5) ★ 원경 하노이 구릉·스카이라인 파노라마 링 (밋밋한 녹색 지평선 공백 0%!)
+      if (isHanoi && gCfg.skylineRingEnabled !== false) {
+        const hillMatNear = new THREE.MeshStandardMaterial({ color: "#4d7c0f", roughness: 0.94, metalness: 0.0 });
+        const hillMatFar = new THREE.MeshStandardMaterial({ color: "#3f6212", roughness: 0.95, metalness: 0.0 });
+        const citySilMat = new THREE.MeshStandardMaterial({ color: "#64748b", roughness: 0.80, metalness: 0.14 });
+        const citySilLitMat = new THREE.MeshStandardMaterial({ color: "#94a3b8", roughness: 0.72, metalness: 0.18 });
+        const hillGeo = new THREE.SphereGeometry(56, 12, 8);
+        const hillCount = low ? 16 : 26;
+        for (let i = 0; i < hillCount; i += 1) {
+          const a = (i / hillCount) * Math.PI * 2;
+          const r = 345 + (i % 3) * 42;
+          const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMatNear : hillMatFar);
+          hill.scale.set(1.4 + (i % 4) * 0.35, 0.34 + (i % 3) * 0.14, 1.15);
+          hill.position.set(Math.cos(a) * r, -6, Math.sin(a) * r);
+          this.envGroup.add(hill);
+        }
+        const silCount = low ? 18 : 34;
+        for (let i = 0; i < silCount; i += 1) {
+          const a = (i / silCount) * Math.PI * 2 + 0.07;
+          const r = 278 + (i % 4) * 28;
+          const sw = 16 + (i % 5) * 4.5;
+          const sh = 28 + ((i * 19) % 58);
+          const sil = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sw * 0.85), i % 3 === 0 ? citySilLitMat : citySilMat);
+          sil.position.set(Math.cos(a) * r, sh * 0.5 - 0.5, Math.sin(a) * r);
+          sil.rotation.y = -a;
+          this.envGroup.add(sil);
+        }
+      }
+
+      // 공유 지오메트리·재질로 다층 열대수/수양버들/하노이 봉황꽃(Phượng Vĩ)/황금꽃나무 최적화!
       const barkMat = new THREE.MeshStandardMaterial({ map: makeBarkTexture(), roughness: 0.92, metalness: 0.0 });
       const foliageDeepMat = new THREE.MeshStandardMaterial({ color: "#14532d", roughness: 0.85, metalness: 0.0 });
       const foliageMidMat = new THREE.MeshStandardMaterial({ color: "#16a34a", roughness: 0.80, metalness: 0.0 });
       const foliageSunMat = new THREE.MeshStandardMaterial({ color: "#4ade80", roughness: 0.76, metalness: 0.0 });
       const willowMat = new THREE.MeshStandardMaterial({ color: "#15803d", roughness: 0.84, metalness: 0.0 });
+      const flameDeepMat = new THREE.MeshStandardMaterial({ color: "#b91c1c", roughness: 0.78, metalness: 0.0 });
+      const flameMidMat = new THREE.MeshStandardMaterial({ color: "#ef4444", roughness: 0.74, metalness: 0.0 });
+      const flameSunMat = new THREE.MeshStandardMaterial({ color: "#fb923c", roughness: 0.70, metalness: 0.0 });
+      const goldDeepMat = new THREE.MeshStandardMaterial({ color: "#ca8a04", roughness: 0.78, metalness: 0.0 });
+      const goldMidMat = new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.72, metalness: 0.0 });
+      const goldSunMat = new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.68, metalness: 0.0 });
       const trunkGeo = new THREE.CylinderGeometry(0.32, 0.62, 4.0, 8);
       const canopyGeoA = new THREE.DodecahedronGeometry(2.55, 1);
       const canopyGeoB = new THREE.DodecahedronGeometry(1.92, 1);
@@ -936,30 +1046,41 @@
       const treeShGeo = new THREE.PlaneGeometry(6.8, 6.8);
       treeShGeo.rotateX(-Math.PI * 0.5);
       const treeShMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.55, depthWrite: false });
+      const allowBlossoms = gCfg.flamboyantTreesEnabled !== false;
 
-      const addTree = (x, z, scale = 1.0, isWillow = false) => {
+      const addTree = (x, z, scale = 1.0, kind = "green") => {
         if (env.treesEnabled === false) return;
+        const tKind = kind === true ? "willow" : (kind === false ? "green" : kind);
+        const isWillow = tKind === "willow";
+        const isFlame = allowBlossoms && tKind === "flamboyant";
+        const isGold = allowBlossoms && tKind === "golden";
+        const m1 = isFlame ? flameDeepMat : (isGold ? goldDeepMat : (isWillow ? willowMat : foliageDeepMat));
+        const m2 = isFlame ? flameMidMat : (isGold ? goldMidMat : foliageMidMat);
+        const m3 = isFlame ? flameSunMat : (isGold ? goldSunMat : foliageSunMat);
         const g = new THREE.Group();
         g.position.set(x, 0, z);
         const trunk = new THREE.Mesh(trunkGeo, barkMat);
         trunk.scale.setScalar(scale);
         trunk.position.y = 2.0 * scale;
         trunk.castShadow = wantShadows;
-        const c1 = new THREE.Mesh(canopyGeoA, isWillow ? willowMat : foliageDeepMat);
-        c1.scale.set(scale * (isWillow ? 1.12 : 1.0), scale * (isWillow ? 1.38 : 0.92), scale * (isWillow ? 1.12 : 1.0));
-        c1.position.y = (isWillow ? 4.4 : 4.8) * scale;
+        const c1 = new THREE.Mesh(canopyGeoA, m1);
+        c1.scale.set(scale * (isWillow ? 1.12 : 1.16), scale * (isWillow ? 1.38 : 0.74), scale * (isWillow ? 1.12 : 1.16));
+        c1.position.y = (isWillow ? 4.4 : 4.5) * scale;
         c1.castShadow = wantShadows;
-        const c2 = new THREE.Mesh(canopyGeoB, foliageMidMat);
-        c2.scale.setScalar(scale);
-        c2.position.set(1.25 * scale, 5.55 * scale, 0.65 * scale);
+        const c2 = new THREE.Mesh(canopyGeoB, m2);
+        c2.scale.set(scale * 1.12, scale * 0.78, scale * 1.12);
+        c2.position.set(1.38 * scale, 5.25 * scale, 0.72 * scale);
         c2.castShadow = wantShadows;
-        const c3 = new THREE.Mesh(canopyGeoC, foliageSunMat);
-        c3.scale.setScalar(scale);
-        c3.position.set(-1.15 * scale, 5.25 * scale, -0.7 * scale);
+        const c3 = new THREE.Mesh(canopyGeoC, m3);
+        c3.scale.set(scale * 1.15, scale * 0.82, scale * 1.15);
+        c3.position.set(-1.28 * scale, 5.10 * scale, -0.78 * scale);
+        const c4 = new THREE.Mesh(canopyGeoC, m2);
+        c4.scale.set(scale * 0.96, scale * 0.76, scale * 0.96);
+        c4.position.set(0.15 * scale, 5.75 * scale, -0.55 * scale);
         const sh = new THREE.Mesh(treeShGeo, treeShMat);
         sh.scale.setScalar(scale);
         sh.position.y = 0.04;
-        g.add(trunk, c1, c2, c3, sh);
+        g.add(trunk, c1, c2, c3, c4, sh);
         this.envGroup.add(g);
       };
 
@@ -1180,9 +1301,25 @@
           new THREE.MeshStandardMaterial({ map: makeModernTowerTexture("#0284c7"), roughness: 0.26, metalness: 0.48 }),
         ];
 
+        // ★ 베트남 구시가지 문화 간판 (상업 브랜드 0%, 정겨운 하노이 로컬 거리 분위기!)
+        const shopSignSpecs = [
+          { text: "PHỞ HÀ NỘI", bg: "#dc2626", fg: "#fef08a", accent: "#facc15" },
+          { text: "CÀ PHÊ SỮA", bg: "#78350f", fg: "#fffbeb", accent: "#f59e0b" },
+          { text: "BÁNH MÌ", bg: "#0284c7", fg: "#ffffff", accent: "#fde047" },
+          { text: "TRÀ CHANH", bg: "#15803d", fg: "#fef08a", accent: "#86efac" },
+          { text: "CHÈ NGON", bg: "#be185d", fg: "#fffbeb", accent: "#fbcfe8" },
+          { text: "KEM TRÀNG TIỀN", bg: "#1d4ed8", fg: "#fef9c3", accent: "#60a5fa" },
+        ];
+        const shopSignMats = shopSignSpecs.map((s) => new THREE.MeshBasicMaterial({ map: makeShopSignTexture(s.text, s.bg, s.fg, s.accent) }));
+        const signBoxGeo = new THREE.BoxGeometry(0.28, 1.65, 4.6);
+        const hangSignGeo = new THREE.BoxGeometry(2.1, 1.05, 0.16);
+        const acBoxGeo = new THREE.BoxGeometry(0.95, 0.72, 1.35);
+        const acMat = new THREE.MeshStandardMaterial({ color: "#cbd5e1", roughness: 0.65, metalness: 0.2 });
+
         const bOffset = this.track.halfWidth + (Number(env.buildingOffsetFromRoad) || 24.5);
         const pts = this.track.points;
-        const step = low ? 11 : 8;
+        const step = low ? 9 : 5;
+        const wantSigns = gCfg.shopSignsEnabled !== false;
         for (let i = 0; i < pts.length; i += step) {
           const p = pts[i];
           const bx = p.x + p.rx * bOffset;
@@ -1192,11 +1329,11 @@
           for (const lm of (this.track.landmarks || [])) {
             if (Math.hypot(bx - lm.x, bz - lm.z) < 17) { skip = true; break; }
           }
+          const idx = (i / step) | 0;
           if (!skip) {
-            const idx = (i / step) | 0;
-            const w = 9.2 + (idx % 4) * 1.7;
-            const h = 13.5 + ((idx * 5) % 9);
-            const d = 10.6 + (idx % 3) * 1.4;
+            const w = 9.4 + (idx % 4) * 1.5;
+            const h = 13.8 + ((idx * 5) % 10);
+            const d = 10.8 + (idx % 3) * 1.4;
             const house = new THREE.Group();
             house.position.set(bx, 0, bz);
             house.rotation.y = p.yaw;
@@ -1210,46 +1347,91 @@
             wall.castShadow = wantShadows;
             wall.receiveShadow = true;
             // 상단 장식 처마 몰딩
-            const cornice = new THREE.Mesh(new THREE.BoxGeometry(d + 1.1, 0.72, w + 1.1), corniceMat);
+            const cornice = new THREE.Mesh(new THREE.BoxGeometry(d + 1.1, 0.76, w + 1.1), corniceMat);
             cornice.position.y = h + 0.4;
             // 입체 3D 줄무늬 카페 차양 (도로 쪽으로 경사 돌출!)
-            const awning = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, w * 0.88), awningMats[idx % awningMats.length]);
-            awning.position.set(-d * 0.5 - 0.85, 3.8, 0);
+            const awning = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, w * 0.90), awningMats[idx % awningMats.length]);
+            awning.position.set(-d * 0.5 - 0.92, 3.85, 0);
             awning.rotation.z = 0.32;
             // 입체 3D 발코니 + 연철 난간
-            const balcBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.36, w * 0.78), corniceMat);
-            balcBase.position.set(-d * 0.5 - 0.62, h * 0.52, 0);
-            const balcRail = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.78, w * 0.76), ironMat);
-            balcRail.position.set(-d * 0.5 - 0.64, h * 0.52 + 0.52, 0);
-            // 경사 기와지붕
-            const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 4.3, 4), roofMats[idx % roofMats.length]);
+            const balcBase = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.38, w * 0.80), corniceMat);
+            balcBase.position.set(-d * 0.5 - 0.68, h * 0.52, 0);
+            const balcRail = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.80, w * 0.78), ironMat);
+            balcRail.position.set(-d * 0.5 - 0.70, h * 0.52 + 0.54, 0);
+            // 경사 기와지붕 + 옥상 디테일
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.75, 4.5, 4), roofMats[idx % roofMats.length]);
             roof.rotation.y = Math.PI / 4;
-            roof.position.y = h + 2.75;
+            roof.position.y = h + 2.85;
             house.add(plinth, wall, cornice, awning, balcBase, balcRail, roof);
+
+            // 정겨운 하노이 상점 간판 (정면 간판 + 거리로 돌출된 2면 돌출 간판!)
+            if (wantSigns && (!low || idx % 2 === 0)) {
+              const sMat = shopSignMats[idx % shopSignMats.length];
+              const sMesh = new THREE.Mesh(signBoxGeo, sMat);
+              sMesh.position.set(-d * 0.5 - 0.35, 5.05, 0);
+              house.add(sMesh);
+              if (!low) {
+                const hSign = new THREE.Mesh(hangSignGeo, sMat);
+                hSign.position.set(-d * 0.5 - 1.15, 6.2, w * 0.32);
+                house.add(hSign);
+              }
+            }
+            if (!low && idx % 2 === 0) {
+              const ac = new THREE.Mesh(acBoxGeo, acMat);
+              ac.position.set(d * 0.25, h + 1.15, w * 0.25);
+              house.add(ac);
+            }
             this.envGroup.add(house);
+
+            // 2열 구시가지 배경 건물 (골목 깊이감 극대화! 저사양 자동 생략)
+            if (!low && idx % 2 === 1) {
+              const bx2 = p.x + p.rx * (bOffset + 19.5);
+              const bz2 = p.z + p.rz * (bOffset + 19.5);
+              const h2 = 17.5 + ((idx * 7) % 14);
+              const w2 = 11.5 + (idx % 3) * 2.2;
+              const backWall = new THREE.Mesh(new THREE.BoxGeometry(11.0, h2, w2), facadeMaterials[(idx + 2) % facadeMaterials.length]);
+              backWall.position.set(bx2, h2 * 0.5, bz2);
+              backWall.rotation.y = p.yaw;
+              const backRoof = new THREE.Mesh(new THREE.ConeGeometry(w2 * 0.72, 4.2, 4), roofMats[(idx + 1) % roofMats.length]);
+              backRoof.rotation.y = p.yaw + Math.PI / 4;
+              backRoof.position.set(bx2, h2 + 2.1, bz2);
+              this.envGroup.add(backWall, backRoof);
+            }
           }
 
-          // 원경 하노이 현대 스카이라인 타워
-          if (i % 24 === 0) {
-            const tidx = (i / 24) | 0;
-            const tx = p.x + p.rx * (bOffset + 36 + (tidx % 3) * 11);
-            const tz = p.z + p.rz * (bOffset + 36 + (tidx % 3) * 11);
-            const tw = 17 + (tidx % 4) * 4;
-            const th = 40 + ((tidx * 13) % 38);
+          // 원경 하노이 현대 스카이라인 타워 (롯데·랜드마크 느낌의 다층 유리타워!)
+          if (idx % 3 === 0) {
+            const tidx = (idx / 3) | 0;
+            const tx = p.x + p.rx * (bOffset + 38 + (tidx % 3) * 14);
+            const tz = p.z + p.rz * (bOffset + 38 + (tidx % 3) * 14);
+            const tw = 16 + (tidx % 4) * 4.5;
+            const th = 44 + ((tidx * 17) % 44);
+            const tGroup = new THREE.Group();
+            tGroup.position.set(tx, 0, tz);
+            tGroup.rotation.y = p.yaw;
             const tower = new THREE.Mesh(new THREE.BoxGeometry(tw, th, tw), towerMats[tidx % towerMats.length]);
-            tower.position.set(tx, th * 0.5, tz);
-            tower.rotation.y = p.yaw;
-            const crown = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.8, 1.4, tw + 0.8), goldTrimMat);
-            crown.position.set(tx, th + 0.6, tz);
-            crown.rotation.y = p.yaw;
-            this.envGroup.add(tower, crown);
+            tower.position.y = th * 0.5;
+            const upperH = 10 + (tidx % 3) * 5;
+            const upper = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.74, upperH, tw * 0.74), towerMats[(tidx + 1) % towerMats.length]);
+            upper.position.y = th + upperH * 0.5;
+            const crown = new THREE.Mesh(new THREE.BoxGeometry(tw * 0.78, 1.5, tw * 0.78), goldTrimMat);
+            crown.position.y = th + upperH + 0.7;
+            tGroup.add(tower, upper, crown);
+            this.envGroup.add(tGroup);
           }
 
-          // 호숫가 수양버들 (호수 가장자리 쪽으로 깔끔히 이격!)
-          if (i % 18 === 0) {
+          // 호숫가 수양버들 + 하노이 붉은 봉황꽃(Phượng Vĩ) + 황금꽃나무 풍성하게 교차 배치!
+          if (idx % 2 === 0) {
             const lx = p.x - p.rx * (this.track.halfWidth + 11.4);
             const lz = p.z - p.rz * (this.track.halfWidth + 11.4);
-            addTree(lx, lz, 0.96 + (i % 3) * 0.12, true);
+            const treeKinds = ["willow", "flamboyant", "green", "golden"];
+            addTree(lx, lz, 0.98 + (idx % 3) * 0.14, treeKinds[(idx / 2) % treeKinds.length]);
+          }
+          // 구시가지 쪽 보도 옆에도 화사한 가로수 포인트 추가 (저사양은 간격 확대)
+          if ((!low && idx % 3 === 1) || (low && idx % 4 === 1)) {
+            const ox = p.x + p.rx * (this.track.halfWidth + 16.5);
+            const oz = p.z + p.rz * (this.track.halfWidth + 16.5);
+            addTree(ox, oz, 0.88 + (idx % 2) * 0.14, idx % 2 === 0 ? "flamboyant" : "green");
           }
         }
       }
@@ -1296,13 +1478,24 @@
       const signBoardGeo = new THREE.BoxGeometry(1.9, 1.9, 0.16);
       const signPostGeo = new THREE.CylinderGeometry(0.10, 0.10, 3.2, 6);
 
-      const lampStep = low ? 26 : 16;
+      // 공원 벤치 & 생울타리 공유 지오메트리
+      const woodMat = new THREE.MeshStandardMaterial({ color: "#92400e", roughness: 0.80 });
+      const benchSeatGeo = new THREE.BoxGeometry(0.68, 0.12, 2.3);
+      const benchBackGeo = new THREE.BoxGeometry(0.12, 0.55, 2.3);
+      const benchLegGeo = new THREE.BoxGeometry(0.60, 0.52, 0.14);
+      const hedgeGeo = new THREE.BoxGeometry(1.45, 0.92, 4.6);
+      const hedgeMat = new THREE.MeshStandardMaterial({ color: "#15803d", roughness: 0.86 });
+      const stoolGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.48, 8);
+      const stoolBlueMat = new THREE.MeshStandardMaterial({ color: "#2563eb", roughness: 0.45 });
+      const stoolRedMat = new THREE.MeshStandardMaterial({ color: "#dc2626", roughness: 0.45 });
+
+      const lampStep = low ? 24 : 14;
       const outerOff = hw + 17.8; // 건물 앞 카페 산책로 (포용 코스 바깥)
       const innerOff = hw + 6.4;  // 호숫가 가로등 라인
 
       for (let i = 0; i < n; i += lampStep) {
         const p = pts[i];
-        // A) 하노이 빈티지 가로등 (양쪽 보행로)
+        // A) 하노이 빈티지 더블-글로브 가로등 (양쪽 보행로)
         for (const side of [-1, 1]) {
           const dist = side > 0 ? (hw + 14.8) : innerOff;
           const lx = p.x + p.rx * side * dist;
@@ -1314,14 +1507,48 @@
           pole.position.y = 3.1;
           if (wantShadows && !low) pole.castShadow = true;
           const arm = new THREE.Mesh(armGeo, poleMat);
-          arm.position.set(-side * 0.65, 6.0, 0);
+          arm.position.set(-side * 0.55, 6.0, 0);
           const globe = new THREE.Mesh(globeGeo, globeMat);
-          globe.position.set(-side * 1.25, 5.75, 0);
+          globe.position.set(-side * 1.15, 5.75, 0);
           lamp.add(pole, arm, globe);
+          if (!low) {
+            const globe2 = new THREE.Mesh(globeGeo, globeMat);
+            globe2.scale.setScalar(0.82);
+            globe2.position.set(side * 0.52, 5.85, 0);
+            lamp.add(globe2);
+          }
           this.envGroup.add(lamp);
         }
 
-        // B) 구시가지 카페 파라솔 & 부겐빌레아 꽃화분 (고화질/중화질)
+        // A-2) 호숫가 공원 생울타리 + 나무 벤치 (여유 있게 코스 바깥 배치 — 충돌 벽 0%!)
+        if (!low) {
+          const hx = p.x - p.rx * (hw + 8.6);
+          const hz = p.z - p.rz * (hw + 8.6);
+          if (i % (lampStep * 2) === 0) {
+            const bench = new THREE.Group();
+            bench.position.set(hx, 0, hz);
+            bench.rotation.y = p.yaw;
+            const seat = new THREE.Mesh(benchSeatGeo, woodMat); seat.position.set(0, 0.55, 0);
+            const back = new THREE.Mesh(benchBackGeo, woodMat); back.position.set(-0.30, 0.88, 0);
+            const l1 = new THREE.Mesh(benchLegGeo, poleMat); l1.position.set(0, 0.26, -0.95);
+            const l2 = l1.clone(); l2.position.z = 0.95;
+            bench.add(seat, back, l1, l2);
+            this.envGroup.add(bench);
+          } else {
+            const hedge = new THREE.Group();
+            hedge.position.set(hx, 0, hz);
+            hedge.rotation.y = p.yaw;
+            const hBox = new THREE.Mesh(hedgeGeo, hedgeMat); hBox.position.y = 0.46;
+            const bm = bloomMats[(i / lampStep) % bloomMats.length];
+            const f1 = new THREE.Mesh(bloomGeo, bm); f1.position.set(0.15, 1.0, -1.4);
+            const f2 = new THREE.Mesh(bloomGeo, bm); f2.position.set(-0.18, 1.02, 0.1);
+            const f3 = new THREE.Mesh(bloomGeo, bm); f3.position.set(0.12, 0.98, 1.5);
+            hedge.add(hBox, f1, f2, f3);
+            this.envGroup.add(hedge);
+          }
+        }
+
+        // B) 구시가지 카페 파라솔(+하노이 플라스틱 의자 세트) & 부겐빌레아 꽃화분 (고화질/중화질)
         if (!low) {
           const px = p.x + p.rx * outerOff;
           const pz = p.z + p.rz * outerOff;
@@ -1332,7 +1559,10 @@
             const ut = new THREE.Mesh(parasolTopGeo, parasolMats[(i / lampStep) % parasolMats.length]);
             ut.position.y = 3.1;
             if (wantShadows) ut.castShadow = true;
-            umb.add(up, ut);
+            const s1 = new THREE.Mesh(stoolGeo, stoolBlueMat); s1.position.set(-0.85, 0.24, 0.65);
+            const s2 = new THREE.Mesh(stoolGeo, stoolRedMat); s2.position.set(0.85, 0.24, -0.55);
+            const s3 = new THREE.Mesh(stoolGeo, stoolBlueMat); s3.position.set(0.75, 0.24, 0.72);
+            umb.add(up, ut, s1, s2, s3);
             this.envGroup.add(umb);
           } else {
             const fl = new THREE.Group();
@@ -1347,6 +1577,36 @@
             fl.add(box, bush, b1, b2, b3);
             this.envGroup.add(fl);
           }
+        }
+      }
+
+      // E) ★ 하늘 위 축제 열기구 (하노이 그랑프리 랜드마크 분위기 UP!)
+      if (gCfg.floatingBalloonsEnabled !== false) {
+        const bSpecs = [
+          { x: -75, y: 52, z: -135, c1: "#ef4444", c2: "#facc15", ph: 0.0 },
+          { x: 115, y: 62, z: -55, c1: "#0ea5e9", c2: "#fef08a", ph: 1.7 },
+          { x: -95, y: 58, z: 120, c1: "#ec4899", c2: "#ffffff", ph: 3.1 },
+          { x: 92, y: 50, z: 138, c1: "#22c55e", c2: "#f97316", ph: 4.4 },
+        ];
+        const envGeo = new THREE.SphereGeometry(5.6, 14, 10);
+        const bandGeo = new THREE.TorusGeometry(5.55, 0.52, 8, 18);
+        const basketGeo = new THREE.BoxGeometry(2.1, 1.6, 2.1);
+        const basketMat = new THREE.MeshStandardMaterial({ color: "#92400e", roughness: 0.85 });
+        const countB = low ? 2 : bSpecs.length;
+        for (let k = 0; k < countB; k += 1) {
+          const bs = bSpecs[k];
+          const bg = new THREE.Group();
+          bg.position.set(bs.x, bs.y, bs.z);
+          const envMesh = new THREE.Mesh(envGeo, new THREE.MeshStandardMaterial({ color: bs.c1, roughness: 0.52, metalness: 0.05 }));
+          envMesh.scale.set(1.0, 1.24, 1.0);
+          const band = new THREE.Mesh(bandGeo, new THREE.MeshStandardMaterial({ color: bs.c2, roughness: 0.45 }));
+          band.rotation.x = Math.PI * 0.5;
+          const bsk = new THREE.Mesh(basketGeo, basketMat);
+          bsk.position.y = -8.4;
+          bg.add(envMesh, band, bsk);
+          bg.userData = { baseY: bs.y, phase: bs.ph };
+          this.envGroup.add(bg);
+          this.balloons.push(bg);
         }
       }
 
@@ -1611,81 +1871,149 @@
       const bodyGroup = new THREE.Group();
       root.add(bodyGroup);
 
-      const cRough = typeof fin.chassisRoughness === "number" ? fin.chassisRoughness : 0.28;
-      const cMetal = typeof fin.chassisMetalness === "number" ? fin.chassisMetalness : 0.10;
-      const mainMat = new THREE.MeshStandardMaterial({ color: racer.racerCfg.chassisColor || "#22c55e", roughness: cRough, metalness: cMetal });
-      const trimMat = new THREE.MeshStandardMaterial({ color: racer.racerCfg.trimColor || "#facc15", roughness: Math.max(0.18, cRough - 0.04), metalness: cMetal + 0.12 });
-      const creamMat = new THREE.MeshStandardMaterial({ color: "#fffbeb", roughness: 0.34, metalness: 0.04 });
-      const darkMat = new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.45, metalness: 0.35 });
-      const chromeMat = new THREE.MeshStandardMaterial({ color: "#e2e8f0", roughness: 0.18, metalness: 0.72 });
+      const cRough = typeof fin.chassisRoughness === "number" ? fin.chassisRoughness : 0.24;
+      const cMetal = typeof fin.chassisMetalness === "number" ? fin.chassisMetalness : 0.16;
+      const racerList = this.cfg.racers || [];
+      const racerIdx = Math.max(0, racerList.findIndex((rc) => rc.id === racer.id));
+      const chassisHex = racer.racerCfg.chassisColor || "#22c55e";
+      const trimHex = racer.racerCfg.trimColor || "#facc15";
+      const bodyTex = makeKartBodyTexture(chassisHex, trimHex, racerIdx + 1);
 
-      // 둥글고 귀여운 캡슐형 토이 카트 본체 (각진 박스 제거!)
-      const hullCore = new THREE.Mesh(new THREE.SphereGeometry(1.18, 18, 12), mainMat);
-      hullCore.scale.set(0.95, 0.38, 1.48);
-      hullCore.position.set(0, 1.18, 0.08);
+      const mainMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: cRough, metalness: cMetal });
+      const solidMainMat = new THREE.MeshStandardMaterial({ color: chassisHex, roughness: cRough, metalness: cMetal });
+      const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: Math.max(0.16, cRough - 0.04), metalness: cMetal + 0.16 });
+      const creamMat = new THREE.MeshStandardMaterial({ color: "#fffbeb", roughness: 0.30, metalness: 0.06 });
+      const rubberMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.78, metalness: 0.08 });
+      const darkMetalMat = new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.36, metalness: 0.62 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: "#f1f5f9", roughness: 0.14, metalness: 0.85 });
+      const brakeLightMat = new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#dc2626", emissiveIntensity: 0.85, roughness: 0.2 });
+
+      // 1) ★ 마리오카트급 다층 3D 레이싱 카트 섀시 (하부 플로어팬 + 레이싱 스트라이프 페어링 + 노즈콘!)
+      const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.22, 3.15), rubberMat);
+      floorPan.position.set(0, 0.88, 0.04);
+      floorPan.castShadow = castSh;
+
+      const hullCore = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.48, 2.75), mainMat);
+      hullCore.position.set(0, 1.14, 0.06);
       hullCore.castShadow = castSh;
 
-      // 매끄러운 하단 섀시 림 & 앞 범퍼
-      const sidePodL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 2.05, 12), trimMat);
-      sidePodL.rotation.x = Math.PI * 0.5; sidePodL.position.set(-1.02, 1.06, 0.05); sidePodL.castShadow = castSh;
-      const sidePodR = sidePodL.clone(); sidePodR.position.x = 1.02;
+      // 유선형 앞 노즈 페어링 + 앞 크롬/러버 범퍼
+      const noseCone = new THREE.Mesh(new THREE.SphereGeometry(0.92, 16, 12), mainMat);
+      noseCone.scale.set(0.96, 0.42, 1.05);
+      noseCone.position.set(0, 1.15, 1.44);
+      noseCone.castShadow = castSh;
 
-      const frontBumper = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.72, 12), creamMat);
-      frontBumper.rotation.z = Math.PI * 0.5; frontBumper.position.set(0, 1.04, 1.74);
+      const frontBumper = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 1.98, 12), creamMat);
+      frontBumper.rotation.z = Math.PI * 0.5;
+      frontBumper.position.set(0, 0.96, 1.92);
+      const frontRubber = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.18, 0.22), rubberMat);
+      frontRubber.position.set(0, 0.90, 2.02);
 
-      // 푹신한 둥근 쿠션 안장 + 낮고 귀여운 등받이 (꼬룡이 몸통·얼굴을 절대 가리지 않음!)
-      const seatPad = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.94, 0.26, 16), new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.48 }));
-      seatPad.position.set(0, 1.48, -0.06);
-      const seatBack = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.36, 14, 1, false, Math.PI * 0.65, Math.PI * 0.70), creamMat);
-      seatBack.position.set(0, 1.64, -0.22);
+      // 2) 좌우 사이드 크래시 포드 + 레이싱 트림 + 러버 가드
+      const sidePodL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.36, 2.18), solidMainMat);
+      sidePodL.position.set(-1.05, 1.06, 0.02); sidePodL.castShadow = castSh;
+      const sidePodR = sidePodL.clone(); sidePodR.position.x = 1.05;
 
-      // 귀여운 트윈 크롬 배기관
-      const pipeGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.68, 10);
+      const sideStripeL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 2.04), trimMat);
+      sideStripeL.position.set(-1.05, 1.18, 0.02);
+      const sideStripeR = sideStripeL.clone(); sideStripeR.position.x = 1.05;
+
+      const sideGuardL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.15, 10), rubberMat);
+      sideGuardL.rotation.x = Math.PI * 0.5; sideGuardL.position.set(-1.26, 0.94, 0.02);
+      const sideGuardR = sideGuardL.clone(); sideGuardR.position.x = 1.26;
+
+      // 3) 푹신한 스포츠 버킷 시트 (꼬룡이 탑승감 UP + 시야 방해 0%)
+      const seatPad = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.92, 0.24, 16), new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.45 }));
+      seatPad.position.set(0, 1.44, -0.08);
+      const seatBack = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.34, 14, 1, false, Math.PI * 0.68, Math.PI * 0.64), creamMat);
+      seatBack.position.set(0, 1.56, -0.26);
+
+      // 4) 후면 디테일 엔진 블록 + 냉각핀 + 리어 디퓨저 + 빛나는 LED 브레이크등 + 트윈 크롬 배기관!
+      const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.46, 0.68), darkMetalMat);
+      engineBlock.position.set(0, 1.18, -1.48); engineBlock.castShadow = castSh;
+      const engineCap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.54), chromeMat);
+      engineCap.position.set(0, 1.44, -1.48);
+      const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.22, 0.34), rubberMat);
+      rearDiffuser.position.set(0, 0.90, -1.66);
+
+      const brakeGeo = new THREE.BoxGeometry(0.38, 0.16, 0.14);
+      const brakeL = new THREE.Mesh(brakeGeo, brakeLightMat); brakeL.position.set(-0.68, 1.24, -1.68);
+      const brakeR = new THREE.Mesh(brakeGeo, brakeLightMat); brakeR.position.set(0.68, 1.24, -1.68);
+
+      const pipeGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.78, 12);
+      const boreGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.08, 10);
       const pipeL = new THREE.Mesh(pipeGeo, chromeMat);
-      pipeL.rotation.x = Math.PI * 0.42; pipeL.position.set(-0.44, 1.18, -1.68);
-      const pipeR = pipeL.clone(); pipeR.position.x = 0.44;
-      bodyGroup.add(hullCore, sidePodL, sidePodR, frontBumper, seatPad, seatBack, pipeL, pipeR);
+      pipeL.rotation.x = Math.PI * 0.44; pipeL.position.set(-0.46, 1.24, -1.84);
+      const boreL = new THREE.Mesh(boreGeo, rubberMat);
+      boreL.rotation.x = Math.PI * 0.44; boreL.position.set(-0.46, 1.31, -2.21);
+      const pipeR = pipeL.clone(); pipeR.position.x = 0.46;
+      const boreR = boreL.clone(); boreR.position.x = 0.46;
 
-      // 앞범퍼 동글 귀여운 헤드라이트
+      // 5) 좌우 메탈릭 트윈 위시본 서스펜션 암 (그린 바퀴/다리와 카트를 단단하게 연결!)
+      const suspGeo = new THREE.CylinderGeometry(0.07, 0.07, trackHalf * 2 + 0.15, 8);
+      const suspFront = new THREE.Mesh(suspGeo, darkMetalMat);
+      suspFront.rotation.z = Math.PI * 0.5; suspFront.position.set(0, 1.02, 0.36);
+      const suspRear = suspFront.clone(); suspRear.position.z = -0.36;
+
+      bodyGroup.add(
+        floorPan, hullCore, noseCone, frontBumper, frontRubber,
+        sidePodL, sidePodR, sideStripeL, sideStripeR, sideGuardL, sideGuardR,
+        seatPad, seatBack, engineBlock, engineCap, rearDiffuser,
+        brakeL, brakeR, pipeL, pipeR, boreL, boreR, suspFront, suspRear
+      );
+
+      // 앞범퍼 동글 LED 헤드라이트 + 크롬 베젤
       if (fin.headlightsEnabled !== false) {
-        const hlMat = new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: 0.75, roughness: 0.15 });
-        const hlGeo = new THREE.SphereGeometry(0.22, 10, 8);
-        const hlL = new THREE.Mesh(hlGeo, hlMat); hlL.position.set(-0.56, 1.24, 1.62);
-        const hlR = hlL.clone(); hlR.position.x = 0.56;
-        bodyGroup.add(hlL, hlR);
+        const hlMat = new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: 0.85, roughness: 0.12 });
+        const hlGeo = new THREE.SphereGeometry(0.21, 10, 8);
+        const bezelGeo = new THREE.TorusGeometry(0.22, 0.045, 8, 14);
+        const hlL = new THREE.Mesh(hlGeo, hlMat); hlL.position.set(-0.58, 1.22, 1.78);
+        const bzL = new THREE.Mesh(bezelGeo, chromeMat); bzL.position.set(-0.58, 1.22, 1.84);
+        const hlR = hlL.clone(); hlR.position.x = 0.58;
+        const bzR = bzL.clone(); bzR.position.x = 0.58;
+        bodyGroup.add(hlL, hlR, bzL, bzR);
       }
 
-      // 뒤쪽 아기자기한 둥근 리어 스포일러 (낮게 배치해 꼬룡이·전방 시야 방해 0%)
+      // 6) 멀티피스 레이싱 리어 스포일러 + 엔드플레이트 (낮게 배치해 꼬룡이·전방 시야 방해 0%!)
       if (fin.spoilerEnabled !== false) {
-        const stGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.56, 8);
-        const stL = new THREE.Mesh(stGeo, darkMat); stL.position.set(-0.55, 1.48, -1.36); stL.rotation.x = -0.28;
-        const stR = stL.clone(); stR.position.x = 0.55;
-        const wing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.66, 12), trimMat);
-        wing.rotation.z = Math.PI * 0.5;
-        wing.scale.set(1.0, 1.0, 1.65);
-        wing.position.set(0, 1.72, -1.48);
-        bodyGroup.add(stL, stR, wing);
+        const stGeo = new THREE.BoxGeometry(0.10, 0.46, 0.24);
+        const stL = new THREE.Mesh(stGeo, darkMetalMat); stL.position.set(-0.60, 1.48, -1.52); stL.rotation.x = -0.25;
+        const stR = stL.clone(); stR.position.x = 0.60;
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.11, 0.44), trimMat);
+        wing.position.set(0, 1.66, -1.64);
+        wing.rotation.x = 0.14;
+        const endGeo = new THREE.BoxGeometry(0.08, 0.34, 0.52);
+        const endL = new THREE.Mesh(endGeo, solidMainMat); endL.position.set(-0.96, 1.68, -1.64);
+        const endR = endL.clone(); endR.position.x = 0.96;
+        bodyGroup.add(stL, stR, wing, endL, endR);
       }
 
-      // 앞쪽 둥근 조향 핸들바
+      // 7) 레이싱 스티어링 휠 + 빛나는 계기판 대시보드
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.26, 0.36), darkMetalMat);
+      dash.position.set(0, 1.48, 1.02);
+      const dashScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.16), new THREE.MeshBasicMaterial({ color: "#38bdf8" }));
+      dashScreen.position.set(0, 1.52, 0.83);
+      dashScreen.rotation.y = Math.PI;
+      bodyGroup.add(dash, dashScreen);
+
       const handlePivot = new THREE.Group();
-      handlePivot.position.set(0, 1.54, 0.96);
+      handlePivot.position.set(0, 1.56, 0.92);
       if (vCfg.handlebarsEnabled !== false) {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.84, 10), chromeMat);
-        stem.position.set(0, 0.34, -0.05);
-        stem.rotation.x = -0.34;
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1.46, 10), chromeMat);
-        bar.rotation.z = Math.PI * 0.5;
-        bar.position.set(0, 0.72, -0.22);
-        const gripL = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), trimMat);
-        gripL.scale.set(1.4, 0.95, 0.95); gripL.position.set(-0.74, 0.72, -0.22);
-        const gripR = gripL.clone(); gripR.position.x = 0.74;
-        handlePivot.add(stem, bar, gripL, gripR);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.62, 10), chromeMat);
+        stem.position.set(0, 0.20, -0.06);
+        stem.rotation.x = -0.46;
+        const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.068, 10, 18), rubberMat);
+        wheelRim.position.set(0, 0.48, -0.24);
+        wheelRim.rotation.x = 0.42;
+        const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 10), trimMat);
+        wheelHub.position.set(0, 0.48, -0.24);
+        wheelHub.rotation.x = Math.PI * 0.5 + 0.42;
+        handlePivot.add(stem, wheelRim, wheelHub);
       }
       bodyGroup.add(handlePivot);
 
       const shapeColor = (racer.shapeCfg && racer.shapeCfg.color) || racer.racerCfg.strokeColor || "#0ea5e9";
-      const axleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, trackHalf * 2 + 0.1, 10), chromeMat);
+      const axleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, trackHalf * 2 + 0.12, 10), chromeMat);
       axleBar.rotation.z = Math.PI * 0.5;
       axleBar.position.set(0, 1.08, 0);
       bodyGroup.add(axleBar);
@@ -1697,23 +2025,23 @@
       bodyGroup.add(wheelGroupL, wheelGroupR);
 
       const flameMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(0.62, 2.4, 10),
+        new THREE.ConeGeometry(0.62, 2.5, 10),
         new THREE.MeshBasicMaterial({ color: "#fb923c", transparent: true, opacity: 0.92 })
       );
       flameMesh.rotation.x = -Math.PI * 0.5;
-      flameMesh.position.set(0, 1.18, -2.55);
+      flameMesh.position.set(0, 1.22, -2.85);
       flameMesh.visible = false;
       bodyGroup.add(flameMesh);
 
-      // ★ 독립 래그돌/탑승 꼬룡이 라이더 그룹 (kkoryong_survival 원본 에셋 · toneMapped:false로 선명한 원색 유지!)
+      // ★ 독립 래그돌/탑승 꼬룡이 라이더 그룹 (kkoryong_survival 원본 에셋 · 앞을 바라보고 운전하는 forward_driver!)
       const driverGroup = new THREE.Group();
       root.add(driverGroup);
 
-      const viewMode = vCfg.riderViewMode || "cute_face";
-      const drvTex = viewMode === "back"
+      const viewMode = vCfg.riderViewMode || "forward_driver";
+      const drvTex = (viewMode === "forward_driver" || viewMode === "back")
         ? (this.textures[`back_${racer.id}`] || this.textures[`front_${racer.id}`])
         : (this.textures[`front_${racer.id}`] || this.textures[`back_${racer.id}`]);
-      const drvScale = Number(vCfg.driverScale) || 2.86;
+      const drvScale = Number(vCfg.driverScale) || 2.92;
       const outScale = Number(vCfg.driverOutlineScale) || 1.045;
       const outOp = typeof vCfg.driverOutlineOpacity === "number" ? vCfg.driverOutlineOpacity : 0.56;
 
@@ -1745,6 +2073,62 @@
       drvSprite.scale.set(drvScale, drvScale * 1.05, 1);
       drvSprite.renderOrder = 9;
       driverGroup.add(drvSprite);
+
+      // ★ 3D 시그니처 뒷모습 포인트 액세서리 (앞을 보고 달릴 때도 꼬룡이 4형제 개성이 확 살아남!)
+      const sigBackGroup = new THREE.Group();
+      sigBackGroup.position.set(0, 0, -0.34);
+      let scarfMesh = null;
+      if (racer.id === "kkoryong") {
+        // 꼬룡이: 등 위 황금 3D 등돌기 3개 (등선 중앙에 자연스럽게 밀착!)
+        const spkMat = new THREE.MeshStandardMaterial({ color: "#facc15", emissive: "#eab308", emissiveIntensity: 0.20, roughness: 0.28 });
+        const spkGeo = new THREE.ConeGeometry(0.15, 0.36, 8);
+        for (let k = 0; k < 3; k += 1) {
+          const spk = new THREE.Mesh(spkGeo, spkMat);
+          spk.position.set(0, 0.72 + k * 0.30, -0.02);
+          spk.rotation.x = -0.78;
+          sigBackGroup.add(spk);
+        }
+        // 목 뒤 아기자기한 빨간/주황 레이싱 반다나 매듭!
+        const scMat = new THREE.MeshStandardMaterial({ color: "#f97316", roughness: 0.40 });
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), scMat);
+        knot.position.set(0, 1.44, -0.04);
+        scarfMesh = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.52, 6), scMat);
+        scarfMesh.rotation.x = -Math.PI * 0.42;
+        scarfMesh.position.set(0.06, 1.38, -0.26);
+        sigBackGroup.add(knot, scarfMesh);
+      } else if (racer.id === "gwiryeong") {
+        // 귀룡이: 핑크 & 골드 반짝이 3D 리본!
+        const bowMat = new THREE.MeshStandardMaterial({ color: "#f472b6", emissive: "#ec4899", emissiveIntensity: 0.25, roughness: 0.25 });
+        const bL = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.46, 8), bowMat);
+        bL.rotation.z = -Math.PI * 0.48; bL.position.set(-0.24, 2.02, 0);
+        const bR = bL.clone(); bR.rotation.z = Math.PI * 0.48; bR.position.x = 0.24;
+        const bC = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.25, metalness: 0.45 }));
+        bC.position.set(0, 2.02, -0.04);
+        sigBackGroup.add(bL, bR, bC);
+      } else if (racer.id === "naryong") {
+        // 나룡이: 폭신한 수면모자 황금 방울(폼폼)!
+        const pom = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 8),
+          new THREE.MeshStandardMaterial({ color: "#fef08a", emissive: "#facc15", emissiveIntensity: 0.25, roughness: 0.65 })
+        );
+        pom.position.set(0.32, 2.08, -0.08);
+        sigBackGroup.add(pom);
+      } else if (racer.id === "ttungryong") {
+        // 뚱룡이: 먹보 시그니처 3D 핑크 도넛 배낭!
+        const donut = new THREE.Mesh(
+          new THREE.TorusGeometry(0.30, 0.13, 10, 16),
+          new THREE.MeshStandardMaterial({ color: "#f472b6", roughness: 0.36 })
+        );
+        donut.position.set(0, 1.02, -0.08);
+        const frost = new THREE.Mesh(
+          new THREE.TorusGeometry(0.30, 0.055, 8, 14),
+          new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.32 })
+        );
+        frost.position.set(0, 1.02, -0.17);
+        sigBackGroup.add(donut, frost);
+      }
+      sigBackGroup.visible = vCfg.signatureBackParts !== false && (viewMode === "forward_driver" || viewMode === "back");
+      driverGroup.add(sigBackGroup);
 
       // 💫 3D 뱅글뱅글 황금 어지러움 별 3개 (과장된 가독성!)
       const dizzyGroup = new THREE.Group();
@@ -1792,6 +2176,9 @@
         drvOutlineSprite,
         drvMat,
         drvOutMat,
+        sigBackGroup,
+        scarfMesh,
+        brakeLightMat,
         dizzyGroup,
         panicGroup,
         shieldMesh,
@@ -1827,6 +2214,10 @@
       for (const boat of this.swanBoats) {
         boat.position.y = boat.userData.baseY + Math.sin(now * 2.2 + boat.userData.phase) * 0.14;
         boat.rotation.z = Math.sin(now * 1.7 + boat.userData.phase) * 0.06;
+      }
+      for (const bl of this.balloons) {
+        bl.position.y = bl.userData.baseY + Math.sin(now * 0.9 + bl.userData.phase) * 2.4;
+        bl.rotation.y = now * 0.15 + bl.userData.phase;
       }
       for (const sp of this.fountainSprays) {
         const s = 0.92 + Math.sin(now * 5.2) * 0.14;
@@ -1868,9 +2259,10 @@
       const seatX = Number(vCfg.seatOffsetX) || 0;
       const seatY = Number(vCfg.seatOffsetY) || 1.42;
       const seatZ = Number(vCfg.seatOffsetZ) || -0.04;
-      const drvS = Number(vCfg.driverScale) || 2.86;
+      const drvS = Number(vCfg.driverScale) || 2.92;
       const oS = Number(vCfg.driverOutlineScale) || 1.045;
-      const riderViewMode = vCfg.riderViewMode || "cute_face";
+      const riderViewMode = vCfg.riderViewMode || "forward_driver";
+      const wantSigParts = vCfg.signatureBackParts !== false;
 
       for (const r of engine.racers) {
         const rig = this.ensureRacerRig(r);
@@ -1934,26 +2326,52 @@
           rig.wheelGroupR.scale.set(1, 1, 1);
         }
 
-        // ★ 꼬룡이 라이더 스프라이트 선택 (기본 cute_face: 활짝 웃는 꼬룡이 정면 + 코너 좌/우 측면 표정 전환!)
+        // ★ 꼬룡이 라이더 스프라이트 선택 (기본 forward_driver: 앞 도로를 보고 운전! 코너 시 좌/우 측면 전환 + 넘어질 때만 정면 코믹 표정!)
         const frontTex = this.textures[`front_${r.id}`] || this.textures[`back_${r.id}`];
         const backTex = this.textures[`back_${r.id}`] || frontTex;
-        const sideLTex = this.textures[`side_l_${r.id}`] || frontTex;
-        const sideRTex = this.textures[`side_r_${r.id}`] || frontTex;
-        let desiredTex = frontTex;
+        const sideLTex = this.textures[`side_l_${r.id}`] || backTex;
+        const sideRTex = this.textures[`side_r_${r.id}`] || backTex;
+        let desiredTex = backTex;
+        let showingBack = false;
         if (r.fallState === "falling") {
           desiredTex = frontTex;
-        } else if (riderViewMode === "back") {
-          desiredTex = backTex;
+          showingBack = false;
+        } else if (riderViewMode === "forward_driver" || riderViewMode === "back") {
+          if (riderViewMode === "forward_driver" && r.steerValue > 0.35 && sideLTex && sideLTex.image) {
+            desiredTex = sideLTex;
+            showingBack = false;
+          } else if (riderViewMode === "forward_driver" && r.steerValue < -0.35 && sideRTex && sideRTex.image) {
+            desiredTex = sideRTex;
+            showingBack = false;
+          } else {
+            desiredTex = backTex;
+            showingBack = r.fallState === "riding";
+          }
         } else if (r.steerValue > 0.45 && sideLTex && sideLTex.image) {
           desiredTex = sideLTex;
+          showingBack = false;
         } else if (r.steerValue < -0.45 && sideRTex && sideRTex.image) {
           desiredTex = sideRTex;
+          showingBack = false;
         } else {
           desiredTex = frontTex;
+          showingBack = false;
         }
         if (desiredTex && rig.drvMat.map !== desiredTex) {
           rig.drvMat.map = desiredTex; rig.drvMat.needsUpdate = true;
           rig.drvOutMat.map = desiredTex; rig.drvOutMat.needsUpdate = true;
+        }
+        if (rig.sigBackGroup) {
+          rig.sigBackGroup.visible = wantSigParts && showingBack;
+          if (rig.scarfMesh && rig.sigBackGroup.visible) {
+            const spdRatio = Math.min(1.5, r.speed / 28);
+            rig.scarfMesh.rotation.y = Math.sin(now * (10 + spdRatio * 8)) * 0.24 - r.steerValue * 0.30;
+            rig.scarfMesh.rotation.x = 0.08 + Math.cos(now * 14) * 0.08 * spdRatio;
+          }
+        }
+        if (rig.brakeLightMat) {
+          const flaring = r.drifting || r.boostTimer > 0 || r.isOffroad;
+          rig.brakeLightMat.emissiveIntensity = flaring ? 1.85 : 0.72;
         }
 
         if (r.fallState === "falling") {

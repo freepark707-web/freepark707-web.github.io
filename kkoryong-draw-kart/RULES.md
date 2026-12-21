@@ -1,7 +1,7 @@
 # 📜 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 마지막 갱신: 2026-12-21 (V3 — 조작 튜닝[느리고 과장된 낙상/복귀 · 6세+ 속도 · kkoryong_kart 정밀 조향] + 프리미엄 하노이 그래픽 업그레이드 + 저사양 토글)
+> 마지막 갱신: 2026-12-21 (V5 — 전방 주시 3D 시그니처 꼬룡이 4형제 + 이유 있는 낙상[랜덤 평지 낙상 제거] + 동시 2×2 출발 그리드/랩 버그 수정 + 마리오카트급 다층 3D 카트 & 풍성한 하노이 그랑프리 배경)
 
 ---
 
@@ -10,7 +10,8 @@
 2. **커밋·푸시 금지**: Git 커밋/푸시는 형님(사용자)이 명시적으로 지시할 때만 수행한다.
 3. **1회 그리기 → 끝까지 레이스**: 레이스 시작 전 1회만 탈것을 그리며, 주행 중에는 다시 그리지 않는다.
 4. **벽 없는 포용적 코스 (Wall-Free Forgiving Course)**: 프리미엄 하노이 환경·길가 소품을 적용하되 **가드레일·벽 충돌·즉시 정지·크래시를 전면 금지**한다. 건물(`buildingOffsetFromRoad: 24.5`)과 소품은 코스 밖으로 여유 배치하고, 코스 이탈 시 부드럽게 감속(`grassSpeedMult: 0.74` / `farGrassSpeedMult: 0.62`)하며 길 쪽으로 자동 복귀 안내한다.
-5. **코믹 실패 Forgiving & 가독성 원칙**: 탈것이 뒤집히거나 크게 부딪히면 꼬룡이가 느리고 과장된 래그돌(`fallDurationSec: 1.65s`)로 데굴 떨어졌다가 2단계("영차!→벌떡!", `climbBackDurationSec: 1.15s`)로 스스로 기어올라 자동 복귀한다(**게임오버 금지**).
+5. **코믹 실패 Forgiving & 이유 있는 낙상 원칙**: 랜덤 평지 낙상은 전면 금지(`comedy.randomFallEnabled: false`)하며, 오직 **명확한 이유**(아이템 피격 / 강한 라이벌 충돌 / 불안정 모양으로 오프로드 극단 꺾기 지속)일 때만 꼬룡이가 느리고 과장된 래그돌(`fallDurationSec: 1.65s`, 정면 당황 표정 + 뱅글별)로 데굴 떨어졌다가 2단계("영차!→벌떡!", `climbBackDurationSec: 1.15s`)로 자동 복귀한다(**게임오버 금지**).
+6. **전방 주시 라이더 & 동시 2×2 출발 그리드**: 주행 중 꼬룡이 4형제는 반드시 **앞 도로를 바라보며 운전**(`vehicle.riderViewMode: "forward_driver"`, `back_${id}` + 캐릭터별 3D 시그니처 등 액세서리 + 코너 좌/우 측면 전환 + 넘어질 때만 정면 표정). 4명 전원 출발선 직후 2×2 대형(`t = 0.012..0.021`, `passedHalfLap` 검증)에서 동시 출발한다.
 6. **6세+ 친화 속도 & 정밀 조향**: `driving.maxSpeed: 28.0` (`~55~66km/h`, 쉬움 모드 `0.84x` 약 `48~55km/h`) + `kkoryong_kart` 정밀 조향(`interpSpeed`, `returnSpeed`, `steerExponent`, `maxTurnRate`, `driftMaxTurnRate`, `turnRateSmoothing`, 속도별 조향)으로 아이들도 쉽게 조종 가능.
 7. **100% Config 노출 + 모바일 성능 보호**: 조작(속도·가속·조향·넘어짐/복귀)과 그래픽(환경·조명 프리셋·그림자·디테일·저사양 토글) 전부를 [`src/config.js`](src/config.js) (`window.DRAW_KART_CONFIG`)로 노출하고, 저사양 폰 토글(`✨ 고화질 / ⚡ 저사양`)과 지오메트리·파티클 풀링을 제공한다.
 8. **OSM 출처 표기**: 하노이 호안끼엠 OSM 기반 도로 레이아웃 사용 시 `Road layout inspired by © OpenStreetMap contributors (ODbL)`를 UI에 표시한다.

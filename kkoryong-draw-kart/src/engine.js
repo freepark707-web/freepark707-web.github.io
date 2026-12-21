@@ -170,8 +170,16 @@
     }
 
     _createRacer(racerCfg, isPlayer, gridIdx, drawingData) {
-      const sp = this.track.sampleAtT((1.0 - (gridIdx * 0.010)) % 1.0);
-      const latOffset = ((gridIdx % 2 === 0 ? -1 : 1) * 3.8);
+      // ★ 전원 출발선 직후 2×2 포메이션 그리드(t=0.012~0.020): 출발 시 AI 3명이 플레이어 바로 옆·앞에 나란히 보이고, 0.99 랩 점프 버그 0%!
+      const gridOffsets = [
+        { t: 0.012, lat: -3.5 },
+        { t: 0.014, lat:  3.5 },
+        { t: 0.019, lat: -3.5 },
+        { t: 0.021, lat:  3.5 },
+      ];
+      const gPos = gridOffsets[gridIdx] || { t: 0.012 + gridIdx * 0.004, lat: (gridIdx % 2 === 0 ? -1 : 1) * 3.5 };
+      const sp = this.track.sampleAtT(gPos.t);
+      const latOffset = gPos.lat;
       const shapeCfg = this._getShapeCfg(drawingData.shapeId);
       const dqCfg = this.cfg.drawingQuality || {};
       const qual = clamp(Number(drawingData.quality) || 0.7, 0.25, 1.0);
@@ -200,7 +208,7 @@
         visualSlipYaw: 0,
         wheelSpin: 0,
 
-        // 뒤뚱 & 통통 & 코믹 래그돌 떨어짐/기어올라 복귀 상태!
+        // 뒤뚱 & 통통 & 이유 있는 코믹 래그돌 떨어짐/기어올라 복귀 상태!
         wobblePhase: gridIdx * 1.4,
         wobbleRoll: 0,
         wobblePitch: 0,
@@ -215,6 +223,7 @@
         climbStartY: 0.3,
         climbStartZ: 0,
         landSquashTimer: 0,
+        oversteerRiskSec: 0,
         ragOffX: 0,
         ragOffY: 1.5,
         ragOffZ: 0,
@@ -223,7 +232,7 @@
         ragVz: 0,
         ragRotZ: 0,
         ragRotVel: 0,
-        fallCd: 2.5 + gridIdx * 0.7,
+        fallCd: 3.5 + gridIdx * 0.5,
         dizzyTimer: 0,
         panicTimer: 0,
         panicCd: 0,
@@ -250,14 +259,15 @@
         aiTargetLat: latOffset,
         aiLatChangeCd: 1.8 + Math.random() * 1.8,
 
-        trackIdx: 0,
+        trackIdx: Math.floor(sp.t * this.track.points.length) % this.track.points.length,
         trackT: sp.t,
         lastT: sp.t,
+        passedHalfLap: false,
         lateral: latOffset,
         isOffroad: false,
         lap: 1,
-        progress: 0,
-        rank: gridIdx + 1,
+        progress: sp.t,
+        rank: 4 - gridIdx,
         finished: false,
         finishTime: 0,
       };
@@ -717,26 +727,42 @@
       r.wobbleRoll = Math.sin(r.wobblePhase) * wobStrength * 0.48 + cornerTilt;
       r.wobblePitch = Math.cos(r.wobblePhase * 2) * ((sc.strideAmp || 0.1) * gWob * 0.22) * speedNorm;
 
-      // 당황("어어어~") & 뒤집힘 임계각 체크
+      // ★ 이유 있는 낙상 판정 (랜덤 평지 자빠짐 0%!! 오직 아이템 피격 / 강한 라이벌 충돌 / 불안정 탈것 무리한 이탈 풀조향 지속 시에만!)
       if (cCfg.enabled !== false && r.fallState === "riding" && !r.finished && r.speed > 11) {
-        const flipRad = ((Number(cCfg.flipAngleThresholdDeg) || 44) * Math.PI) / 180;
+        const flipRad = ((Number(cCfg.flipAngleThresholdDeg) || 48) * Math.PI) / 180;
+        const holdNeed = Math.max(0.6, Number(cCfg.oversteerFallHoldSec) || 1.25);
         const absTilt = Math.abs(r.wobbleRoll);
-        if (cCfg.panicWobbleEnabled !== false && absTilt >= flipRad * (Number(cCfg.panicAngleRatio) || 0.68) && r.panicCd <= 0) {
-          r.panicTimer = 0.65;
-          r.panicCd = 2.6;
+        const unstableOversteer = (stab < 0.65 && r.isOffroad && Math.abs(r.steerValue) > 0.72);
+        const extremeTilt = absTilt >= flipRad;
+
+        if (unstableOversteer || extremeTilt) {
+          r.oversteerRiskSec = (r.oversteerRiskSec || 0) + dtSec;
+        } else {
+          r.oversteerRiskSec = Math.max(0, (r.oversteerRiskSec || 0) - dtSec * 1.8);
+        }
+
+        // 넘어지기 전 명확한 "어어어~ 기울어진다!" 예고 경고
+        const nearTip = r.oversteerRiskSec >= holdNeed * 0.45 || absTilt >= flipRad * (Number(cCfg.panicAngleRatio) || 0.68);
+        if (cCfg.panicWobbleEnabled !== false && nearTip && r.panicCd <= 0) {
+          r.panicTimer = 0.70;
+          r.panicCd = 2.4;
           if (r.isPlayer) {
             this.sfx.uhOh();
-            const pLines = cCfg.panicCallouts || ["어어어~ 기우뚱! 💦"];
-            if (this.calloutTimer <= 0) this.showCallout(pLines[Math.floor(Math.random() * pLines.length)], 0.85);
+            const pLines = cCfg.panicCallouts || ["어어어~ 너무 꺾었다! 기우뚱! 💦"];
+            if (this.calloutTimer <= 0) this.showCallout(pLines[Math.floor(Math.random() * pLines.length)], 0.90);
           }
         }
-        // 임계각 초과 또는 뒤뚱 확률 당첨 → 래그돌 떨어짐!
-        const turnRisk = Math.abs(r.steerValue) > 0.65 ? 1.55 : 0.72;
-        const offRisk = r.isOffroad ? 1.65 : 1.0;
-        const pFall = (sc.tumbleChancePerSec || 0.02) * gWob * (1.35 - stab * 0.65) * turnRisk * offRisk * dtSec;
-        if (r.fallCd <= 0 && (absTilt >= flipRad || Math.random() < pFall)) {
-          this.triggerRagdollFall(r);
+
+        // 명확한 원인(불안정 탈것 이탈 과조향 지속 OR 설정된 randomFallEnabled===true)일 때만 넘어짐!
+        if (r.fallCd <= 0 && r.oversteerRiskSec >= holdNeed) {
+          r.oversteerRiskSec = 0;
+          this.triggerRagdollFall(r, "🌀 너무 꺾어서 중심 잃고 꽈당! 데굴!", false);
+        } else if (cCfg.randomFallEnabled === true && r.fallCd <= 0) {
+          const pFall = (sc.tumbleChancePerSec || 0.02) * gWob * (1.35 - stab * 0.65) * dtSec;
+          if (Math.random() < pFall) this.triggerRagdollFall(r);
         }
+      } else {
+        r.oversteerRiskSec = 0;
       }
 
       // 스프링 통통 점프
@@ -872,10 +898,14 @@
         r.z = postProj.point.z + postProj.point.rz * clampedLat;
       }
 
-      // 7) 랩 & 진행률
+      // 7) 랩 & 진행률 (절반 이상 주행 후 결승선 통과 시에만 랩 증가 — 출발선 오판 0%!)
       const newT = postProj.t;
+      if (newT >= 0.42 && newT <= 0.68) {
+        r.passedHalfLap = true;
+      }
       const deltaT = newT - r.lastT;
-      if (deltaT < -0.5) {
+      if (deltaT < -0.5 && r.passedHalfLap) {
+        r.passedHalfLap = false;
         r.lap += 1;
         if (r.isPlayer && r.lap <= this.cfg.race.laps) {
           this.sfx.lap();
@@ -886,8 +916,6 @@
           r.finishTime = this.raceTime;
           if (r.isPlayer) this._finishRace();
         }
-      } else if (deltaT > 0.5) {
-        r.lap = Math.max(1, r.lap - 1);
       }
       r.lastT = newT;
       r.progress = (r.lap - 1) + newT;
@@ -1211,9 +1239,10 @@
               a.x -= nx * push; a.z -= nz * push;
               b.x += nx * push; b.z += nz * push;
               const relSpd = Math.abs(a.speed - b.speed);
-              if (relSpd > 14 && (this.cfg.comedy && this.cfg.comedy.enabled !== false)) {
+              const crashThresh = (this.cfg.comedy && Number(this.cfg.comedy.rivalCrashRelSpeed)) || 13.5;
+              if (relSpd > crashThresh && (this.cfg.comedy && this.cfg.comedy.enabled !== false)) {
                 const weaker = a.speed < b.speed ? a : b;
-                this.triggerRagdollFall(weaker, "💥 쿵! 앗 따거~ 데굴!", false);
+                this.triggerRagdollFall(weaker, "💥 라이벌과 세게 쿵! 데굴!", false);
               }
             }
           }

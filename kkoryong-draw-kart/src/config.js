@@ -95,70 +95,78 @@
       },
       shadowsEnabled: true,         // 실시간 소프트 그림자 ON/OFF (저사양 모드 시 자동 OFF)
       shadowMapSize: 1024,          // 그림자 맵 해상도 (512 / 1024 / 2048)
-      shadowFrustumHalf: 52,        // 플레이어 추적 그림자 반경
-      roadsidePropsEnabled: true,   // 빈티지 가로등·베트남 등불·카페 파라솔·꽃화분·코너 안내 표지
+      shadowFrustumHalf: 54,        // 플레이어 추적 그림자 반경
+      roadsidePropsEnabled: true,   // 빈티지 가로등·벤치·카페 파라솔·꽃화단·울타리·코너 안내 표지
       lanternGarlandsEnabled: true, // 주요 광장·출발선 위 베트남 축제 등불 줄
+      flamboyantTreesEnabled: true, // 하노이 호숫가 붉은 화염수(Phượng Vĩ) & 황금 꽃나무
+      shopSignsEnabled: true,       // 구시가지 베트남 문화 간판 (PHỞ · CÀ PHÊ · BÁNH MÌ · TRÀ CHANH)
+      skylineRingEnabled: true,     // 원경 산맥 & 하노이 스카이라인 실루엣 (빈 지평선 제거!)
+      floatingBalloonsEnabled: true,// 출발/광장 상공 축제 열기구·풍선
       animatedClouds: true,         // 하늘 입체 구름 천천히 이동
       dustParticlesEnabled: true,   // 낙상 바운스·드리프트 먼지 파티클 풀
       maxDprHigh: 2.0,
       maxDprLow: 1.25,
     },
 
-    // ===== 0-B. ★ 꼬룡이 라이더 · 캐릭터 탑승 · 둥글고 깔끔한 3D 탈것 마감 Config =====
+    // ===== 0-B. ★ 꼬룡이 라이더(앞을 보고 운전!) · 고퀄리티 3D 레이싱 카트 마감 Config =====
     vehicle: {
       defaultRacerId: "kkoryong",   // 기본 선택 캐릭터 ("kkoryong" | "gwiryeong" | "naryong" | "ttungryong")
-      riderViewMode: "cute_face",   // "cute_face" (꼬룡이 얼굴·표정 또렷 + 코너 측면 전환!) | "back" (뒷모습)
-      overallScale: 1.06,           // 탈것 + 캐릭터 전체 스케일 (전방 시야 방해 없이 또렷하게!)
-      drawnPartScale: 1.24,         // 그린 바퀴/다리/스프링 3D 크기
-      wheelTrackWidth: 1.50,        // 좌/우 차축 폭 (깔끔한 비율)
+      riderViewMode: "forward_driver", // "forward_driver" (앞 보고 운전하는 뒷모습 + 3D 시그니처 파츠 + 코너 측면 전환!) | "cute_face" | "back"
+      overallScale: 1.08,           // 탈것 + 캐릭터 전체 스케일
+      drawnPartScale: 1.26,         // 그린 바퀴/다리/스프링 3D 크기
+      wheelTrackWidth: 1.54,        // 좌/우 차축 폭
       seatOffsetX: 0.0,
-      seatOffsetY: 1.42,            // 푹신한 둥근 안장 속에 착! 앉은 자연스러운 높이
-      seatOffsetZ: -0.04,
-      driverScale: 2.86,            // 탑승 꼬룡이 크기 (전방 도로를 가리지 않으면서 표정·모습 또렷!)
+      seatOffsetY: 1.46,            // 레이싱 버킷 시트 속에 착! 앉은 자연스러운 높이
+      seatOffsetZ: -0.02,
+      driverScale: 2.92,            // 탑승 꼬룡이 크기 (전방 도로를 가리지 않으면서 4형제 개성 또렷!)
       driverOutlineEnabled: true,   // 배경과 깔끔히 분리되는 은은한 외곽선 ON/OFF
-      driverOutlineScale: 1.045,    // 슬림한 외곽선 두께 (흰 블롭·두꺼운 테두리 방지!)
-      driverOutlineOpacity: 0.56,
-      handlebarsEnabled: true,      // 앞쪽 둥근 조향 핸들바 표시
+      driverOutlineScale: 1.045,
+      driverOutlineOpacity: 0.54,
+      signatureBackParts: true,     // ★ 앞 보고 운전하는 뒷모습에서 4형제 식별 3D 파츠 (꼬룡이 황금 등가시 / 귀룡이 리본 / 나룡이 수면모자 방울 / 뚱룡이 도넛 백팩!)
+      handlebarsEnabled: true,      // 앞쪽 레이싱 스티어링 휠 + 대시보드 표시
       leanEnabled: true,            // 코너/뒤뚱 시 꼬룡이 몸 기울임
-      maxLeanDeg: 20.0,
-      // ★ 탈것 재질·둥근 마감 정돈 (그린 모양을 둥글고 부드러운 토이 재질로 깔끔하게!)
+      maxLeanDeg: 22.0,
+      // ★ 카트 재질·마감 정돈 (마리오카트급 입체 토이 레이싱 카트 + 둥글고 부드러운 3D 튜브 바퀴!)
       finish: {
-        chassisRoughness: 0.28,     // 매끈하고 귀여운 토이 광택 (0.15=유광 ~ 0.8=무광)
-        chassisMetalness: 0.10,
-        partRoughness: 0.24,        // 그린 3D 튜브 바퀴/다리 부드러운 광택
-        partMetalness: 0.12,
-        partTubeRadius: 0.19,       // 3D 튜브 굵기 (통통하고 귀엽게!)
-        strokeSmoothingPasses: 2,   // Chaikin 곡선 다듬기 횟수 (그린 형태 유지 + 삐뚤빼뚤 깔끔 정돈!)
-        glossyHubcaps: true,        // 중앙 동글 귀여운 허브캡 표시
-        headlightsEnabled: true,    // 앞범퍼 동글 헤드라이트 표시
-        spoilerEnabled: true,       // 뒤쪽 아기자기한 둥근 리어 윙 표시
+        chassisRoughness: 0.24,     // 광택감 있는 프리미엄 레이싱 도장
+        chassisMetalness: 0.14,
+        partRoughness: 0.22,        // 그린 3D 튜브 바퀴/다리 부드러운 광택
+        partMetalness: 0.14,
+        partTubeRadius: 0.20,       // 3D 튜브 굵기
+        strokeSmoothingPasses: 2,   // Chaikin 곡선 다듬기 횟수
+        glossyHubcaps: true,        // 중앙 메탈릭 허브캡 + 스포크 링
+        headlightsEnabled: true,    // 앞범퍼 동글 헤드라이트 + 후면 LED 브레이크등
+        spoilerEnabled: true,       // 다층 레이싱 리어 윙 + 엔드플레이트
       },
     },
 
-    // ===== 0-C. ★ 코믹 실패 (느리고 또렷하게 보이는 래그돌 데굴 + "벌떡!" 자동 복귀!) =====
+    // ===== 0-C. ★ 이유 있는 코믹 낙상 (랜덤 낙상 0% · 아이템 피격 / 강충돌 / 무리한 급커브 시에만!) =====
     // ★ Forgiving 원칙: 떨어져도 게임오버 ❌, 웃긴 순간을 천천히 즐긴 뒤 스스로 기어올라 계속 레이스 ✅!
     comedy: {
       enabled: true,
-      flipAngleThresholdDeg: 43.0,  // 탈것 기울기가 이 각도 이상 뒤집히면 래그돌로 데굴 떨어짐!
-      bigCollisionThreshold: 1.0,   // 아이템 적중·강한 충돌 시 래그돌 떨어짐 발동 민감도
+      randomFallEnabled: false,     // ★ 이유 없는 평지 랜덤 낙상 전면 OFF! (반드시 명확한 원인이 있을 때만!)
+      oversteerFallHoldSec: 1.25,   // 불안정 탈것(stability<0.65)으로 이탈+풀조향 지속 시 낙상 임계시간
+      flipAngleThresholdDeg: 48.0,  // 실제 극한 뒤집힘 각도
+      bigCollisionThreshold: 1.0,   // 아이템 적중·고속 라이벌 강충돌 시 낙상 발동 민감도
+      rivalCrashRelSpeed: 13.5,     // 라이벌과 이 속도차 이상으로 세게 박으면 쿵! 데굴
       ragdollExaggeration: 1.45,    // ★ 래그돌 과장 정도 (포물선 높이·회전·스쿼시·별 크기·탈것 기울임 배율!)
-      ragdollStrength: 1.16,        // 래그돌 날아가는 세기 배율
-      ragdollThrowSpeed: 6.2,       // 옆/뒤로 톡! 튕겨 데굴 구르는 수평 속도 (카메라 시야 안에서 잘 보이게!)
-      ragdollUpVel: 10.6,           // 포물선 뿅! 높게 튀어오르는 초기 수직 속도 (만화처럼 체공!)
-      ragdollGravity: 15.2,         // 카툰 저중력 (공중 체공 + 2~3번 통통 바운스가 눈에 또렷이 읽힘!)
-      ragdollBounce: 0.56,          // 바닥 통통 튕김 탄성
-      fallDurationSec: 1.65,        // ★ 넘어짐·데굴 지속시간 (기존 0.78s → 1.65s, 웃긴 순간이 확 보임!)
-      climbBackDurationSec: 1.15,   // ★ 기어올라 "벌떡!" 복귀 지속시간 (기존 0.54s → 1.15s, 2단계 연출!)
-      keepSpeedRatio: 0.42,         // 떨어졌을 때 탈것 속도 유지율 (카메라 안에서 여유롭게 보임, 멈춤/게임오버 금지!)
-      climbSpeedRatio: 0.72,        // 다시 기어오르는 중 탈것 속도 유지율
-      cooldownSec: 5.5,             // 연속 떨어짐 방지 쿨다운 (짜증 방지)
-      dizzyStarsEnabled: true,      // 뱅글뱅글 3D 황금 별 연출 ON/OFF
-      dizzyDurationSec: 2.1,        // 다시 탄 뒤 어지러움 별 유지 시간
-      panicWobbleEnabled: true,     // 크게 기우뚱할 때 "어어어~" 당황 땀방울 + 흔들림 ON/OFF
-      panicAngleRatio: 0.66,        // 뒤집힘 임계각의 66% 도달 시 "어어어~" 반응
-      soundsEnabled: true,          // 우당탕 / 에구 / 어어어 / 뿅 웃긴 사운드 ON/OFF
-      fallCallouts: ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵", "앗! 꽈당~ 통통! 🤪", "아이쿠야! 뱅글뱅글! ⭐"],
-      panicCallouts: ["어어어~ 기우뚱! 💦", "위태위태~ 😝", "어어~ 잡아야 해! 🌀"],
+      ragdollStrength: 1.16,
+      ragdollThrowSpeed: 6.2,
+      ragdollUpVel: 10.6,
+      ragdollGravity: 15.2,
+      ragdollBounce: 0.56,
+      fallDurationSec: 1.65,        // ★ 넘어짐·데굴 지속시간 (눈에 또렷이 읽힘!)
+      climbBackDurationSec: 1.15,   // ★ 기어올라 "벌떡!" 복귀 지속시간
+      keepSpeedRatio: 0.44,
+      climbSpeedRatio: 0.74,
+      cooldownSec: 5.5,
+      dizzyStarsEnabled: true,
+      dizzyDurationSec: 2.1,
+      panicWobbleEnabled: true,
+      panicAngleRatio: 0.68,
+      soundsEnabled: true,
+      fallCallouts: ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵", "앗! 꽈당~ 통통! 🤪"],
+      panicCallouts: ["어어어~ 너무 꺾었다! 기우뚱! 💦", "위태위태~ 중심 잡아! 🌀"],
       recoverCallouts: ["영차! 벌떡! 다시 탑승! 뿅! ✨", "벌떡! 계속 달려! 💪", "으쌰으쌰 올라탔다! 뿅! 🎈"],
     },
 
@@ -423,14 +431,14 @@
       racerBumpRadius: 2.05,
     },
 
-    // ===== 4. ★ 전방 도로·커브 가시성 최우선 체이스 카메라 (거리/높이/각도/FOV Config 노출!) =====
+    // ===== 4. ★ 전방 도로·커브·라이벌 시야 최우선 체이스 카메라 (거리/높이/각도/FOV Config 노출!) =====
     camera: {
-      followDistance: 9.4,          // 카트 뒤 거리 (기존 7.4 → 9.4: 몰입감 유지 + 앞 도로·커브 시원하게!)
-      height: 5.55,                 // 카메라 높이 (기존 3.68 → 5.55: 꼬룡이 머리 위로 앞 코스가 쭉 보임!)
-      lookAheadDist: 22.0,          // 전방 주시 거리 (다가오는 커브·아이템 박스·라이벌 미리 파악!)
-      lookHeight: 1.40,             // 주시 높이 (살짝 내려다보는 마리오카트 구도로 카트가 하단 1/3에 안착!)
-      pitchOffsetDeg: -2.0,         // 카메라 각도(피치) 미세 보정 (음수=앞 도로 더 넓게 / 양수=하늘 더 많이)
-      fov: 64,                      // 시야각 (왜곡 없이 전방 커브 또렷!)
+      followDistance: 9.2,          // 카트 뒤 거리 (라이벌·앞 도로·커브 한눈에!)
+      height: 5.25,                 // 카메라 높이 (꼬룡이 머리 위로 전방 코스가 쭉 펼쳐짐!)
+      lookAheadDist: 23.0,          // 전방 주시 거리 (다가오는 커브·아이템 박스·라이벌 미리 파악!)
+      lookHeight: 1.55,             // 주시 높이 (마리오카트 황금 구도)
+      pitchOffsetDeg: -1.5,         // 카메라 각도(피치) 미세 보정
+      fov: 65,                      // 시원한 레이싱 시야각
       driftDistAdd: 0.70,
       driftFovAdd: 3.5,
       boostDistAdd: 1.30,
