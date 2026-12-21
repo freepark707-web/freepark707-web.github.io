@@ -896,8 +896,12 @@
 
     resize() {
       if (!this.ready) return;
-      const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
-      const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+      const vv = window.visualViewport;
+      const rawW = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || this.canvas.clientWidth || 844));
+      const rawH = Math.max(200, Math.round((vv && vv.height) || window.innerHeight || this.canvas.clientHeight || 390));
+      const rotated = document.documentElement.classList.contains("is-rotated-landscape");
+      const w = rotated ? Math.max(rawW, rawH) : rawW;
+      const h = rotated ? Math.min(rawW, rawH) : rawH;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);

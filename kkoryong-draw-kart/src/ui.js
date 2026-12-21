@@ -45,6 +45,8 @@
 
   const btnMute = document.getElementById("btn-mute");
   const btnRedraw = document.getElementById("btn-redraw");
+  const btnRotateLobby = document.getElementById("btn-rotate-lobby");
+  const btnRotateHud = document.getElementById("btn-rotate-hud");
   const btnLeft = document.getElementById("btn-left");
   const btnRight = document.getElementById("btn-right");
   const btnDrift = document.getElementById("btn-drift");
@@ -270,6 +272,15 @@
     const rect = drawPad.getBoundingClientRect();
     const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
     const cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    if (isRotatedLandscape()) {
+      // 90° 시계방향 회전 상태: 로컬 +X = 화면 아래(+cy), 로컬 +Y = 화면 왼쪽(rect.right - cx)
+      const u = (cy - rect.top) / Math.max(1, rect.height);
+      const v = (rect.right - cx) / Math.max(1, rect.width);
+      return {
+        x: Math.max(0, Math.min(drawPad.width, u * drawPad.width)),
+        y: Math.max(0, Math.min(drawPad.height, v * drawPad.height)),
+      };
+    }
     return {
       x: ((cx - rect.left) / Math.max(1, rect.width)) * drawPad.width,
       y: ((cy - rect.top) / Math.max(1, rect.height)) * drawPad.height,
@@ -307,9 +318,13 @@
     SFX.shapeReady();
   }
 
-  drawPad.addEventListener("pointerdown", onPadDown);
+  drawPad.addEventListener("pointerdown", (ev) => {
+    try { if (typeof drawPad.setPointerCapture === "function") drawPad.setPointerCapture(ev.pointerId); } catch (_err) {}
+    onPadDown(ev);
+  });
   window.addEventListener("pointermove", onPadMove);
   window.addEventListener("pointerup", onPadUp);
+  window.addEventListener("pointercancel", onPadUp);
 
   btnClearDraw.addEventListener("click", () => {
     drawnStrokes = [];
@@ -382,7 +397,108 @@
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") engine.input.drift = false;
   });
 
-  window.addEventListener("resize", () => engine.renderer3d.resize());
+  // ===== 📱 아이폰 가로모드 · 세로잠금/인앱브라우저 90° 자동 회전 · visualViewport 동기화 =====
+  let forcedLandscape = false;
+  let userChosePortrait = false;
+
+  function isIosDevice() {
+    const ua = navigator.userAgent || "";
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+  function isInAppBrowser() {
+    const ua = navigator.userAgent || "";
+    if (/Zalo|KAKAOTALK|NAVER|Line\/|FBAN|FBAV|Instagram|Slack|MicroMessenger/i.test(ua)) return true;
+    if (isIosDevice() && !/Safari\//i.test(ua)) return true;
+    return false;
+  }
+  function isRotatedLandscape() {
+    return document.documentElement.classList.contains("is-rotated-landscape");
+  }
+  function syncRotateUi() {
+    const rotated = isRotatedLandscape();
+    if (btnRotateLobby) {
+      btnRotateLobby.textContent = rotated ? "📱 세로" : "🔄 가로";
+      btnRotateLobby.classList.toggle("is-active", rotated);
+    }
+    if (btnRotateHud) {
+      btnRotateHud.textContent = rotated ? "📱" : "🔄";
+      btnRotateHud.classList.toggle("is-active", rotated);
+    }
+  }
+  function syncViewportMetrics() {
+    const vv = window.visualViewport;
+    const rawW = Math.max(240, Math.round((vv && vv.width) || window.innerWidth || 390));
+    const rawH = Math.max(200, Math.round((vv && vv.height) || window.innerHeight || 844));
+
+    // 아이폰 Safari(세로잠금 포함) / Zalo·카톡·슬랙 인앱 브라우저에서 세로 진입 시 자동으로 90° 가로 와이드 전환!
+    // 사용자가 아이폰을 실제로 가로로 눕혀 rawW > rawH가 되면 shouldRotate=false가 되어 이중 회전 0%!
+    if (rawH > rawW && !forcedLandscape && !userChosePortrait && (isIosDevice() || isInAppBrowser())) {
+      forcedLandscape = true;
+    }
+
+    const shouldRotate = forcedLandscape && rawH > rawW;
+    const w = shouldRotate ? rawH : rawW;
+    const h = shouldRotate ? rawW : rawH;
+    const isCompactLandscape = w > h && h <= 500;
+
+    document.documentElement.style.setProperty("--raw-w", `${rawW}px`);
+    document.documentElement.style.setProperty("--raw-h", `${rawH}px`);
+    document.documentElement.style.setProperty("--app-w", `${w}px`);
+    document.documentElement.style.setProperty("--app-h", `${h}px`);
+    document.documentElement.classList.toggle("is-rotated-landscape", shouldRotate);
+    document.documentElement.classList.toggle("is-compact-landscape", isCompactLandscape);
+
+    syncRotateUi();
+    if (window.scrollX !== 0 || window.scrollY !== 0) {
+      try { window.scrollTo(0, 0); } catch (_err) {}
+    }
+    if (engine && engine.renderer3d) engine.renderer3d.resize();
+  }
+  function toggleRotateLandscape(forceVal) {
+    const next = typeof forceVal === "boolean" ? forceVal : !forcedLandscape;
+    forcedLandscape = next;
+    userChosePortrait = !next;
+    syncViewportMetrics();
+    return isRotatedLandscape();
+  }
+
+  if (btnRotateLobby) {
+    btnRotateLobby.addEventListener("click", () => {
+      SFX.unlock();
+      toggleRotateLandscape();
+    });
+  }
+  if (btnRotateHud) {
+    btnRotateHud.addEventListener("click", () => {
+      SFX.unlock();
+      toggleRotateLandscape();
+    });
+  }
+
+  // 폰을 가로로 눕힐 때(세로 잠금 상태여도 기울기 센서로 가로모드 자동 복귀)
+  if (typeof window.DeviceOrientationEvent !== "undefined") {
+    window.addEventListener("deviceorientation", (ev) => {
+      if (typeof ev.gamma !== "number") return;
+      const rawW = window.innerWidth || 390;
+      const rawH = window.innerHeight || 844;
+      if (rawH > rawW && !forcedLandscape && Math.abs(ev.gamma) > 48) {
+        toggleRotateLandscape(true);
+      }
+    }, { passive: true });
+  }
+
+  window.addEventListener("resize", syncViewportMetrics);
+  window.addEventListener("orientationchange", () => {
+    syncViewportMetrics();
+    setTimeout(syncViewportMetrics, 140);
+    setTimeout(syncViewportMetrics, 380);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncViewportMetrics);
+    window.visualViewport.addEventListener("scroll", syncViewportMetrics);
+  }
+  // 초기 화면 크기·회전 상태 즉시 적용
+  syncViewportMetrics();
 
   // 초기 화면 구성 (저장된 선택·난이도·환경·그래픽 품질 동기화)
   renderRacerSelector();
@@ -393,6 +509,9 @@
   window.KKORYONG_DRAW_KART = {
     engine,
     applyPreset,
+    syncViewportMetrics,
+    toggleRotateLandscape,
+    isRotatedLandscape,
     setEnvironment: (preset) => { engine.setEnvironmentPreset(preset); syncHeaderToggles(); },
     setLowSpecMode: (on) => { engine.setLowSpecMode(on); syncHeaderToggles(); },
     setGraphicsDetail: (level) => { engine.setGraphicsDetail(level); syncHeaderToggles(); },
