@@ -87,7 +87,15 @@
         : `${info.shapeIcon} ${info.shapeName}`;
       hudVehicleBadge.classList.toggle("is-swapped", !!info.swapFxOn);
       hudSpeed.textContent = String(info.speedKmh);
-      hudOffroad.hidden = !info.isOffroad;
+      if (info.inWater) {
+        hudOffroad.hidden = false;
+        hudOffroad.textContent = "🏊 어푸어푸 수영 중!";
+        hudOffroad.classList.add("is-water");
+      } else {
+        hudOffroad.hidden = !info.isOffroad;
+        hudOffroad.textContent = "🌿 이탈 감속";
+        hudOffroad.classList.remove("is-water");
+      }
       hudShield.hidden = !info.shieldOn;
       if (hudComic) {
         if (info.swapFxOn) {

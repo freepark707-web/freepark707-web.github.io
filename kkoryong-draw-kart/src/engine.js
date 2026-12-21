@@ -209,6 +209,11 @@
         swapFxTimer: 0,
         lastSwapAt: -999,
         swapCount: 0,
+        inWater: false,
+        swimTimer: 0,
+        swimPaddleCd: 0,
+        waterExitGrace: 0,
+        swimCount: 0,
 
         x: sp.x + sp.rx * latOffset,
         z: sp.z + sp.rz * latOffset,
@@ -698,6 +703,7 @@
       if (r.panicCd > 0) r.panicCd = Math.max(0, r.panicCd - dtSec);
       if (r.landSquashTimer > 0) r.landSquashTimer = Math.max(0, r.landSquashTimer - dtSec);
       if (r.swapFxTimer > 0) r.swapFxTimer = Math.max(0, r.swapFxTimer - dtSec);
+      if (r.waterExitGrace > 0) r.waterExitGrace = Math.max(0, r.waterExitGrace - dtSec);
       if (r.itemRollingTimer > 0) r.itemRollingTimer = Math.max(0, r.itemRollingTimer - dtSec);
 
       // ★ 래그돌 떨어짐(느리고 또렷하게!) → 스스로 기어올라 "벌떡!" 재탑승 상태머신!
@@ -1138,14 +1144,32 @@
         targetSlip = shapedSteer * 0.08 + Math.sin(r.wobblePhase) * (Number(sc.waddleSwayX) || 0) * 0.08 * speedNorm;
       }
 
-      // ★ 벽 없는 코스: 도로에서 멀어지면 부드럽게 곡선 안내 (하드 충돌/정지 0%!)
+      // ★ 벽 없는 코스 + [V13] 호안끼엠 호수 풍덩·수영 탈출 유도!
+      const lakeCfg = drv.lakeSwim || {};
+      const lakeActive = lakeCfg.enabled !== false && (!this.cfg.environment || this.cfg.environment.lakeEnabled !== false)
+        && this.track.lakePoly && this.track.lakePoly.length >= 3;
       const softStart = offCfg.softReturnStartOffset || 14.0;
-      if (absLat > softStart) {
-        const overRatio = clamp((absLat - softStart) / Math.max(3, (offCfg.maxRoamOffset || 22.5) - softStart), 0, 1);
-        const inwardPt = this.track.sampleAtT(r.trackT + 0.026);
-        const backYaw = Math.atan2(inwardPt.x - r.x, inwardPt.z - r.z);
-        const backDiff = normalizeAngle(backYaw - r.yaw);
-        targetTurn += clamp(backDiff * 2.0, -1.65, 1.65) * (offCfg.softReturnTurnRate || 1.35) * overRatio;
+      if (r.inWater) {
+        // 🏊 물속: 플레이어가 ◀/▶로 자유롭게 방향을 틀어 나올 수 있고, 조향 안 하거나 오래 있으면 부드럽게 육지로 유도!
+        const swimTurnMult = Number(lakeCfg.swimTurnMult) || 1.28;
+        targetTurn *= swimTurnMult;
+        const shorePt = proj.point;
+        const toShoreYaw = Math.atan2(shorePt.x - r.x, shorePt.z - r.z);
+        const shoreDiff = normalizeAngle(toShoreYaw - r.yaw);
+        const maxSwimSec = Number(lakeCfg.maxSwimSec) || 5.5;
+        const autoAssist = typeof lakeCfg.autoShoreAssist === "number" ? lakeCfg.autoShoreAssist : 0.58;
+        const urgency = r.swimTimer >= maxSwimSec * 0.65 ? 1.85 : (!r.isPlayer ? 1.75 : (hasSteerInput ? 0.18 : 1.0));
+        targetTurn += clamp(shoreDiff * 2.2, -1.9, 1.9) * autoAssist * urgency;
+      } else if (absLat > softStart) {
+        // 오른쪽(구시가지 건물 쪽)은 부드럽게 도로로 안내, 왼쪽(호수 쪽)은 호수 입수 가능하도록 안내 대폭 완화!
+        const goingToLake = lakeActive && r.lateral < 0;
+        if (!goingToLake) {
+          const overRatio = clamp((absLat - softStart) / Math.max(3, (offCfg.maxRoamOffset || 22.5) - softStart), 0, 1);
+          const inwardPt = this.track.sampleAtT(r.trackT + 0.026);
+          const backYaw = Math.atan2(inwardPt.x - r.x, inwardPt.z - r.z);
+          const backDiff = normalizeAngle(backYaw - r.yaw);
+          targetTurn += clamp(backDiff * 2.0, -1.65, 1.65) * (offCfg.softReturnTurnRate || 1.35) * overRatio;
+        }
       }
 
       // 프레임 독립 각속도 댐핑 → 순간이동 스냅 0%, 부드러운 곡선 주행!
@@ -1188,7 +1212,13 @@
         }
       }
 
-      if (r.isOffroad) {
+      if (r.inWater) {
+        // 🏊 호수 수영 페널티 속도 (확실한 시간 손해! 단 maxSwimSec 초과 시 해안 추진으로 절대 갇히지 않음)
+        const swimMult = typeof lakeCfg.swimSpeedMult === "number" ? lakeCfg.swimSpeedMult : 0.44;
+        const maxSwimSec = Number(lakeCfg.maxSwimSec) || 5.5;
+        const escapeBoost = r.swimTimer >= maxSwimSec ? 1.45 : 1.0;
+        targetSpeed *= clamp(swimMult * escapeBoost, 0.25, 0.78);
+      } else if (r.isOffroad) {
         const resist = clamp(sc.offroadResist || 0.06, 0, 0.25);
         const baseGrass = absLat > this.track.halfWidth + 6.5
           ? (offCfg.farGrassSpeedMult || 0.62)
@@ -1227,13 +1257,68 @@
       r.z += (fwdZ * r.speed + fwdX * lateralSlideVel) * dtSec;
       r.wheelSpin += r.speed * dtSec * 0.65;
 
-      // 건물·호수 진입만 막는 소프트 범위 제한 (속도 0 절대 금지!)
-      const maxRoam = offCfg.maxRoamOffset || 22.0;
+      // 건물 쪽은 maxRoamOffset, 호수 쪽은 maxLakeRoamOffset까지 허용해 실제로 호수에 풍덩 입수 가능!
+      const maxRightRoam = offCfg.maxRoamOffset || 22.5;
+      const maxLeftRoam = lakeActive ? (Number(lakeCfg.maxLakeRoamOffset) || 62.0) : maxRightRoam;
       const postProj = this.track.projectPoint(r.x, r.z, r.trackIdx);
-      if (Math.abs(postProj.lateral) > maxRoam) {
-        const clampedLat = Math.sign(postProj.lateral) * maxRoam;
-        r.x = postProj.point.x + postProj.point.rx * clampedLat;
-        r.z = postProj.point.z + postProj.point.rz * clampedLat;
+      if (postProj.lateral > maxRightRoam) {
+        r.x = postProj.point.x + postProj.point.rx * maxRightRoam;
+        r.z = postProj.point.z + postProj.point.rz * maxRightRoam;
+      } else if (postProj.lateral < -maxLeftRoam) {
+        r.x = postProj.point.x - postProj.point.rx * maxLeftRoam;
+        r.z = postProj.point.z - postProj.point.rz * maxLeftRoam;
+      }
+
+      // 🌊 [V13] 호안끼엠 호수 풍덩 입수 · 어푸어푸 수영 · 육지 탈출 상태 전이!
+      if (lakeActive && !r.finished) {
+        const nowInLake = this.track.isPointInLake(r.x, r.z);
+        if (!r.inWater && nowInLake && r.waterExitGrace <= 0) {
+          r.inWater = true;
+          r.swimTimer = 0;
+          r.swimPaddleCd = 0.22;
+          r.swimCount = (r.swimCount || 0) + 1;
+          r.drifting = false;
+          r.driftDir = 0;
+          r.driftGauge = 0;
+          r.boostTimer = 0;
+          r.speed *= 0.45;
+          if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+            this.renderer3d.spawnDustBurst(r.x, 0.35, r.z, "#38bdf8", 8);
+            this.renderer3d.spawnDustBurst(r.x, 0.55, r.z, "#ffffff", 6);
+          }
+          if (r.isPlayer) {
+            if (typeof this.sfx.waterSplash === "function") this.sfx.waterSplash();
+            const sLines = lakeCfg.splashCallouts || ["💦 풍덩!! 호수에 빠졌다! 어푸어푸 수영해서 나오자! 🏊"];
+            this.showCallout(sLines[Math.floor(Math.random() * sLines.length)], 2.2);
+          }
+        } else if (r.inWater && nowInLake) {
+          r.swimTimer += dtSec;
+          r.swimPaddleCd -= dtSec;
+          if (r.swimPaddleCd <= 0) {
+            r.swimPaddleCd = Number(lakeCfg.paddleIntervalSec) || 0.52;
+            if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+              this.renderer3d.spawnDustBurst(r.x, 0.20, r.z, "#e0f2fe", 4);
+            }
+            if (r.isPlayer && typeof this.sfx.waterPaddle === "function") this.sfx.waterPaddle();
+          }
+        } else if (r.inWater && !nowInLake) {
+          r.inWater = false;
+          r.swimTimer = 0;
+          r.waterExitGrace = Number(lakeCfg.reenterGraceSec) || 1.4;
+          r.driftHopVel = Math.max(r.driftHopVel, 5.4);
+          r.landSquashTimer = 0.32;
+          if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+            this.renderer3d.spawnDustBurst(r.x, 0.85, r.z, "#bae6fd", 9);
+          }
+          if (r.isPlayer) {
+            if (typeof this.sfx.waterExit === "function") this.sfx.waterExit();
+            const eLines = lakeCfg.exitCallouts || ["🌊 푸하! 육지 탈출! 물 털고 다시 달려!! 💪"];
+            this.showCallout(eLines[Math.floor(Math.random() * eLines.length)], 1.6);
+          }
+        }
+      } else if (r.inWater) {
+        r.inWater = false;
+        r.swimTimer = 0;
       }
 
       // 7) 랩 & 진행률 (절반 이상 주행 후 결승선 통과 시에만 랩 증가 — 출발선 오판 0%!)
@@ -1455,6 +1540,9 @@
         totalLaps: this.cfg.race.laps,
         speedKmh: Math.round(pl.speed * (this.cfg.driving.speedDisplayMult || 2.2)),
         isOffroad: pl.isOffroad,
+        inWater: !!pl.inWater,
+        swimTimer: Number((pl.swimTimer || 0).toFixed(2)),
+        swimCount: pl.swimCount || 0,
         fallState: pl.fallState,
         isDizzy: pl.dizzyTimer > 0,
         swapFxOn: pl.swapFxTimer > 0,
@@ -1521,6 +1609,9 @@
           bouncePattern: (pl.shapeCfg && pl.shapeCfg.bouncePattern) || "smooth",
           lateral: Number(pl.lateral.toFixed(2)),
           isOffroad: pl.isOffroad,
+          inWater: !!pl.inWater,
+          swimTimer: Number((pl.swimTimer || 0).toFixed(2)),
+          swimCount: pl.swimCount || 0,
           fallState: pl.fallState,
           fallTimer: Number(pl.fallTimer.toFixed(2)),
           climbTimer: Number(pl.climbTimer.toFixed(2)),

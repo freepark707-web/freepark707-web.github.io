@@ -2196,6 +2196,19 @@
       shieldMesh.visible = false;
       bodyGroup.add(shieldMesh);
 
+      // 🌊 [V13] 호수 수영 물결 링 2중 파문 (물속에 빠졌을 때만 찰랑찰랑 퍼짐!)
+      const waterRippleGroup = new THREE.Group();
+      waterRippleGroup.position.set(0, 0.05, 0);
+      waterRippleGroup.visible = false;
+      const ripMatA = new THREE.MeshBasicMaterial({ color: "#e0f2fe", transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+      const ripMatB = new THREE.MeshBasicMaterial({ color: "#38bdf8", transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
+      const ripA = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.25, 24), ripMatA);
+      ripA.rotation.x = -Math.PI * 0.5;
+      const ripB = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.75, 24), ripMatB);
+      ripB.rotation.x = -Math.PI * 0.5;
+      waterRippleGroup.add(ripA, ripB);
+      root.add(waterRippleGroup);
+
       this.scene.add(root);
       rig = {
         root,
@@ -2219,6 +2232,9 @@
         panicGroup,
         shieldMesh,
         flameMesh,
+        waterRippleGroup,
+        ripA,
+        ripB,
         drawSignature: racer.drawSignature,
       };
       this.racerRigs.set(racer.id, rig);
@@ -2428,35 +2444,56 @@
         rig.bodyGroup.position.x = swayX;
         rig.bodyGroup.scale.set(bodySqXZ, bodySqY, bodySqXZ);
 
-        // ★ [수정 1 + V11] 실제 3D 정점 기반 정밀 접지 클램프 (동그라미 바퀴는 퉁퉁 0% 유리처럼 매끈하게, 모든 모양 바닥 관통 0%!)
-        const rx = rig.bodyGroup.rotation.x;
-        const ry = rig.bodyGroup.rotation.y;
-        const rz = rig.bodyGroup.rotation.z;
-        const axleH = 1.08 + (rig.liftDelta || 0);
-        const th = rig.trackHalf || 1.54;
-        const wRad = (rig.wheelRadius || 1.46) * wheelStretchY * Math.max(1.0, bodySqY);
-        const gY = typeof suspCfg.groundY === "number" ? suspCfg.groundY : 0.04;
-        const y1 = axleH * Math.cos(rx);
-        const z1 = axleH * Math.sin(rx);
-        const x2L = -th * Math.cos(ry) + z1 * Math.sin(ry);
-        const x2R = th * Math.cos(ry) + z1 * Math.sin(ry);
-        const y3L = x2L * Math.sin(rz) + y1 * Math.cos(rz);
-        const y3R = x2R * Math.sin(rz) + y1 * Math.cos(rz);
-        const minClearanceY = Math.max(0, gY - (Math.min(y3L, y3R) - wRad));
-        const isSmoothWheel = r.shapeCfg && r.shapeCfg.bouncePattern === "smooth";
-        const clampedHopY = isSmoothWheel && r.fallState === "riding"
-          ? Math.min(maxBounceH, Math.max(0, r.driftHopY * bounceScale))
-          : Math.min(maxBounceH, Math.max(0, (r.hopY + r.driftHopY) * bounceScale));
-        let bodyY = Math.max(minClearanceY, clampedHopY);
-        rig.bodyGroup.position.y = bodyY;
-        rig.root.updateMatrixWorld(true);
-        const minWL = this._getWheelActualMinY(rig.wheelGroupL);
-        const minWR = this._getWheelActualMinY(rig.wheelGroupR);
-        const actualMinY = Math.min(minWL, minWR);
-        if (actualMinY < gY) {
-          const rootScale = rig.root.scale.y || 1.0;
-          bodyY += (gY - actualMinY) / rootScale;
+        // ★ [수정 1 + V11 + V13] 육지에서는 정점 기반 정밀 접지 클램프(0% 관통, 동그라미 무진동!), 호수에서는 물속 반잠수 출렁출렁!
+        let bodyY = 0;
+        if (r.inWater) {
+          const lakeCfg = (this.cfg.driving && this.cfg.driving.lakeSwim) || {};
+          const sinkY = typeof lakeCfg.waterSinkY === "number" ? lakeCfg.waterSinkY : -0.72;
+          bodyY = sinkY + Math.sin(now * 5.6 + r.wobblePhase) * 0.14;
           rig.bodyGroup.position.y = bodyY;
+          rig.bodyGroup.rotation.z = Math.sin(now * 6.5) * 0.22;
+          rig.bodyGroup.rotation.x = Math.cos(now * 5.2) * 0.12;
+        } else {
+          const rx = rig.bodyGroup.rotation.x;
+          const ry = rig.bodyGroup.rotation.y;
+          const rz = rig.bodyGroup.rotation.z;
+          const axleH = 1.08 + (rig.liftDelta || 0);
+          const th = rig.trackHalf || 1.54;
+          const wRad = (rig.wheelRadius || 1.46) * wheelStretchY * Math.max(1.0, bodySqY);
+          const gY = typeof suspCfg.groundY === "number" ? suspCfg.groundY : 0.04;
+          const y1 = axleH * Math.cos(rx);
+          const z1 = axleH * Math.sin(rx);
+          const x2L = -th * Math.cos(ry) + z1 * Math.sin(ry);
+          const x2R = th * Math.cos(ry) + z1 * Math.sin(ry);
+          const y3L = x2L * Math.sin(rz) + y1 * Math.cos(rz);
+          const y3R = x2R * Math.sin(rz) + y1 * Math.cos(rz);
+          const minClearanceY = Math.max(0, gY - (Math.min(y3L, y3R) - wRad));
+          const isSmoothWheel = r.shapeCfg && r.shapeCfg.bouncePattern === "smooth";
+          const clampedHopY = isSmoothWheel && r.fallState === "riding"
+            ? Math.min(maxBounceH, Math.max(0, r.driftHopY * bounceScale))
+            : Math.min(maxBounceH, Math.max(0, (r.hopY + r.driftHopY) * bounceScale));
+          bodyY = Math.max(minClearanceY, clampedHopY);
+          rig.bodyGroup.position.y = bodyY;
+          rig.root.updateMatrixWorld(true);
+          const minWL = this._getWheelActualMinY(rig.wheelGroupL);
+          const minWR = this._getWheelActualMinY(rig.wheelGroupR);
+          const actualMinY = Math.min(minWL, minWR);
+          if (actualMinY < gY) {
+            const rootScale = rig.root.scale.y || 1.0;
+            bodyY += (gY - actualMinY) / rootScale;
+            rig.bodyGroup.position.y = bodyY;
+          }
+        }
+        if (rig.waterRippleGroup) {
+          rig.waterRippleGroup.visible = !!r.inWater;
+          if (r.inWater) {
+            const pA = (now * 1.45) % 1.0;
+            const pB = (now * 1.45 + 0.5) % 1.0;
+            rig.ripA.scale.setScalar(0.75 + pA * 0.85);
+            rig.ripA.material.opacity = (1 - pA) * 0.82;
+            rig.ripB.scale.setScalar(0.75 + pB * 0.85);
+            rig.ripB.material.opacity = (1 - pB) * 0.72;
+          }
         }
         const hopY = bodyY + (rig.liftDelta || 0);
 
@@ -2547,6 +2584,17 @@
           rig.drvOutMat.rotation = rot;
           rig.drvSprite.scale.set(drvS * sx, drvS * 1.06 * sy, 1);
           rig.drvOutlineSprite.scale.set(drvS * sx * oS, drvS * 1.06 * sy * oS, 1);
+        } else if (r.inWater) {
+          // 🏊 어푸어푸 수영 모션! 꼬룡이가 물 위로 얼굴·어깨를 내밀고 좌우로 신나게 헤엄침!
+          const swimStroke = Math.sin(now * 10.0);
+          const swimBob = Math.abs(Math.cos(now * 5.0)) * 0.24;
+          rig.driverGroup.position.set(seatX + swimStroke * 0.28, 0.72 + swimBob, seatZ + 0.15);
+          rig.drvMat.rotation = swimStroke * 0.30;
+          rig.drvOutMat.rotation = swimStroke * 0.30;
+          const sx = 1 + Math.abs(swimStroke) * 0.08;
+          const sy = 1 / Math.sqrt(sx);
+          rig.drvSprite.scale.set(drvS * sx, drvS * 1.02 * sy, 1);
+          rig.drvOutlineSprite.scale.set(drvS * sx * oS, drvS * 1.02 * sy * oS, 1);
         } else {
           const isSmoothWheel = r.shapeCfg && r.shapeCfg.bouncePattern === "smooth";
           const bobY = isSmoothWheel ? 0.0 : Math.abs(Math.sin(r.wobblePhase)) * 0.14;

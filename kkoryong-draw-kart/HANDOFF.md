@@ -1,8 +1,20 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V10 완료 (충돌·헤롱 시 "차 바꿔타기" 개그 추가 + V9 모양별 움직임 차별화 + 아이폰 가로모드 + V7 물리/충돌/AI & V5 깔끔한 비주얼 100% 유지 · 미커밋)**
-> 사전 백업: `_backups\pre_v10_kart_swap_comedy_20261221` (V9 백업), `_backups\pre_v9_shape_motion_profiles_20261221` (V8 백업)
+> 상태: **V13 완료 (호안끼엠 호수 풍덩·어푸어푸 수영 탈출 페널티 + V12 공정 AI 밸런스 + V11 동그라미 무진동 + V10 차 바꿔타기 + V9 모양별 움직임 + 아이폰 가로모드 · 로컬 미커밋)**
+> 사전 백업: `_backups\pre_v13_lake_swim_penalty_20261221` (V12 백업)
+
+---
+
+## 0-F. V11~V13 최신 고도화 내역 (`2026-12-21`)
+1. **V11 동그라미 바퀴 0.0000 완전 무진동 (`src/renderer3d.js`, `src/draw_classifier.js`, `src/config.js`)**:
+   - 회전 시 `Box3` 사각 팽창(`√2`)으로 동그라미가 4박자 퉁퉁 튀던 버그를 실제 3D 정점 최저 Y 계산(`_getWheelActualMinY`)으로 교체 + `wheel` 프리셋 36각 진원화(`bodyYRange: 0.0000`).
+2. **V12 공정 모양·AI 밸런스 (`src/engine.js`, `src/config.js`)**:
+   - AI의 느린 모양 강제 동그라미 속도 보정 치트를 제거해 AI도 자기 모양 실제 속도를 따르게 교정 + 양방향 러버밴딩 균형화.
+3. **V13 호안끼엠 호수 풍덩 & 어푸어푸 수영 탈출 페널티 (`config.driving.lakeSwim`, `src/track.js`, `src/engine.js`, `src/renderer3d.js`, `src/sfx.js`, `src/ui.js`)**:
+   - 호수 폴리곤 정밀 판정(`isPointInLake`) + 호수 쪽 진입 허용(`maxLakeRoamOffset: 62`).
+   - 호수 입수 시 풍덩 물보라·효과음(`waterSplash`) + 카트 반잠수 출렁임 + 2중 원형 물결 링 + 꼬룡이 어푸어푸 수영 모션 + 속도 페널티(`swimSpeedMult: 0.44`) + HUD `"🏊 어푸어푸 수영 중!"`.
+   - `◀/▶` 조종 및 `autoShoreAssist` + `maxSwimSec` 안전장치로 절대 호수에 갇히지 않고 육지 탈출 시 점프·물털기(`waterExit`)로 복귀!
 
 ---
 

@@ -132,6 +132,24 @@
       this._tone(587, 1175, 0.16, "sine", 0.16, 0.21);
       this._tone(1046, 1318, 0.12, "sine", 0.11, 0.34);
     }
+    waterSplash() {
+      // 💦 풍덩!! 큰 물보라 + 뽀글뽀글 입수 사운드
+      this._noise(0.32, 0.20, 0.00, 1200);
+      this._tone(240, 95, 0.18, "sine", 0.16, 0.00);
+      this._tone(320, 620, 0.10, "sine", 0.10, 0.14);
+      this._tone(440, 780, 0.10, "sine", 0.09, 0.23);
+    }
+    waterPaddle() {
+      // 🏊 어푸어푸 물장구 소리
+      this._noise(0.14, 0.10, 0.00, 1800);
+      this._tone(280, 460, 0.09, "sine", 0.08, 0.02);
+    }
+    waterExit() {
+      // 🌊 푸하! 육지 탈출 + 물 털고 점프 사운드
+      this._noise(0.16, 0.12, 0.00, 2200);
+      this._tone(360, 820, 0.15, "triangle", 0.14, 0.02);
+      this._tone(660, 1080, 0.14, "sine", 0.13, 0.11);
+    }
 
     tumble() { this.crashTumble(); }
     recoverHop() { this.pyongMount(); }

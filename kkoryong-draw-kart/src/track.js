@@ -264,6 +264,21 @@
         point: p,
       };
     }
+
+    // 🌊 호안끼엠 호수 폴리곤 내부 여부 (Ray-Casting O(V) 초고속 정밀 판정!)
+    isPointInLake(x, z) {
+      const poly = this.lakePoly;
+      if (!poly || poly.length < 3) return false;
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, zi = poly[i].z;
+        const xj = poly[j].x, zj = poly[j].z;
+        const intersect = ((zi > z) !== (zj > z))
+          && (x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
   }
 
   window.DrawKartTrack = DrawKartTrack;

@@ -563,6 +563,28 @@
         offroadWobbleMult: 1.35,       // 이탈 시 살짝 더 뒤뚱거리는 코믹 연출
       },
 
+      // ★ [V13] 호안끼엠 호수 풍덩 & 어푸어푸 수영 탈출 페널티 (100% Config 노출!)
+      lakeSwim: {
+        enabled: true,                 // 호수 빠짐 & 수영 탈출 ON/OFF
+        swimSpeedMult: 0.44,           // 물속 수영 속도 배율 (확실한 시간 손해 페널티!)
+        swimTurnMult: 1.28,            // 물속 방향 전환 민첩도 (육지로 쉽게 방향 전환!)
+        maxLakeRoamOffset: 62.0,       // 호수 쪽 진입 허용 폭 (호수 안으로 실제로 풍덩!)
+        autoShoreAssist: 0.58,         // 조향 안 해도 서서히 육지/도로 방향으로 유도 (갇힘 0%)
+        maxSwimSec: 5.5,               // 최대 수영 안전시간 (초과 시 자동 해안 추진으로 절대 안 갇힘!)
+        waterSinkY: -0.72,             // 카트가 호수 물속에 반쯤 잠기는 깊이
+        reenterGraceSec: 1.4,          // 육지 탈출 직후 재입수 방지 보호 시간
+        paddleIntervalSec: 0.52,       // 물장구 효과음 & 물보라 주기
+        splashCallouts: [
+          "💦 풍덩!! 호수에 빠졌다! 어푸어푸 수영해서 나오자! 🏊",
+          "🌊 첨벙!! 꼬룡이 수영 타임! 육지로 헤엄쳐! 🏊‍♂️",
+          "💦 아이쿠! 호안끼엠 호수 입수! 어푸어푸! 🐢",
+        ],
+        exitCallouts: [
+          "🌊 푸하! 육지 탈출! 물 털고 다시 달려!! 💪",
+          "✨ 어푸어푸 탈출 성공! 도로로 복귀!! 🚀",
+        ],
+      },
+
       drift: {
         enabled: true,
         minSpeedRatio: 0.38,
