@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>꼬룡이 그림레이스! — 그려서 뒤뚱 달리는 레이싱</title>
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+<div id="app-root" class="app-root">
+  <canvas id="race-canvas"></canvas>
+
+  <!-- ===== ✏️ 레이스 전 1회 탈것 그리기 스튜디오 (로비) ===== -->
+  <div id="draw-lobby" class="modal-backdrop">
+    <div class="lobby-card">
+      <div class="lobby-header">
+        <div>
+          <span class="lobby-tag">✏️ 1회 그리기 → 🛞 뒤뚱 레이싱 MVP · 벽 없는 포용적 코스</span>
+          <h1 class="lobby-title">꼬룡이 그림레이스!</h1>
+        </div>
+        <div class="diff-pills" id="diff-pills" role="group" aria-label="AI 난이도">
+          <button type="button" class="diff-btn" data-diff="easy">🐣 쉬움</button>
+          <button type="button" class="diff-btn is-active" data-diff="normal">🐥 보통</button>
+          <button type="button" class="diff-btn" data-diff="hard">🦖 어려움</button>
+        </div>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- 좌측: 꼬룡이 선택 + 내 탈것 성격 실시간 분석 카드 -->
+        <div class="lobby-left">
+          <div class="section-lbl">1️⃣ 함께 달릴 꼬룡이 선택</div>
+          <div id="racer-grid" class="racer-grid"></div>
+
+          <div class="section-lbl">✨ 내가 그린 탈것 성격 (실시간 분석)</div>
+          <div id="vehicle-card" class="vehicle-card">
+            <div class="vc-top">
+              <span id="vc-icon" class="vc-icon">🛞</span>
+              <div class="vc-head">
+                <div class="vc-name-row">
+                  <b id="vc-name">동그라미 바퀴</b>
+                  <span id="vc-badge" class="vc-badge">빠르고 안정!</span>
+                </div>
+                <div id="vc-desc" class="vc-desc">매끄럽게 쌩쌩 구르는 정석 스피드 탈것!</div>
+              </div>
+            </div>
+            <div class="vc-bars">
+              <div class="vc-bar-row"><span>⚡ 속도</span><div class="vc-track"><div id="bar-speed" class="vc-fill is-spd" style="width:95%"></div></div></div>
+              <div class="vc-bar-row"><span>🛡️ 안정</span><div class="vc-track"><div id="bar-stab" class="vc-fill is-stb" style="width:95%"></div></div></div>
+              <div class="vc-bar-row"><span>🤪 뒤뚱</span><div class="vc-track"><div id="bar-funny" class="vc-fill is-fun" style="width:30%"></div></div></div>
+            </div>
+            <div id="vc-quality" class="vc-quality">🎨 탈것 완성도: 85% (품질 보너스 적용!)</div>
+          </div>
+        </div>
+
+        <!-- 우측: 1회 그리기 캔버스 + 원터치 프리셋 + 출발 버튼 -->
+        <div class="lobby-right">
+          <div class="pad-head-row">
+            <span class="section-lbl">2️⃣ 바퀴·다리·스프링을 1회 그려보세요!</span>
+            <button id="btn-clear-draw" class="btn-mini-clear" type="button">🧽 지우기</button>
+          </div>
+          <div class="draw-pad-wrap">
+            <canvas id="draw-pad" width="240" height="180"></canvas>
+            <div id="draw-hint" class="draw-hint">손가락/마우스로 쓱~ 그려보세요!</div>
+          </div>
+          <div class="preset-row" id="preset-row">
+            <button type="button" class="preset-btn is-active" data-preset="wheel">🛞 바퀴</button>
+            <button type="button" class="preset-btn" data-preset="legs">🦵 다리</button>
+            <button type="button" class="preset-btn" data-preset="spring">🌀 스프링</button>
+            <button type="button" class="preset-btn" data-preset="star">⭐ 별</button>
+            <button type="button" class="preset-btn" data-preset="square">🔲 네모</button>
+            <button type="button" class="preset-btn" data-preset="chaos">💥 낙서</button>
+          </div>
+          <button id="btn-start-race" class="btn-start-race" type="button">🏁 이 탈것으로 레이스 출발!!</button>
+          <div class="ctrl-hint-line">조작: 자동 전진 · ◀ ▶ 좌우 조향 · 🎁 아이템 · (선택) 🔸 드리프트 부스트</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 🏎️ 인게임 레이스 HUD ===== -->
+  <div id="race-hud" class="race-hud" hidden>
+    <!-- 좌상단: 순위 · 랩 · 내 탈것 · 속도 -->
+    <div class="hud-top-left">
+      <div class="rank-pill"><span id="hud-rank">1</span><small id="hud-rank-total">/ 4위</small></div>
+      <div class="lap-box">
+        <div class="lap-row">
+          <span id="hud-lap">LAP 1/3</span>
+          <span id="hud-vehicle-badge" class="veh-pill">🛞 바퀴</span>
+        </div>
+        <div class="spd-row">
+          <b id="hud-speed">0</b> <small>km/h</small>
+          <span id="hud-offroad" class="offroad-tag" hidden>🌿 잔디 감속</span>
+          <span id="hud-shield" class="shield-tag" hidden>🫧 쉴드</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 상단 중앙: 카운트다운 & 웃긴 뒤뚱/아이템 콜아웃 -->
+    <div id="hud-countdown" class="hud-countdown" hidden>3</div>
+    <div id="hud-callout" class="hud-callout" hidden>앗! 꽈당~ 🤪</div>
+
+    <!-- 우상단: 미니맵 + 음소거 + 다시그리기 -->
+    <div class="hud-top-right">
+      <canvas id="minimap-canvas" width="96" height="96"></canvas>
+      <div class="hud-mini-btns">
+        <button id="btn-mute" class="mini-btn" type="button" title="사운드 켜기/끄기">🔊</button>
+        <button id="btn-redraw" class="mini-btn" type="button" title="다시 그리기">✏️</button>
+      </div>
+    </div>
+
+    <!-- 좌하단: 좌/우 조향 버튼 (자동 전진이라 액셀 버튼 없음!) -->
+    <div class="steer-cluster">
+      <button id="btn-left" class="ctrl-btn steer-btn" type="button" aria-label="좌회전">◀</button>
+      <button id="btn-right" class="ctrl-btn steer-btn" type="button" aria-label="우회전">▶</button>
+    </div>
+
+    <!-- 우하단: 아이템 버튼 + (선택) 드리프트 버튼 -->
+    <div class="action-cluster">
+      <div class="drift-wrap">
+        <div id="drift-gauge-track" class="drift-gauge-track" hidden>
+          <div id="drift-gauge-fill" class="drift-gauge-fill" style="width:0%"></div>
+        </div>
+        <button id="btn-drift" class="ctrl-btn drift-btn" type="button">
+          <span>🔥</span>
+          <small>드리프트</small>
+          <em>선택</em>
+        </button>
+      </div>
+      <button id="btn-item" class="ctrl-btn item-btn" type="button" aria-label="아이템 사용">
+        <span id="item-ico">🎁</span>
+        <small id="item-lbl">아이템</small>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== 🏆 레이스 피니시 결과 모달 ===== -->
+  <div id="finish-modal" class="modal-backdrop" hidden>
+    <div class="finish-card">
+      <div id="fin-badge" class="fin-badge">🏆 1등 우승!!</div>
+      <h2 id="fin-title" class="fin-title">꼬룡이 그림레이스 완주!</h2>
+      <div id="fin-list" class="fin-list"></div>
+      <div class="fin-actions">
+        <button id="btn-rematch" class="btn-start-race" type="button">🔄 같은 탈것으로 재경기!</button>
+        <button id="btn-new-draw" class="btn-sec" type="button">✏️ 새 탈것 그리기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/config.js?v=1"></script>
+<script src="src/draw_classifier.js?v=1"></script>
+<script src="src/sfx.js?v=1"></script>
+<script src="src/track.js?v=1"></script>
+<script src="src/renderer3d.js?v=1"></script>
+<script src="src/engine.js?v=1"></script>
+<script src="src/ui.js?v=1"></script>
+</body>
+</html>
