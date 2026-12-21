@@ -28,7 +28,9 @@
       this.roadWidth = trackCfg.roadWidth || 20.0;
       this.halfWidth = this.roadWidth * 0.5;
       this.shoulderWidth = trackCfg.shoulderWidth || 3.4;
-      this.maxWallOffset = this.halfWidth + this.shoulderWidth + 2.2;
+      const railOff = (trackCfg.guardrails && trackCfg.guardrails.railOffsetFromEdge) || 1.35;
+      // Match physical guardrail boundary cleanly so karts slide along the 3D rail instead of clipping into grass!
+      this.maxWallOffset = this.halfWidth + railOff;
 
       this.controlPts = trackCfg.waypoints.map((wp) => {
         const p = this.projectLatLon(wp.lat, wp.lon);

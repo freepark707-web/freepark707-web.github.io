@@ -1039,12 +1039,17 @@
         this._releaseDriftBoost(kart);
       }
 
-      // ===== ★ 수정 1B: 속도별 조향 + 최대 각속도(maxTurnRate) 상한 + 각속도 댐핑 =====
-      const maxTurnRate = Number(steerCfg.maxTurnRate) || phys.steerSpeed || 1.55;
-      const driftMaxTurn = Number(steerCfg.driftMaxTurnRate) || 1.95;
-      const turnSmooth = Number(steerCfg.turnRateSmoothing) || 8.5;
-      const lowSpdF = Number(steerCfg.lowSpeedSteerFactor) || 1.18;
-      const highSpdF = Number(steerCfg.highSpeedSteerFactor) || 0.72;
+      // ===== ★ 수정 1B: 비선형 조향 곡선 + 속도별 조향 + 최대 각속도(maxTurnRate) 상한 + 직진 미세 보조 =====
+      const maxTurnRate = Number(steerCfg.maxTurnRate) || phys.steerSpeed || 0.92;
+      const driftMaxTurn = Number(steerCfg.driftMaxTurnRate) || 1.38;
+      const turnSmooth = Number(steerCfg.turnRateSmoothing) || 5.2;
+      const steerExp = Number(steerCfg.steerExponent) || 1.65;
+      const lowSpdF = Number(steerCfg.lowSpeedSteerFactor) || 1.05;
+      const highSpdF = Number(steerCfg.highSpeedSteerFactor) || 0.52;
+      const straightAssist = Number(steerCfg.straightAssist) || 0.0;
+
+      // Non-linear response curve: tiny taps give ultra-gentle lane micro-adjustment; full hold carves smooth turns!
+      const shapedSteer = Math.sign(kart.steerSmoothed) * Math.pow(Math.abs(kart.steerSmoothed), steerExp);
 
       const spdNorm = clamp(Math.abs(kart.speed) / Math.max(1, maxSpeedBase), 0, 1);
       // Standing still barely turns; low speed is agile; high speed gently calms sensitivity to prevent spinout!
@@ -1059,8 +1064,8 @@
         // Base drift turn in driftDir, modulated smoothly by steerSmoothed (-1..+1)
         const align = kart.steerSmoothed * kart.driftDir; // +1 = deeper inside, -1 = countersteer wider
         const turnFactor = align >= 0
-          ? (0.36 + align * 0.50) * phys.driftSteerMult
-          : Math.max(0.04, (0.36 + align * 0.32)) * phys.driftSteerMult;
+          ? (0.40 + align * 0.52) * phys.driftSteerMult
+          : Math.max(0.05, (0.40 + align * 0.34)) * phys.driftSteerMult;
         const rawDriftRate = -kart.driftDir * driftMaxTurn * turnFactor * Math.min(1.22, 0.90 + driftCtrl * 0.10) * moveGate;
         targetYawRate = clamp(rawDriftRate, -driftMaxTurn, driftMaxTurn);
 
@@ -1069,15 +1074,26 @@
         lateralSlideVel = -kart.driftDir * kart.speed * slideFactor * 0.28;
         targetVisualSlip = -kart.driftDir * (phys.driftSlipAngleDeg * Math.PI / 180);
       } else {
-        const rawTurnRate = -kart.steerSmoothed * maxTurnRate * speedSteerSens * moveGate;
+        const rawTurnRate = -shapedSteer * maxTurnRate * speedSteerSens * moveGate;
         targetYawRate = clamp(rawTurnRate, -maxTurnRate, maxTurnRate);
-        targetVisualSlip = -kart.steerSmoothed * 0.10;
+        targetVisualSlip = -shapedSteer * 0.085;
       }
 
       // Frame-independent damping on angular velocity -> guaranteed smooth curves, zero instant snapping!
       const turnAlpha = 1 - Math.exp(-turnSmooth * dt);
       kart.turnRate += (targetYawRate - kart.turnRate) * turnAlpha;
-      const yawDelta = kart.turnRate * dt;
+      let yawDelta = kart.turnRate * dt;
+
+      // Gentle road alignment assist when player is NOT actively steering (keeps straight driving rock-steady!)
+      if (kart.isPlayer && !hasSteerInput && !kart.isDrifting && kart.spinTimer <= 0 && straightAssist > 0 && kart.speed > 10) {
+        const curPt = track.points[kart.trackIdx];
+        if (curPt) {
+          const roadErr = wrapAngle(curPt.yaw - kart.yaw);
+          if (Math.abs(roadErr) < 0.45) {
+            yawDelta += clamp(roadErr * straightAssist * 4.5, -0.35, 0.35) * dt;
+          }
+        }
+      }
 
       if (kart.spinTimer <= 0) {
         kart.yaw = wrapAngle(kart.yaw + yawDelta);
@@ -1113,17 +1129,21 @@
       kart.streetName = proj.point.street;
       kart.streetKo = proj.point.ko;
 
-      // Soft guardrail bounce if exceeding road + shoulder
+      // Soft guardrail slide & spark feedback when touching the 3D rail
       if (Math.abs(proj.lateral) > track.maxWallOffset) {
         const sign = Math.sign(proj.lateral);
         const clampedLat = sign * track.maxWallOffset;
         kart.x = proj.point.x + proj.point.rx * clampedLat;
         kart.z = proj.point.z + proj.point.rz * clampedLat;
         kart.lateral = clampedLat;
-        kart.speed *= (1 - phys.wallRestitution * 0.45);
-        // Gently nudge heading back along road so nobody gets stuck
+        kart.speed *= (1 - phys.wallRestitution * 0.32);
+        // Smoothly glide heading back along the guardrail direction
         const alignErr = wrapAngle(proj.point.yaw - kart.yaw);
-        kart.yaw = wrapAngle(kart.yaw + alignErr * 0.35);
+        kart.yaw = wrapAngle(kart.yaw + alignErr * 0.48);
+        kart.turnRate *= 0.4;
+        if (kart.speed > 12 && Math.random() < 0.45) {
+          this._spawnBurst(kart.x, 0.7, kart.z, "#fde047", 2);
+        }
       }
 
       // Lap tracking (must pass halfway mark before counting a full lap!)
