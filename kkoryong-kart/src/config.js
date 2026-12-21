@@ -29,17 +29,17 @@
       },
     },
 
-    // ===== 0-B. ★ 조향 스무딩 Config (차분한 직선 + 부드러운 커브 + 고속 안정성!) =====
+    // ===== 0-B. ★ 조향 반응성 & 드리프트 급커브 Config (평상=부드럽고 또렷 / 드리프트=타이트 급커브!) =====
     steering: {
-      interpSpeed: 2.8,            // 입력 보간 속도 (/s — 천천히 부드럽게 감김!)
-      returnSpeed: 5.2,            // 중앙 복귀 속도 (/s — 떼면 차분하게 직진 복귀!)
-      steerExponent: 1.65,         // 비선형 조향 곡선 (살짝 누르면 미세 보정, 길게 누르면 커브!)
-      maxTurnRate: 0.92,           // 일반 주행 최대 회전 각속도 상한 (rad/s ≈ 52°/s, 프레임 독립)
-      driftMaxTurnRate: 1.38,      // 드리프트 시 최대 회전 각속도 상한 (rad/s)
-      turnRateSmoothing: 5.2,      // 각속도 댐핑 스무딩 (/s — 좌우 휙휙 흔들림 방지)
-      lowSpeedSteerFactor: 1.05,   // 저속 조향 민첩도 계수
-      highSpeedSteerFactor: 0.52,  // 고속 조향 안정도 계수 (150km/h에서도 안정적 직진!)
-      straightAssist: 0.14,        // 직진 시 도로 정렬 미세 보조 (0 = 끄기, 0.1~0.25 = 편안함)
+      interpSpeed: 4.0,            // 입력 보간 속도 (/s — 스냅 없이 또렷하게 반응하는 중간 지점!)
+      returnSpeed: 6.4,            // 중앙 복귀 속도 (/s — 떼면 깔끔하게 직진 복귀)
+      steerExponent: 1.30,         // 비선형 조향 곡선 (살짝 누르면 부드럽고 또렷한 보정, 꾹 누르면 곡선 선회)
+      maxTurnRate: 1.18,           // 평상 주행 최대 회전 각속도 상한 (rad/s ≈ 67°/s — 완만한 코너 자연 주행)
+      driftMaxTurnRate: 2.15,      // ★ 드리프트 급커브 최대 회전 각속도 (rad/s ≈ 123°/s — 일반 고속 대비 ~2.8배 타이트!)
+      turnRateSmoothing: 7.0,      // 각속도 댐핑 스무딩 (/s — 뭉개짐 없이 부드러운 곡선)
+      lowSpeedSteerFactor: 1.12,   // 저속 조향 민첩도 계수
+      highSpeedSteerFactor: 0.64,  // 고속 조향 안정도 계수 (고속 직선 안정 + 완만한 코너 또렷)
+      straightAssist: 0.10,        // 직진 시 도로 정렬 미세 보조 (0 = 끄기)
     },
 
     // ===== 0-C. ★ 가속 커브 Config (정지→최고속 약 2.5~3.0초 서서히 증가!) =====
@@ -72,23 +72,23 @@
       brakeDecel: 42.0,            // 감속/역가속
       maxSpeed: 50.0,              // acceleration.maxSpeed 미지정 시 하위 호환 기본값
       speedDisplayMult: 3.0,       // 내부 속도 → km/h 표시 환산 배율
-      steerSpeed: 1.55,            // steering.maxTurnRate와 연동
-      steerResponse: 5.2,          // steering.interpSpeed와 연동
+      steerSpeed: 1.18,            // steering.maxTurnRate와 연동
+      steerResponse: 4.0,          // steering.interpSpeed와 연동
       lateralGrip: 9.0,            // 일반 주행 횡그립
       hitInvulnSec: 2.2,           // ★ 피격 후 연속 피격 방지 무적 시간 (맞아도 복구 가능!)
       spinKeepSpeedRatio: 0.42,    // ★ 스핀아웃 시 유지되는 최소 속도 비율 (완전 정지 방지)
 
-      // ★ 드리프트 손맛 핵심 파라미터
-      driftMinSpeedRatio: 0.42,    // 드리프트 진입 최소 속도 비율 (maxSpeed 대비)
-      driftSteerMult: 0.88,        // 드리프트 중 기본 선회 계수 (코너 1.2~1.6초 스위핑 최적화!)
-      driftOuterSteerMult: 0.25,   // 드리프트 중 바깥쪽 카운터스티어 보정 비율 (코너 각도 미세조절!)
-      driftSlipAngleDeg: 26.0,     // 드리프트 시 차체 시각 미끄럼 각도 (도)
-      driftLateralSlide: 0.30,     // 드리프트 미끄럼(바깥쪽 밀림) 강도
-      driftSpeedKeep: 0.95,        // 드리프트 중 최고속도 유지율
+      // ★ 드리프트 = 급커브 도구 핵심 파라미터 (카트라이더/마리오카트 방식!)
+      driftMinSpeedRatio: 0.38,    // 드리프트 진입 최소 속도 비율 (저·중속 급코너에서도 바로 진입!)
+      driftSteerMult: 1.18,        // ★ 드리프트 회전 반경(급커브 정도 — 높을수록 코너 안쪽으로 확! 감아돎)
+      driftOuterSteerMult: 0.22,   // 드리프트 중 바깥쪽 카운터스티어 보정 비율 (각도 미세 조절)
+      driftSlipAngleDeg: 32.0,     // 드리프트 시 차체 시각 미끄럼 각도 (도)
+      driftLateralSlide: 0.34,     // 드리프트 미끄럼(바깥쪽 슬라이드) 정도
+      driftSpeedKeep: 0.92,        // 드리프트 중 속도 유지율 (급커브 시 회전 반경 더욱 타이트하게!)
       driftHopVel: 5.8,            // 드리프트 시작 시 톡! 점프 초기속도
       driftGravity: 26.0,          // 점프 착지 중력
-      driftChargeRate: 0.62,       // 기본 드리프트 부스트 게이지 충전 속도 (/sec)
-      driftSteerBonusCharge: 0.36, // 코너 안쪽으로 깊게 꺾을 때 추가 충전 속도
+      driftChargeRate: 0.68,       // 기본 드리프트 부스트 게이지 충전 속도 (/sec)
+      driftSteerBonusCharge: 0.42, // 코너 안쪽으로 깊게 꺾을 때 추가 충전 속도
 
       // 드리프트 게이지 단계별 미니 터보 (떼는 순간 폭발 가속!)
       driftBoostLevels: [
