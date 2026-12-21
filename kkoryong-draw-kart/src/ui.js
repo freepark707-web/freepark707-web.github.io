@@ -29,6 +29,7 @@
   const barSpeed = document.getElementById("bar-speed");
   const barStab = document.getElementById("bar-stab");
   const barFunny = document.getElementById("bar-funny");
+  const barBounce = document.getElementById("bar-bounce");
   const vcQuality = document.getElementById("vc-quality");
 
   const hudRank = document.getElementById("hud-rank");
@@ -254,8 +255,11 @@
     barSpeed.style.width = `${sc.statBars.speed}%`;
     barStab.style.width = `${sc.statBars.stability}%`;
     barFunny.style.width = `${sc.statBars.funny}%`;
+    if (barBounce) barBounce.style.width = `${typeof sc.statBars.bounce === "number" ? sc.statBars.bounce : 20}%`;
     const qPct = Math.round((analysis.quality || 0.7) * 100);
-    vcQuality.textContent = `🎨 탈것 완성도: ${qPct}% (${qPct >= 75 ? "훌륭한 균형 보너스!" : "자유롭게 더 그려도 좋아요!"})`;
+    vcQuality.textContent = sc.perkLabel
+      ? `${sc.perkLabel} · 완성도 ${qPct}%`
+      : `🎨 탈것 완성도: ${qPct}% (${qPct >= 75 ? "훌륭한 균형 보너스!" : "자유롭게 더 그려도 좋아요!"})`;
     redrawPad();
   }
 

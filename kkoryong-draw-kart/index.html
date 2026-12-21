@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 그림레이스! — 그려서 뒤뚱 달리는 레이싱</title>
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
 <div id="app-root" class="app-root">
@@ -62,9 +62,10 @@
             <div class="vc-bars">
               <div class="vc-bar-row"><span>⚡ 속도</span><div class="vc-track"><div id="bar-speed" class="vc-fill is-spd" style="width:95%"></div></div></div>
               <div class="vc-bar-row"><span>🛡️ 안정</span><div class="vc-track"><div id="bar-stab" class="vc-fill is-stb" style="width:95%"></div></div></div>
-              <div class="vc-bar-row"><span>🤪 뒤뚱</span><div class="vc-track"><div id="bar-funny" class="vc-fill is-fun" style="width:30%"></div></div></div>
+              <div class="vc-bar-row"><span>🤪 뒤뚱</span><div class="vc-track"><div id="bar-funny" class="vc-fill is-fun" style="width:14%"></div></div></div>
+              <div class="vc-bar-row"><span>⬆️ 바운스</span><div class="vc-track"><div id="bar-bounce" class="vc-fill is-bnc" style="width:8%"></div></div></div>
             </div>
-            <div id="vc-quality" class="vc-quality">🎨 탈것 완성도: 85% (품질 보너스 적용!)</div>
+            <div id="vc-quality" class="vc-quality">⚡ 최고속 + 비단 주행 (완성도 85%)</div>
           </div>
         </div>
 
@@ -79,11 +80,12 @@
             <div id="draw-hint" class="draw-hint">정사각형 안에 쓱~ 그려보세요!</div>
           </div>
           <div class="preset-row" id="preset-row">
-            <button type="button" class="preset-btn is-active" data-preset="wheel">🛞 바퀴</button>
-            <button type="button" class="preset-btn" data-preset="legs">🦵 다리</button>
+            <button type="button" class="preset-btn is-active" data-preset="wheel">🛞 동글</button>
+            <button type="button" class="preset-btn" data-preset="square">🔲 네모</button>
+            <button type="button" class="preset-btn" data-preset="triangle">△ 세모</button>
+            <button type="button" class="preset-btn" data-preset="legs">🦵 발다리</button>
             <button type="button" class="preset-btn" data-preset="spring">🌀 스프링</button>
             <button type="button" class="preset-btn" data-preset="star">⭐ 별</button>
-            <button type="button" class="preset-btn" data-preset="square">🔲 네모</button>
             <button type="button" class="preset-btn" data-preset="chaos">💥 낙서</button>
           </div>
           <button id="btn-start-race" class="btn-start-race" type="button">🏁 이 탈것으로 레이스 출발!!</button>
@@ -169,12 +171,12 @@
 </div>
 
 <script src="vendor/three.min.js"></script>
-<script src="src/config.js?v=8"></script>
-<script src="src/draw_classifier.js?v=8"></script>
-<script src="src/sfx.js?v=8"></script>
-<script src="src/track.js?v=8"></script>
-<script src="src/renderer3d.js?v=8"></script>
-<script src="src/engine.js?v=8"></script>
-<script src="src/ui.js?v=8"></script>
+<script src="src/config.js?v=9"></script>
+<script src="src/draw_classifier.js?v=9"></script>
+<script src="src/sfx.js?v=9"></script>
+<script src="src/track.js?v=9"></script>
+<script src="src/renderer3d.js?v=9"></script>
+<script src="src/engine.js?v=9"></script>
+<script src="src/ui.js?v=9"></script>
 </body>
 </html>

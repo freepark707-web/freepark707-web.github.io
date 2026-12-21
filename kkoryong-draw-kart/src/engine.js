@@ -209,10 +209,15 @@
         visualSlipYaw: 0,
         wheelSpin: 0,
 
-        // 뒤뚱 & 통통 & 이유 있는 코믹 래그돌 떨어짐/기어올라 복귀 상태!
+        // 뒤뚱 & 통통 & 모양별 움직임 프로필 & 이유 있는 코믹 래그돌 상태!
         wobblePhase: gridIdx * 1.4,
+        bouncePhase: gridIdx * 0.35,
+        prevBounceCycle: 0,
         wobbleRoll: 0,
         wobblePitch: 0,
+        waddleSwayX: 0,
+        chassisSquash: 1.0,
+        effectiveSpeedPulse: 1.0,
         hopY: 0,
         fallState: "riding", // "riding" | "falling" | "climbing"
         fallTimer: 0,
@@ -742,11 +747,17 @@
 
       // 3) ★ 6세+ 친화 최고속도 (쉬움 모드 시 플레이어도 부드럽게 감속) + 선택 드리프트
       const activeDiff = (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[this.aiDifficulty]) || {
-        playerSpeedMult: 1.0, speedMult: 0.95, rubberBehind: 0.09, rubberAhead: 0.09,
+        playerSpeedMult: 1.0, speedMult: 1.01, rubberBehind: 0.14, rubberAhead: 0.05,
       };
+      const smCfg = this.cfg.shapeMotion || {};
+      const gSpeedScale = typeof smCfg.globalSpeedScale === "number" ? smCfg.globalSpeedScale : 1.0;
+      const gWaddleScale = typeof smCfg.globalWaddleScale === "number" ? smCfg.globalWaddleScale : 1.0;
+      const gBounceScale = typeof smCfg.globalBounceScale === "number" ? smCfg.globalBounceScale : 1.0;
+      const gJitterScale = typeof smCfg.globalJitterScale === "number" ? smCfg.globalJitterScale : 1.0;
+      const shapeSpeedMult = 1 + ((sc.speedMult || 1.0) - 1) * gSpeedScale;
       const baseMaxRaw = Number(drv.maxSpeed) || Number(drv.baseSpeed) || 28.0;
       const diffPlayerMult = r.isPlayer ? (Number(activeDiff.playerSpeedMult) || 1.0) : 1.0;
-      const baseMax = baseMaxRaw * diffPlayerMult * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus);
+      const baseMax = baseMaxRaw * diffPlayerMult * shapeSpeedMult * (1 + r.qualSpeedBonus);
 
       if (wantDrift && !r.drifting && r.speed >= baseMax * (driftCfg.minSpeedRatio || 0.38) && Math.abs(r.steerValue) > 0.12 && r.fallState === "riding" && r.spinTimer <= 0) {
         r.drifting = true;
@@ -774,40 +785,141 @@
       }
       if (r.drifting) {
         const inner = (r.steerValue * r.driftDir) > 0 ? Math.abs(r.steerValue) : 0;
-        r.driftGauge = clamp(r.driftGauge + ((driftCfg.chargeRate || 0.72) + inner * (driftCfg.steerBonusCharge || 0.40)) * dtSec, 0, 1.0);
+        const driftChargeMult = Number(sc.driftChargeMult) || 1.0;
+        r.driftGauge = clamp(r.driftGauge + ((driftCfg.chargeRate || 0.72) + inner * (driftCfg.steerBonusCharge || 0.40)) * driftChargeMult * dtSec, 0, 1.0);
         if (r.driftGauge > 0.35 && Math.random() < 0.25 && this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
           this.renderer3d.spawnDustBurst(r.x, 0.4, r.z, r.driftGauge > 0.65 ? "#fb923c" : "#38bdf8", 1);
         }
       }
 
-      // 4) 뒤뚱·통통·당황("어어어~") & 뒤집힘 각도 체크!
+      // 4) ★ 모양별 차별화 움직임 엔진 (동그라미 매끈 / 네모 4박자 덜컹 / 세모 3박자 불규칙 톡톡 / 발·다리 좌우 대뒤뚱 / 스프링 통통 점프!)
       const gWob = Number(wCfg.globalScale) || 1.0;
       const stab = clamp((sc.stability || 0.75) + r.qualStabBonus, 0.25, 0.99);
       const speedNorm = clamp(r.speed / Math.max(1, baseMax), 0, 1.4);
       const offWobMult = r.isOffroad ? (offCfg.offroadWobbleMult || 1.38) : 1.0;
-      r.wobblePhase += dtSec * (sc.wobbleFreq || 5.5) * (0.45 + speedNorm * 0.85);
+      const waddleFreq = Number(sc.waddleFreq) || Number(sc.wobbleFreq) || 5.5;
+      const rawWaddleAmp = typeof sc.waddleAmp === "number" ? sc.waddleAmp : (Number(sc.wobbleAmp) || 0.35);
+      const waddleStrength = rawWaddleAmp * gWob * gWaddleScale * offWobMult * (0.28 + speedNorm * 0.92);
+      const bounceAmp = (typeof sc.bounceAmp === "number" ? sc.bounceAmp : (Number(sc.hopHeight) || 0)) * gWob * gBounceScale * clamp(speedNorm * 1.15, 0, 1.25);
+      const swayAmp = (Number(sc.waddleSwayX) || 0) * gWob * gWaddleScale * clamp(speedNorm * 1.1, 0, 1.25);
+      const strideScale = (Number(sc.strideAmp) || 0) * gWob * gWaddleScale * clamp(speedNorm, 0, 1.25);
+      const pulseAmp = (Number(sc.speedPulseAmp) || 0) * clamp(speedNorm, 0, 1.15);
+      const squashAmp = (Number(sc.chassisSquashAmp) || 0) * gBounceScale * clamp(speedNorm, 0, 1.15);
+      const pattern = sc.bouncePattern || "smooth";
 
-      const wobStrength = (sc.wobbleAmp || 0.35) * gWob * offWobMult * (0.35 + speedNorm * 0.85);
-      const cornerTilt = -r.steerValue * (0.14 + (1 - stab) * 0.32) * speedNorm;
-      r.wobbleRoll = Math.sin(r.wobblePhase) * wobStrength * 0.48 + cornerTilt;
-      r.wobblePitch = Math.cos(r.wobblePhase * 2) * ((sc.strideAmp || 0.1) * gWob * 0.22) * speedNorm;
+      r.wobblePhase += dtSec * waddleFreq * (0.35 + speedNorm * 0.95);
+      const cornerTilt = -r.steerValue * (0.12 + (1 - stab) * 0.28) * speedNorm;
+      let targetHopY = 0;
+      let targetSquash = 1.0;
+      let targetSpeedPulse = 1.0;
+      let targetSwayX = 0;
+      let intentionalRoll = 0;
 
-      // ★ 이유 있는 낙상 판정 (랜덤 평지 자빠짐 0%!! 오직 아이템 피격 / 강한 라이벌 충돌 / 불안정 탈것 무리한 이탈 풀조향 지속 시에만!)
+      if (r.fallState === "riding" && speedNorm > 0.08) {
+        if (pattern === "smooth") {
+          // 🛞 동그라미: 비단처럼 매끈! 흔들림·바운스 거의 0
+          intentionalRoll = Math.sin(r.wobblePhase) * waddleStrength * 0.22;
+          r.wobblePitch = 0;
+          targetHopY = 0;
+          targetSwayX = 0;
+          targetSquash = 1.0;
+          targetSpeedPulse = 1.0;
+        } else if (pattern === "square_clunk") {
+          // 🔲 네모: 각진 4박자 덜컹! 덜컹! 상하 바운스 + 둔탁한 속도 맥동
+          const clunk4 = Math.abs(Math.sin(r.wheelSpin * 2.0));
+          targetHopY = Math.pow(clunk4, 0.72) * bounceAmp;
+          intentionalRoll = Math.sin(r.wheelSpin * 2.0) * waddleStrength * 0.42;
+          r.wobblePitch = (clunk4 - 0.48) * 0.44 * strideScale;
+          targetSwayX = Math.sin(r.wheelSpin * 2.0) * swayAmp;
+          targetSquash = 1 + (0.48 - clunk4) * squashAmp;
+          targetSpeedPulse = 1 - pulseAmp * (clunk4 - 0.36);
+        } else if (pattern === "triangle_jitter") {
+          // △ 세모: 3박자 비대칭 불규칙 톡! 쿵-탁! 튐
+          const tp = r.wheelSpin * 1.5;
+          const asym = 0.72 + 0.38 * Math.sin(tp * 2.37 + 0.7);
+          const triH = Math.max(0, Math.abs(Math.sin(tp)) * asym);
+          targetHopY = triH * bounceAmp;
+          intentionalRoll = (Math.sin(tp * 1.15) * 0.68 + Math.sin(tp * 2.65) * 0.42) * waddleStrength * 0.48;
+          r.wobblePitch = (Math.cos(tp * 2.1) * 0.46 + Math.sin(tp * 3.3) * 0.18) * strideScale;
+          targetSwayX = Math.sin(tp * 1.7 + 0.5) * swayAmp;
+          targetSquash = 1 + (0.45 - Math.min(1, triH)) * squashAmp;
+          targetSpeedPulse = 1 + pulseAmp * Math.sin(tp * 2.3);
+        } else if (pattern === "waddle_step") {
+          // 🦵 발·다리 / 🕷️ 6발: 압도적 좌우 뒤뚱(Waddle) + 성큼성큼 횡이동 + 발걸음 리듬!
+          const stepSin = Math.sin(r.wobblePhase);
+          const stepAbs = Math.abs(stepSin);
+          intentionalRoll = stepSin * waddleStrength * 0.50;
+          targetSwayX = stepSin * swayAmp;
+          targetHopY = stepAbs * bounceAmp;
+          r.wobblePitch = Math.cos(r.wobblePhase * 2.0) * 0.36 * strideScale;
+          targetSquash = 1 + (0.40 - stepAbs) * squashAmp;
+          targetSpeedPulse = 1 + pulseAmp * (stepAbs - 0.45);
+        } else if (pattern === "spring_boing") {
+          // 🌀 스프링: 통! 통! 큰 포물선 하이점프 + 착지 찌그러짐 & 탄성 발사 가속!
+          const bFreq = Number(sc.bounceFreq) || Number(sc.hopFreq) || 2.35;
+          r.bouncePhase += dtSec * bFreq * (0.45 + speedNorm * 0.75);
+          const cyc = r.bouncePhase % 1.0;
+          const cycNum = Math.floor(r.bouncePhase);
+          if (cycNum > r.prevBounceCycle) {
+            r.prevBounceCycle = cycNum;
+            if (r.isPlayer) this.sfx.boing();
+            if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+              this.renderer3d.spawnDustBurst(r.x, 0.3, r.z, "#e9d5ff", 3);
+            }
+          }
+          const arc = Math.sin(cyc * Math.PI);
+          targetHopY = Math.pow(Math.max(0, arc), 0.82) * bounceAmp;
+          intentionalRoll = Math.sin(r.wobblePhase) * waddleStrength * 0.34;
+          r.wobblePitch = (cyc < 0.35 ? -0.35 : 0.25) * Math.sin(cyc * Math.PI) * strideScale;
+          targetSwayX = Math.sin(r.wobblePhase) * swayAmp;
+          targetSquash = arc < 0.22
+            ? (1 - squashAmp * (1 - arc / 0.22))
+            : (1 + squashAmp * 0.65 * Math.sin(arc * Math.PI));
+          targetSpeedPulse = 1 + pulseAmp * (arc < 0.32 ? 0.85 : -0.15);
+        } else if (pattern === "star_grip") {
+          // ⭐ 별바퀴: 5박자 톱니 경쾌한 그립 톡톡
+          const g5 = Math.abs(Math.sin(r.wheelSpin * 2.5));
+          targetHopY = g5 * bounceAmp;
+          intentionalRoll = Math.sin(r.wobblePhase) * waddleStrength * 0.35;
+          r.wobblePitch = Math.cos(r.wheelSpin * 5.0) * 0.22 * strideScale;
+          targetSwayX = Math.sin(r.wobblePhase) * swayAmp;
+          targetSquash = 1 + (0.5 - g5) * squashAmp;
+          targetSpeedPulse = 1 + pulseAmp * (0.5 - g5);
+        } else {
+          // 💥 카오스: 제멋대로 다중주파수 대폭소 뒤뚱 + 불규칙 점프!
+          const cw = Math.abs(Math.sin(r.wobblePhase * 0.72) * Math.cos(r.wobblePhase * 1.19 + 0.4));
+          targetHopY = cw * bounceAmp * 1.25;
+          intentionalRoll = (Math.sin(r.wobblePhase) * 0.65 + Math.cos(r.wobblePhase * 1.83) * 0.42) * waddleStrength * 0.48;
+          r.wobblePitch = Math.sin(r.wobblePhase * 2.3) * 0.42 * strideScale;
+          targetSwayX = Math.sin(r.wobblePhase * 0.95) * swayAmp;
+          targetSquash = 1 + (0.35 - cw) * squashAmp;
+          targetSpeedPulse = 1 + pulseAmp * Math.sin(r.wobblePhase * 1.6);
+        }
+      } else {
+        r.wobblePitch *= Math.exp(-10 * dtSec);
+      }
+
+      r.wobbleRoll = intentionalRoll + cornerTilt;
+      r.waddleSwayX += (targetSwayX - r.waddleSwayX) * (1 - Math.exp(-16 * dtSec));
+      r.chassisSquash += (targetSquash - r.chassisSquash) * (1 - Math.exp(-18 * dtSec));
+      r.effectiveSpeedPulse = targetSpeedPulse;
+      r.hopY = r.fallState === "riding" ? targetHopY : r.hopY * Math.exp(-12 * dtSec);
+
+      // ★ 이유 있는 낙상 판정 (모양의 개성 뒤뚱이 평지 랜덤 자빠짐을 유발하지 않도록 오프로드 과조향·극단 코너만 감시!)
       if (cCfg.enabled !== false && r.fallState === "riding" && !r.finished && r.speed > 11) {
         const flipRad = ((Number(cCfg.flipAngleThresholdDeg) || 48) * Math.PI) / 180;
         const holdNeed = Math.max(0.6, Number(cCfg.oversteerFallHoldSec) || 1.25);
-        const absTilt = Math.abs(r.wobbleRoll);
         const unstableOversteer = (stab < 0.65 && r.isOffroad && Math.abs(r.steerValue) > 0.72);
-        const extremeTilt = absTilt >= flipRad;
+        const extremeOffroadTilt = r.isOffroad && Math.abs(r.wobbleRoll) >= flipRad;
 
-        if (unstableOversteer || extremeTilt) {
+        if (unstableOversteer || extremeOffroadTilt) {
           r.oversteerRiskSec = (r.oversteerRiskSec || 0) + dtSec;
         } else {
           r.oversteerRiskSec = Math.max(0, (r.oversteerRiskSec || 0) - dtSec * 1.8);
         }
 
         // 넘어지기 전 명확한 "어어어~ 기울어진다!" 예고 경고
-        const nearTip = r.oversteerRiskSec >= holdNeed * 0.45 || absTilt >= flipRad * (Number(cCfg.panicAngleRatio) || 0.68);
+        const nearTip = r.oversteerRiskSec >= holdNeed * 0.45;
         if (cCfg.panicWobbleEnabled !== false && nearTip && r.panicCd <= 0) {
           r.panicTimer = 0.70;
           r.panicCd = 2.4;
@@ -830,16 +942,6 @@
         r.oversteerRiskSec = 0;
       }
 
-      // 스프링 통통 점프
-      if ((sc.hopHeight || 0) > 0.05 && speedNorm > 0.18 && r.fallState === "riding") {
-        const s = Math.sin(r.wobblePhase * ((sc.hopFreq || 2.6) / Math.max(1, sc.wobbleFreq || 5.0)) * 2.0);
-        const nextHop = Math.max(0, s) * sc.hopHeight * gWob;
-        if (r.hopY <= 0.05 && nextHop > 0.22 && r.isPlayer && (sc.hopHeight || 0) >= 0.8) this.sfx.boing();
-        r.hopY = nextHop;
-      } else {
-        r.hopY *= Math.exp(-12 * dtSec);
-      }
-
       if (r.driftHopY > 0 || r.driftHopVel > 0) {
         r.driftHopY += r.driftHopVel * dtSec;
         r.driftHopVel -= (driftCfg.gravity || 25.0) * dtSec;
@@ -857,12 +959,13 @@
         }
       }
 
-      // 5) ★ kkoryong_kart 정밀 조향 회전 (비선형 커브 + 속도별 조향 + maxTurnRate + 드리프트 급커브 + 각속도 댐핑)
+      // 5) ★ kkoryong_kart 정밀 조향 + 모양별 핸들링(turnRateMult · steerJitter · lateralWiggle) 차별화!
       const lowSpdF = Number(steerCfg.lowSpeedSteerFactor) || Number(drv.lowSpeedSteerFactor) || 1.15;
       const highSpdF = Number(steerCfg.highSpeedSteerFactor) || Number(drv.highSpeedSteerFactor) || 0.78;
       const steerExp = Number(steerCfg.steerExponent) || 1.28;
-      const maxTurnRate = Number(steerCfg.maxTurnRate) || Number(drv.maxTurnRate) || 1.55;
-      const driftMaxTurn = Number(steerCfg.driftMaxTurnRate) || (maxTurnRate * (driftCfg.turnRateMult || 1.52));
+      const shapeTurnMult = Number(sc.turnRateMult) || 1.0;
+      const maxTurnRate = (Number(steerCfg.maxTurnRate) || Number(drv.maxTurnRate) || 1.55) * shapeTurnMult;
+      const driftMaxTurn = (Number(steerCfg.driftMaxTurnRate) || ((Number(steerCfg.maxTurnRate) || 1.55) * (driftCfg.turnRateMult || 1.52))) * shapeTurnMult;
       const turnSmooth = Number(steerCfg.turnRateSmoothing) || 7.5;
       const straightAssist = typeof steerCfg.straightAssist === "number" ? steerCfg.straightAssist : (Number(drv.gentleRoadAlign) || 0.14);
 
@@ -870,9 +973,13 @@
       const moveGate = clamp(r.speed / 3.5, 0.14, 1.0);
       const spdFactor = lowSpdF + (highSpdF - lowSpdF) * clamp(speedNorm, 0, 1);
 
-      // 조향 입력 중에는 뒤뚱 흔들림이 조향을 방해하지 않도록 부드럽게 감쇠
-      const wiggleDamp = (r.isPlayer && hasSteerInput) ? 0.35 : 0.72;
-      const wiggleYaw = Math.sin(r.wobblePhase * 1.15) * (sc.lateralWiggle || 0.14) * gWob * 0.22 * speedNorm * wiggleDamp;
+      // 모양별 주행 흔들림 & 까다로운 핸들링 (동그라미≈0, 발·다리 뒤뚱 스웨이, 세모·카오스 톡톡 튐!)
+      const wiggleDamp = (r.isPlayer && hasSteerInput) ? 0.48 : 0.85;
+      const wiggleYaw = Math.sin(r.wobblePhase * 1.05) * (sc.lateralWiggle || 0.14) * gWob * gWaddleScale * 0.36 * speedNorm * wiggleDamp;
+      const jitterAmp = (Number(sc.steerJitter) || 0) * gJitterScale;
+      const jitterYaw = jitterAmp > 0
+        ? (Math.sin(r.wobblePhase * 1.37) * 0.62 + Math.sin(r.wobblePhase * 2.91 + 0.8) * 0.38) * jitterAmp * 0.44 * speedNorm * (r.isPlayer ? 1.0 : 0.55)
+        : 0;
 
       let targetTurn = 0;
       let lateralSlideVel = 0;
@@ -888,8 +995,8 @@
         lateralSlideVel = r.driftDir * r.speed * (Number(driftCfg.lateralSlide) || 0.28) * 0.24;
         targetSlip = r.driftDir * (((Number(driftCfg.slipAngleDeg) || 30) * Math.PI) / 180);
       } else {
-        targetTurn = clamp(shapedSteer * maxTurnRate * spdFactor * moveGate, -maxTurnRate, maxTurnRate) + wiggleYaw;
-        targetSlip = shapedSteer * 0.08;
+        targetTurn = clamp(shapedSteer * maxTurnRate * spdFactor * moveGate, -maxTurnRate, maxTurnRate) + wiggleYaw + jitterYaw;
+        targetSlip = shapedSteer * 0.08 + Math.sin(r.wobblePhase) * (Number(sc.waddleSwayX) || 0) * 0.08 * speedNorm;
       }
 
       // ★ 벽 없는 코스: 도로에서 멀어지면 부드럽게 곡선 안내 (하드 충돌/정지 0%!)
@@ -951,6 +1058,7 @@
       }
 
       if (r.drifting) targetSpeed *= (driftCfg.speedKeep || 0.92);
+      if (r.fallState === "riding") targetSpeed *= (r.effectiveSpeedPulse || 1.0);
       if (r.slowTimer > 0) targetSpeed *= r.slowMult;
       if (r.fallState === "falling") targetSpeed *= (Number(cCfg.keepSpeedRatio) || 0.42);
       else if (r.fallState === "climbing") targetSpeed *= (Number(cCfg.climbSpeedRatio) || 0.72);
@@ -958,7 +1066,8 @@
       if (r.boostTimer > 0) targetSpeed += r.boostAddSpeed;
       if (r.chaosSurgeTimer > 0) targetSpeed += (wCfg.chaosSurgeAddSpeed || 10.0);
 
-      const accel = (r.speed < targetSpeed) ? (Number(drv.accelRate) || 14.5) : 18.0;
+      const accelMult = Number(sc.accelMult) || 1.0;
+      const accel = (r.speed < targetSpeed) ? ((Number(drv.accelRate) || 14.5) * accelMult) : 18.0;
       if (r.speed < targetSpeed) r.speed = Math.min(targetSpeed, r.speed + accel * dtSec);
       else r.speed = Math.max(targetSpeed, r.speed - accel * dtSec);
 
@@ -1255,6 +1364,12 @@
           turnRate: Number(pl.turnRate.toFixed(3)),
           speed: Number(pl.speed.toFixed(2)),
           speedKmh: Math.round(pl.speed * (this.cfg.driving.speedDisplayMult || 2.2)),
+          wobbleRoll: Number(pl.wobbleRoll.toFixed(3)),
+          wobblePitch: Number(pl.wobblePitch.toFixed(3)),
+          waddleSwayX: Number((pl.waddleSwayX || 0).toFixed(3)),
+          hopY: Number((pl.hopY || 0).toFixed(3)),
+          chassisSquash: Number((pl.chassisSquash || 1).toFixed(3)),
+          bouncePattern: (pl.shapeCfg && pl.shapeCfg.bouncePattern) || "smooth",
           lateral: Number(pl.lateral.toFixed(2)),
           isOffroad: pl.isOffroad,
           fallState: pl.fallState,
@@ -1354,12 +1469,14 @@
                 && b.fallState === "riding"
               ) {
                 this.pairBumpCd.set(pairKey, this.raceTime);
-                // 양쪽 다 통! 튕겨나가는 넉백 (위치 분리 + 부드러운 넉백 속도!)
+                // 양쪽 다 통! 튕겨나가는 넉백 (네모 탱크 등 bumpResist가 높으면 넉백·다운 살짝 완화 — 충돌 개그는 100% 유지!)
+                const resA = 1 - clamp(Number(a.shapeCfg && a.shapeCfg.bumpResist) || 0, 0, 0.55);
+                const resB = 1 - clamp(Number(b.shapeCfg && b.shapeCfg.bumpResist) || 0, 0, 0.55);
                 const halfKb = kbDist * 0.5;
-                a.x -= nx * halfKb; a.z -= nz * halfKb;
-                b.x += nx * halfKb; b.z += nz * halfKb;
-                a.knockVx -= nx * kbVel; a.knockVz -= nz * kbVel;
-                b.knockVx += nx * kbVel; b.knockVz += nz * kbVel;
+                a.x -= nx * halfKb * resA; a.z -= nz * halfKb * resA;
+                b.x += nx * halfKb * resB; b.z += nz * halfKb * resB;
+                a.knockVx -= nx * kbVel * resA; a.knockVz -= nz * kbVel * resA;
+                b.knockVx += nx * kbVel * resB; b.knockVz += nz * kbVel * resB;
 
                 const kcLines = kcCfg.callouts || ["💥 꽈당! 둘 다 우당탕! 🤪"];
                 const msg = kcLines[Math.floor(Math.random() * kcLines.length)];

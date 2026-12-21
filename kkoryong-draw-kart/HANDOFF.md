@@ -1,8 +1,20 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V7 완료 (물리/충돌/AI 4종 수정 — 바퀴 접지 클램프 + 라이더/카트 100% 불투명 + 카트-카트 상호 넘어짐 개그 + 경쟁력 있는 AI & 양방향 러버밴딩 · V5 깔끔한 비주얼 유지 · 미커밋)**
-> 사전 백업: `_backups\pre_v5_physics_collision_ai_20261221` (V5 원본 백업)
+> 상태: **V9 완료 (그린 모양별 움직임 차별화 + 아이폰 가로모드 완전 대응 + V7 물리/충돌/AI 4종 & V5 깔끔한 비주얼 100% 유지 · 미커밋)**
+> 사전 백업: `_backups\pre_v9_shape_motion_profiles_20261221` (V8 백업), `_backups\pre_v8_iphone_landscape_20261221` (V7 백업)
+
+---
+
+## 0-D. V9 그린 모양별 "움직임 차별화" 핵심 업그레이드 (`2026-12-21`)
+- **모양 = 핸들링·흔들림·바운스·장단점 결정 (`config.shapeMotion`, `config.shapes.*`, `src/engine.js`, `src/renderer3d.js`, `src/draw_classifier.js`)**:
+  - 🛞 **동그라미 (`wheel`)**: `smooth` — 최고속(`1.08x`), 비단처럼 매끈(`waddleAmp 0.04`, `bounceAmp 0`, `steerJitter 0`), 대신 오프로드 약함(`0.04`).
+  - 🔲 **네모 (`square`)**: `square_clunk` — 4박자 각진 덜컹덜컹 상하 바운스(`0.72`), 속도 맥동·둔탁한 코너(`0.86x`), 대신 **충돌 넉백 45% 저항(`bumpResist 0.45`) + 오프로드 강함(`0.22`) + 높은 가속(`1.15x`)**.
+  - △ **세모 (`triangle`)**: `triangle_jitter` — 3박자 비대칭 불규칙 톡톡 튐(`0.86`) + 까다로운 핸들링 떨림(`steerJitter 0.42`), 대신 **드리프트 충전 1.48배 + 날카로운 코너(`1.18x`)**.
+  - 🦵 **발·다리 (`legs`)**: `waddle_step` — 압도적 좌우 뒤뚱(`waddleAmp 1.38`, `waddleSwayX 0.72`) + 양발 교대 스윙 워킹 3D 모션, 대신 **오프로드 최강(`0.26`) + 민첩 스텝 코너(`1.14x`)**.
+  - 🌀 **스프링 (`spring`)**: `spring_boing` — 큰 포물선 하이점프(`bounceAmp 1.65`) + 카툰 스쿼시&스트레치 + **착지 탄성 가속 맥동(`speedPulseAmp 0.16`) + 잔디 점프 돌파**.
+  - 애매한 자유 드로잉도 `chaos`에 몰아넣지 않고 가장 가까운 움직임 프로필로 매핑(`src/draw_classifier.js`).
+  - 전 모양에서 `THREE.Box3` 바퀴 바닥 접지 클램프(`>= 0.04`), 불투명 라이더, 상호 개그 충돌, 아이폰 330px 가로모드 100% 유지!
 
 ---
 

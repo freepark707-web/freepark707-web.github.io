@@ -202,26 +202,33 @@
     // 2) 별 / 톱니 (방사형 꼭짓점 5개+)
     if (radialPeaks >= 5 && closeRatio <= 0.55) return { shapeId: "star", features };
 
-    // 3) 닫힌 다각형 → 삼각형 / 사각형 / 카오스
+    // 3) 닫힌 다각형 → 삼각형 / 사각형 / 가장 가까운 분류로 매핑
     if (isClosedPolygon) {
-      if (sharpCorners >= 2 && sharpCorners <= 3) return { shapeId: "triangle", features };
-      if (sharpCorners === 4 || (sharpCorners >= 3 && aspect >= 0.65 && aspect <= 1.55 && radialCV < 0.28)) {
+      if (sharpCorners >= 2 && sharpCorners <= 3 && radialCV >= 0.14) return { shapeId: "triangle", features };
+      if (sharpCorners === 4 || (sharpCorners >= 3 && aspect >= 0.55 && aspect <= 1.85 && radialCV < 0.30)) {
         return { shapeId: "square", features };
       }
-      return { shapeId: "chaos", features };
+      if (radialCV <= 0.30) return { shapeId: "wheel", features };
+      return { shapeId: sharpCorners <= 3 ? "triangle" : "square", features };
     }
 
-    // 4) 열린 지그재그 / 코일 → 스프링
-    if ((closeRatio > 0.44 && height >= width * 0.55 && xReversals >= 2) || (closeRatio > 0.44 && xReversals >= 3)) {
+    // 4) 열린 지그재그 / 코일 / 파동 → 스프링
+    if ((closeRatio > 0.40 && height >= width * 0.45 && xReversals >= 2) || (closeRatio > 0.40 && (xReversals >= 3 || yReversals >= 3))) {
       return { shapeId: "spring", features };
     }
 
-    // 5) 다리 모양 (긴 다리 / 갈고리 / M / ^ / U)
-    const isTallLeg = closeRatio > 0.44 && height >= 30 && height >= width * 1.02 && xReversals <= 1;
-    const isHookLeg = closeRatio > 0.44 && sharpCorners >= 1 && sharpCorners <= 2 && Math.max(width, height) >= 32;
-    if (downProngs >= 2 || isTallLeg || isHookLeg) {
+    // 5) 발·다리 모양 (긴 다리 / 신발 L자 / 갈고리 / M / ^ / U)
+    const isTallLeg = closeRatio > 0.40 && height >= 26 && height >= width * 0.92 && xReversals <= 1;
+    const isFootL = closeRatio > 0.40 && sharpCorners >= 1 && sharpCorners <= 2 && Math.max(width, height) >= 28;
+    if (downProngs >= 2 || isTallLeg || isFootL) {
       return { shapeId: "legs", features };
     }
+
+    // 6) 그 외 애매한 모양 → 가장 가까운 기본 움직임 프로필로 매핑 (무조건 chaos로 몰리지 않게!)
+    if (closeRatio <= 0.62 && radialCV <= 0.34) return { shapeId: "wheel", features };
+    if (xReversals >= 2 || yReversals >= 2) return { shapeId: "spring", features };
+    if (height >= width * 1.15 || downProngs >= 1) return { shapeId: "legs", features };
+    if (sharpCorners >= 3) return { shapeId: sharpCorners === 3 ? "triangle" : "square", features };
 
     return { shapeId: "chaos", features };
   }

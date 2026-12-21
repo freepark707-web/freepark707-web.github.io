@@ -154,6 +154,7 @@ html.is-rotated-landscape .app-root {
 .vc-fill.is-spd { background: linear-gradient(90deg, #38bdf8, #2563eb); }
 .vc-fill.is-stb { background: linear-gradient(90deg, #4ade80, #16a34a); }
 .vc-fill.is-fun { background: linear-gradient(90deg, #facc15, #f97316, #ec4899); }
+.vc-fill.is-bnc { background: linear-gradient(90deg, #a855f7, #ec4899); }
 .vc-quality { font-size: 10.5px; font-weight: 800; color: #93c5fd; }
 
 .pad-head-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -180,7 +181,7 @@ html.is-rotated-landscape .app-root {
   background: rgba(255, 255, 255, 0.85); padding: 2px 8px; border-radius: 999px; white-space: nowrap;
 }
 
-.preset-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.preset-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .preset-btn {
   padding: 5px 2px; border-radius: 10px; border: 1.5px solid rgba(148, 163, 184, 0.45);
   background: rgba(30, 41, 59, 0.85); color: #e2e8f0; font-size: 10.5px; font-weight: 900; cursor: pointer;
@@ -377,10 +378,11 @@ html.is-compact-landscape .racer-btn span { font-size: 9px; }
 html.is-compact-landscape .vehicle-card { padding: 5px 8px; gap: 4px; border-radius: 12px; }
 html.is-compact-landscape .vc-icon { width: 30px; height: 30px; font-size: 18px; }
 html.is-compact-landscape .vc-name-row b { font-size: 12px; }
-html.is-compact-landscape .vc-desc { font-size: 9.5px; }
-html.is-compact-landscape .vc-bar-row { font-size: 9.5px; }
-html.is-compact-landscape .vc-track { height: 6px; }
-html.is-compact-landscape .vc-quality { font-size: 9.5px; }
+html.is-compact-landscape .vc-desc { font-size: 9px; line-height: 1.2; }
+html.is-compact-landscape .vc-bars { gap: 2.5px; }
+html.is-compact-landscape .vc-bar-row { font-size: 9px; }
+html.is-compact-landscape .vc-track { height: 5px; }
+html.is-compact-landscape .vc-quality { font-size: 9px; }
 html.is-compact-landscape .draw-pad-wrap {
   width: min(136px, calc(var(--app-h, 360px) * 0.37));
   height: min(136px, calc(var(--app-h, 360px) * 0.37));

@@ -2333,35 +2333,71 @@
           rig.bodyGroup.rotation.x = Math.max(-maxPitchRad, Math.min(maxPitchRad, r.wobblePitch));
         }
 
-        // 모양별 3D 바퀴/다리/스프링 구동 + 지면 뚫림 방지 스트레치 추적!
+        // ★ 모양별 3D 바퀴/발·다리/스프링/네모/세모 구동 + 지면 뚫림 방지 스트레치 추적!
         const style = (r.shapeCfg && r.shapeCfg.spinStyle) || "roll";
         let wheelStretchY = 1.0;
+        rig.wheelGroupL.position.y = 1.08;
+        rig.wheelGroupR.position.y = 1.08;
+        rig.wheelGroupL.rotation.z = 0;
+        rig.wheelGroupR.rotation.z = 0;
         if (style === "stride") {
-          rig.wheelGroupL.rotation.x = r.wheelSpin;
-          rig.wheelGroupR.rotation.x = r.wheelSpin + Math.PI;
+          // 🦵 발·다리 / 🕷️ 6발: 양쪽 다리가 번갈아 성큼성큼 걷고 발을 번갈아 들며 뒤뚱뒤뚱!
+          const stepS = Math.sin(r.wobblePhase);
+          const swingAmp = 0.92;
+          rig.wheelGroupL.rotation.x = stepS * swingAmp;
+          rig.wheelGroupR.rotation.x = -stepS * swingAmp;
+          rig.wheelGroupL.rotation.z = stepS * 0.14;
+          rig.wheelGroupR.rotation.z = stepS * 0.14;
+          rig.wheelGroupL.position.y = 1.08 + Math.max(0, stepS) * 0.36;
+          rig.wheelGroupR.position.y = 1.08 + Math.max(0, -stepS) * 0.36;
           rig.wheelGroupL.scale.set(1, 1, 1);
           rig.wheelGroupR.scale.set(1, 1, 1);
         } else if (style === "bounce") {
-          const stretch = Math.min(1.22, 1 + Math.sin(r.wobblePhase * 2) * 0.20 * bounceScale);
-          const squash = 1 / Math.sqrt(Math.max(0.70, stretch));
+          // 🌀 스프링: 착지 시 푹 찌그러지고 점프 시 쭈욱 늘어나는 카툰 코일 탄성!
+          const stretch = Math.max(0.72, Math.min(1.30, r.chassisSquash || (1 + Math.sin(r.wobblePhase * 2) * 0.24 * bounceScale)));
+          const squash = 1 / Math.sqrt(Math.max(0.68, stretch));
           wheelStretchY = Math.max(1.0, stretch);
-          rig.wheelGroupL.rotation.x = Math.sin(r.wobblePhase) * 0.34;
-          rig.wheelGroupR.rotation.x = -Math.sin(r.wobblePhase) * 0.34;
+          rig.wheelGroupL.rotation.x = Math.sin(r.wobblePhase) * 0.32;
+          rig.wheelGroupR.rotation.x = -Math.sin(r.wobblePhase) * 0.32;
           rig.wheelGroupL.scale.set(squash, stretch, squash);
           rig.wheelGroupR.scale.set(squash, stretch, squash);
+        } else if (style === "square_clunk") {
+          // 🔲 네모: 4박자 모서리 덜컹덜컹 각진 회전!
+          const stepped = r.wheelSpin + Math.sin(r.wheelSpin * 4.0) * 0.22;
+          rig.wheelGroupL.rotation.x = stepped;
+          rig.wheelGroupR.rotation.x = stepped;
+          rig.wheelGroupL.scale.set(1, 1, 1);
+          rig.wheelGroupR.scale.set(1, 1, 1);
+        } else if (style === "triangle_clunk") {
+          // △ 세모: 3박자 불규칙 덜컹 회전 + 미세 비대칭 기울기!
+          const stepped = r.wheelSpin + Math.sin(r.wheelSpin * 3.0) * 0.34;
+          rig.wheelGroupL.rotation.x = stepped;
+          rig.wheelGroupR.rotation.x = stepped + 0.35;
+          rig.wheelGroupL.rotation.z = Math.sin(r.wheelSpin * 3.0) * 0.12;
+          rig.wheelGroupR.rotation.z = -Math.sin(r.wheelSpin * 3.0) * 0.12;
+          rig.wheelGroupL.scale.set(1, 1, 1);
+          rig.wheelGroupR.scale.set(1, 1, 1);
         } else if (style === "chaos") {
-          rig.wheelGroupL.rotation.x = r.wheelSpin * 1.15;
-          rig.wheelGroupR.rotation.x = r.wheelSpin * 0.82 + 1.3;
-          rig.wheelGroupL.rotation.z = Math.sin(r.wobblePhase * 1.4) * 0.18;
-          rig.wheelGroupR.rotation.z = -Math.sin(r.wobblePhase * 1.4) * 0.18;
+          rig.wheelGroupL.rotation.x = r.wheelSpin * 1.18;
+          rig.wheelGroupR.rotation.x = r.wheelSpin * 0.80 + 1.3;
+          rig.wheelGroupL.rotation.z = Math.sin(r.wobblePhase * 1.4) * 0.22;
+          rig.wheelGroupR.rotation.z = -Math.sin(r.wobblePhase * 1.4) * 0.22;
           rig.wheelGroupL.scale.set(1, 1, 1);
           rig.wheelGroupR.scale.set(1, 1, 1);
         } else {
+          // 🛞 동그라미: 비단처럼 매끄러운 정속 회전!
           rig.wheelGroupL.rotation.x = r.wheelSpin;
           rig.wheelGroupR.rotation.x = r.wheelSpin;
           rig.wheelGroupL.scale.set(1, 1, 1);
           rig.wheelGroupR.scale.set(1, 1, 1);
         }
+
+        // 모양별 차체 좌우 뒤뚱 횡이동(waddleSwayX) + 탄성 스쿼시&스트레치(chassisSquash)!
+        const swayX = r.fallState === "riding" ? (r.waddleSwayX || 0) : 0;
+        const bodySqY = r.fallState === "riding" ? Math.max(0.78, Math.min(1.24, r.chassisSquash || 1.0)) : 1.0;
+        const bodySqXZ = 1 / Math.sqrt(Math.max(0.75, bodySqY));
+        rig.bodyGroup.position.x = swayX;
+        rig.bodyGroup.scale.set(bodySqXZ, bodySqY, bodySqXZ);
 
         // ★ [수정 1] 1차 오일러 하한 + 2차 실제 월드 바운딩박스(Box3) 정밀 접지 클램프 (어떤 각도/바운스에서도 바닥 뚫림 0%!)
         const rx = rig.bodyGroup.rotation.x;
@@ -2369,7 +2405,7 @@
         const rz = rig.bodyGroup.rotation.z;
         const axleH = 1.08 + (rig.liftDelta || 0);
         const th = rig.trackHalf || 1.54;
-        const wRad = (rig.wheelRadius || 1.46) * wheelStretchY;
+        const wRad = (rig.wheelRadius || 1.46) * wheelStretchY * Math.max(1.0, bodySqY);
         const gY = typeof suspCfg.groundY === "number" ? suspCfg.groundY : 0.04;
         const y1 = axleH * Math.cos(rx);
         const z1 = axleH * Math.sin(rx);
@@ -2480,22 +2516,24 @@
           rig.drvSprite.scale.set(drvS * sx, drvS * 1.06 * sy, 1);
           rig.drvOutlineSprite.scale.set(drvS * sx * oS, drvS * 1.06 * sy * oS, 1);
         } else {
-          const bobY = Math.abs(Math.sin(r.wobblePhase)) * 0.11;
-          const leanX = Math.sin(r.wobbleRoll) * 0.42;
+          const isSmoothWheel = r.shapeCfg && r.shapeCfg.bouncePattern === "smooth";
+          const bobY = isSmoothWheel ? 0.0 : Math.abs(Math.sin(r.wobblePhase)) * 0.14;
+          const leanX = Math.sin(r.wobbleRoll) * 0.52 + swayX;
           rig.driverGroup.position.set(seatX + leanX, seatY + hopY + bobY, seatZ);
-          const maxLeanRad = ((Number(vCfg.maxLeanDeg) || 22) * Math.PI) / 180;
+          const maxLeanRad = ((Number(vCfg.maxLeanDeg) || 26) * Math.PI) / 180;
           const leanRot = vCfg.leanEnabled !== false
-            ? Math.max(-maxLeanRad, Math.min(maxLeanRad, -r.wobbleRoll * 0.85 - r.steerValue * 0.24))
+            ? Math.max(-maxLeanRad, Math.min(maxLeanRad, -r.wobbleRoll * 0.95 - r.steerValue * 0.24))
             : 0;
           const panicJitter = r.panicTimer > 0 ? Math.sin(now * 36) * 0.14 : 0;
           rig.drvMat.rotation = leanRot + panicJitter;
           rig.drvOutMat.rotation = leanRot + panicJitter;
-          // 재탑승 착지 쿠션 바운스 (스쿼시 & 스트레치!)
-          let sx = 1, sy = 1;
+          // 재탑승 착지 쿠션 + 스프링 점프 탄성 스쿼시&스트레치!
+          let sx = 1 / Math.sqrt(Math.max(0.75, bodySqY));
+          let sy = bodySqY;
           if (r.landSquashTimer > 0) {
             const lpBounce = Math.sin((r.landSquashTimer / 0.32) * Math.PI * 2) * 0.22 * (r.landSquashTimer / 0.32);
-            sx = 1 + lpBounce;
-            sy = 1 - lpBounce * 0.85;
+            sx *= (1 + lpBounce);
+            sy *= (1 - lpBounce * 0.85);
           }
           rig.drvSprite.scale.set(drvS * sx, drvS * 1.06 * sy, 1);
           rig.drvOutlineSprite.scale.set(drvS * sx * oS, drvS * 1.06 * sy * oS, 1);
