@@ -85,6 +85,58 @@
       fovSmooth: 8.0,              // FOV 전환 부드러움
     },
 
+    // ===== 0-F. ★ 캐주얼 접근성 운전 보조 Config (쉬움[기본] / 일반 / 고수 — 직접 미세조정!) =====
+    assist: {
+      defaultMode: "easy",         // 기본값 = "easy" (와이프·애들·비게이머용!) | "normal" | "pro"
+      modes: {
+        easy: {
+          id: "easy",
+          label: "🛡️ 쉬움",
+          fullLabel: "🛡️ 쉬움 (보조 ON)",
+          shortLabel: "🛡️쉬움",
+          desc: "조향 보조 + 급커브 오토 드리프트 + 부드러운 벽 복귀 (와이프·애들 추천!)",
+          steeringAssistStrength: 0.72,  // 코너/벽 근처 도로 방향·중앙 자동 보정 강도 (0.0 ~ 1.0)
+          wallEdgeTriggerRatio: 0.58,    // 도로 폭의 58% 바깥부터 벽 충돌 방지 부드러운 보정 시작
+          cornerLookAhead: 24.0,         // 코너 예측 전방 거리 (units)
+          autoDrift: true,               // ★ 급커브 자동 드리프트 ON!
+          autoDriftCurvature: 0.095,     // 자동 드리프트 발동 곡률 임계값
+          wallSpeedKeep: 0.88,           // 벽 닿아도 속도 88% 유지 (즉시 정지/강한 반동 금지!)
+          wallPushInForce: 11.0,         // 벽 접촉 시 도로 쪽으로 부드럽게 밀어주는 복귀 힘
+          wallAlignRate: 0.62,           // 벽 접촉 시 도로 진행방향으로 부드럽게 정렬
+        },
+        normal: {
+          id: "normal",
+          label: "⚡ 일반",
+          fullLabel: "⚡ 일반 (약한 보조)",
+          shortLabel: "⚡일반",
+          desc: "약한 조향 보조 + 부드러운 벽 슬라이드 (수동 드리프트 중심)",
+          steeringAssistStrength: 0.30,
+          wallEdgeTriggerRatio: 0.76,
+          cornerLookAhead: 20.0,
+          autoDrift: false,
+          autoDriftCurvature: 0.14,
+          wallSpeedKeep: 0.82,
+          wallPushInForce: 7.2,
+          wallAlignRate: 0.45,
+        },
+        pro: {
+          id: "pro",
+          label: "🔥 고수",
+          fullLabel: "🔥 고수 (보조 OFF)",
+          shortLabel: "🔥고수",
+          desc: "운전 보조 OFF! 100% 수동 조향 & 수동 드리프트",
+          steeringAssistStrength: 0.0,
+          wallEdgeTriggerRatio: 1.0,
+          cornerLookAhead: 18.0,
+          autoDrift: false,
+          autoDriftCurvature: 9.9,
+          wallSpeedKeep: 0.74,
+          wallPushInForce: 3.8,
+          wallAlignRate: 0.35,
+        },
+      },
+    },
+
     // ===== 1. 주행 · 드리프트 · 부스트 물리 (손맛 튜닝 핵심!) =====
     physics: {
       autoAccelerate: true,        // controls.autoAccel 미지정 시 하위 호환 기본값

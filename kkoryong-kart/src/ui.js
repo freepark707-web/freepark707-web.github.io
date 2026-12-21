@@ -66,13 +66,28 @@
     if (typeof prefs.autoAccel === "boolean") {
       engine.setAutoAccel(prefs.autoAccel);
     }
+    if (prefs.assistMode && cfg.assist && cfg.assist.modes && cfg.assist.modes[prefs.assistMode]) {
+      engine.setAssistMode(prefs.assistMode);
+    }
 
     function persistPrefs() {
       savePrefs(cfg, {
         racerId: engine.selectedRacerId,
         aiDifficulty: engine.aiDifficulty,
         autoAccel: engine.autoAccel,
+        assistMode: engine.assistMode,
       });
+    }
+
+    function syncAssistUI() {
+      const aCfg = engine.getAssistCfg();
+      const hudBtn = $("btn-hud-assist");
+      if (hudBtn) {
+        hudBtn.textContent = aCfg.shortLabel || "🛡️쉬움";
+        hudBtn.classList.toggle("is-pro", engine.assistMode === "pro");
+      }
+      const descEl = $("lobby-assist-desc");
+      if (descEl) descEl.textContent = aCfg.desc || "";
     }
 
     function syncAutoAccelUI() {
@@ -99,6 +114,27 @@
       $("lobby-track-sub").textContent = `${cfg.track.subtitle} · ${cfg.race.laps}바퀴`;
       $("lobby-osm-credit").textContent = cfg.track.osmAttribution;
       syncAutoAccelUI();
+      syncAssistUI();
+
+      // Assist mode buttons (쉬움 / 일반 / 고수)
+      const assistWrap = $("lobby-assist-btns");
+      if (assistWrap && cfg.assist && cfg.assist.modes) {
+        assistWrap.innerHTML = "";
+        for (const [key, def] of Object.entries(cfg.assist.modes)) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "diff-btn" + (engine.assistMode === key ? " is-active" : "");
+          btn.textContent = def.label;
+          btn.dataset.assist = key;
+          btn.addEventListener("click", () => {
+            sfx.unlock();
+            engine.setAssistMode(key);
+            persistPrefs();
+            renderLobby();
+          });
+          assistWrap.appendChild(btn);
+        }
+      }
 
       // Difficulty buttons
       const diffWrap = $("lobby-diff-btns");
@@ -310,8 +346,9 @@
         $("btn-item-txt").textContent = "아이템 (E)";
       }
 
-      // Status chips (Shield / Cloud / Slow / Fog / Reverse)
+      // Status chips (Shield / Cloud / Slow / Fog / Reverse / Auto-Drift)
       const chips = [];
+      if (p.autoDrifting) chips.push("🛡️ 오토 드리프트!");
       if (p.shieldCharges > 0 && p.shieldTimer > 0) chips.push(`🫧 쉴드 ${p.shieldTimer.toFixed(1)}s`);
       if (p.cloudTimer > 0) chips.push(`⛈️ 먹구름 ${p.cloudTimer.toFixed(1)}s`);
       else if (p.slowTimer > 0) chips.push(`🟤 감속 ${p.slowTimer.toFixed(1)}s`);
@@ -455,8 +492,18 @@
       syncAutoAccelUI();
     }
 
+    function cycleAssistMode() {
+      sfx.unlock();
+      const order = ["easy", "normal", "pro"];
+      const next = order[(order.indexOf(engine.assistMode) + 1) % order.length];
+      engine.setAssistMode(next);
+      persistPrefs();
+      syncAssistUI();
+    }
+
     $("btn-toggle-auto-accel").addEventListener("click", toggleAutoAccel);
     $("btn-hud-auto-accel").addEventListener("click", toggleAutoAccel);
+    $("btn-hud-assist").addEventListener("click", cycleAssistMode);
 
     $("btn-start-race").addEventListener("click", startRaceFlow);
     $("btn-retry-race").addEventListener("click", startRaceFlow);
@@ -497,6 +544,7 @@
       returnToLobby,
       renderLobby,
       setAutoAccel: (v) => { engine.setAutoAccel(v); persistPrefs(); syncAutoAccelUI(); },
+      setAssistMode: (m) => { engine.setAssistMode(m); persistPrefs(); syncAssistUI(); },
       applyControlLayout,
       giveItem: (itemId) => engine.giveItem(engine.getPlayerKart(), itemId),
       useItem: () => engine.usePlayerItem(),

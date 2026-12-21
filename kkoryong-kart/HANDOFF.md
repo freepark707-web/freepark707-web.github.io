@@ -32,6 +32,7 @@
 | `acceleration` | `baseAccel` (`22.0`), `maxSpeed` (`50.0`), `targetZeroToMaxSec` (`2.7`), `earlyCurveFactor` (`0.56`), `midCurveFactor` (`1.32`), `topEndTaper` (`0.50`), `boostInstantKickRatio` (`0.65`) |
 | `driver` | `seatOffsetX/Y/Z` (`0, 2.02, -0.06`), `scale` (`2.75`), `leanEnabled` (`true`), `maxLeanDeg` (`18.0`), `leanSmoothSpeed` (`9.0`), `bobAmp` (`0.07`) |
 | `camera` | `followDistance` (`7.6`), `height` (`3.65`), `lookAheadDist` (`15.5`), `lookHeight` (`2.25`), `pitchOffsetDeg` (`0`), `fov` (`68`), `driftDistAdd/FovAdd/Shake`, `boostDistAdd/FovAdd/Shake` |
+| `assist` | `defaultMode` (`"easy"`), `modes{easy, normal, pro}` — `steeringAssistStrength`, `wallEdgeTriggerRatio`, `cornerLookAhead`, `autoDrift`, `autoDriftCurvature`, `wallSpeedKeep`, `wallPushInForce`, `wallAlignRate` |
 | `physics` | `accel`, `maxSpeed`, `steerSpeed`, `driftSteerMult`, `driftSlipAngleDeg`, `driftLateralSlide`, `driftChargeRate`, `driftBoostLevels[1..3]`, `hitInvulnSec` (`2.2`), `spinKeepSpeedRatio` (`0.42`), `boostPadAddSpeed`, `offroadSpeedMult`, `wallRestitution` |
 | `race` | `laps` (3), `aiCount` (3), `countdownSec` (3), `aiDifficulty` (`easy`/`normal`/`hard`), `aiDifficulties{...}`, `aiItemUse{enabled, minIntervalSec, maxIntervalSec, globalCooldownSec}`, `itemBoxes{rowCount, boxesPerRow, respawnSec, pickupRadius, rollDurationSec}` |
 | `track` | `originLat`, `originLon`, `worldScale`, `roadWidth`, `waypoints[{lat, lon, street, ko}]`, `lakePolygon[]`, `landmarks[]`, `boostPads[]`, `itemBoxRowsT[]` |
@@ -102,3 +103,7 @@
   - 비선형 조향 곡선(`steerExponent: 1.65`), 보간 완화(`interpSpeed: 2.8`), 고속 민감도 축소(`highSpeedSteerFactor: 0.52`, `maxTurnRate: 0.92`, 실측 `tapTurnRate: 0.024 rad/s`, `highSpdHoldTurn: 0.378 rad/s`), 직진 미세 보조(`straightAssist: 0.14`)로 좌우 휙휙 흔들림 완전 해결.
   - 3D 가드레일 219세그먼트(호숫가 하노이 클래식 녹색 철제 난간+가로등 + 바깥쪽 커브 이중 철제 가드레일) + 코너 `<<<` 쉐브론 표지판 22개 + 물리 경계(`maxWallOffset: 11.35`) 100% 일치.
   - 그라데이션 스카이돔·3점 조명·물결 애니메이션 호안끼엠 호수·석축 제방·연꽃/오리배·아치 창문 3층 거북탑·등불 붉은 테훅 다리·2층 응옥선 사당·하노이 올드쿼터 식민지풍 파사드 텍스처 건물(2열 스카이라인 포함) 적용. 콘솔/페이지/HTTP 에러 0.
+- **V5 캐주얼 코너/벽 접근성 보조 QA (`ALL_V5_CASUAL_ASSIST_QA_PASSED`)**:
+  - 기본 `assistMode: "easy"` + `easy / normal / pro` 3단계 로비/HUD 토글 및 새로고침 영구 저장 검증.
+  - 정면 55° 벽 충돌 테스트: 정지 없이 `minSpeed: 34 u/s` 유지 + 중앙(`endLat: 6.44`)으로 부드럽게 복귀하며 `123.8m` 전진.
+  - 손 떼고 북동 급커브 통과 비교: `easy` 모드 = 오토 드리프트 자동 진입 + 벽 충돌 **0회**(`maxAbsLat: 4.69`) + 코너 탈출 자동 부스트 **2회**(`198 km/h`) vs `pro` 모드(보조 OFF) = 오토 드리프트 미발동 + 벽 충돌 5회. 콘솔/페이지/HTTP 에러 0.

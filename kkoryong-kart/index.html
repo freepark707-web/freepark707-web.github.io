@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0ea5e9" />
   <title>꼬룡이 카트! — 하노이 호안끼엠 레이싱 MVP</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div id="kart-app" class="kart-app">
@@ -44,9 +44,10 @@
         <div id="hud-status-chips" class="status-chips"></div>
       </div>
 
-      <!-- 우상단: 호안끼엠 실시간 미니맵 + 자동가속/소리/로비 버튼 -->
+      <!-- 우상단: 호안끼엠 실시간 미니맵 + 운전보조/자동가속/소리/로비 버튼 -->
       <div class="hud-top-right">
         <div class="mini-actions">
+          <button id="btn-hud-assist" class="mini-btn is-wide is-assist" type="button" title="운전 보조 전환 (쉬움 / 일반 / 고수)">🛡️쉬움</button>
           <button id="btn-hud-auto-accel" class="mini-btn is-wide" type="button" title="자동가속 ON/OFF 전환">⚡자동</button>
           <button id="btn-mute" class="mini-btn" type="button" title="사운드 켜기/끄기">🔊</button>
           <button id="btn-back-lobby" class="mini-btn" type="button" title="로비로 돌아가기">🏠</button>
@@ -114,6 +115,11 @@
               <div class="diff-lbl">AI 난이도</div>
               <div id="lobby-diff-btns" class="diff-btns"></div>
             </div>
+            <div class="lobby-diff-box">
+              <div class="diff-lbl">운전 보조 (벽·코너 어시스트)</div>
+              <div id="lobby-assist-btns" class="diff-btns"></div>
+              <div id="lobby-assist-desc" class="assist-desc"></div>
+            </div>
             <div class="lobby-accel-box">
               <span class="diff-lbl">가속 방식</span>
               <button id="btn-toggle-auto-accel" class="auto-accel-toggle is-on" type="button">⚡ 자동가속 ON (쉬움)</button>
@@ -163,11 +169,11 @@
   </div>
 
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=4"></script>
-  <script src="src/track.js?v=4"></script>
-  <script src="src/sfx.js?v=4"></script>
-  <script src="src/engine.js?v=4"></script>
-  <script src="src/renderer3d.js?v=4"></script>
-  <script src="src/ui.js?v=4"></script>
+  <script src="src/config.js?v=5"></script>
+  <script src="src/track.js?v=5"></script>
+  <script src="src/sfx.js?v=5"></script>
+  <script src="src/engine.js?v=5"></script>
+  <script src="src/renderer3d.js?v=5"></script>
+  <script src="src/ui.js?v=5"></script>
 </body>
 </html>

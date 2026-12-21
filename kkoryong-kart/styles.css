@@ -232,6 +232,24 @@ html, body {
   transform: translateY(-1px);
 }
 
+.assist-desc {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #93c5fd;
+  max-width: 245px;
+  line-height: 1.25;
+}
+
+.mini-btn.is-assist {
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #bae6fd;
+}
+
+.mini-btn.is-assist.is-pro {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
 .section-label {
   font-size: 13px;
   font-weight: 800;

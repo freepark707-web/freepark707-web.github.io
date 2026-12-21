@@ -28,6 +28,7 @@
       this.autoAccel = cfg.controls
         ? (cfg.controls.autoAccel !== false)
         : (cfg.physics.autoAccelerate !== false);
+      this.assistMode = (cfg.assist && cfg.assist.defaultMode) || "easy";
 
       this.countdownTimer = 0;
       this.lastCountdownInt = 0;
@@ -64,6 +65,29 @@
         this.cfg.controls.autoAccel = this.autoAccel;
       }
       return this.autoAccel;
+    }
+
+    setAssistMode(mode) {
+      const modes = (this.cfg && this.cfg.assist && this.cfg.assist.modes) || {};
+      if (modes[mode]) {
+        this.assistMode = mode;
+      }
+      return this.assistMode;
+    }
+
+    getAssistCfg() {
+      const modes = (this.cfg && this.cfg.assist && this.cfg.assist.modes) || {};
+      return modes[this.assistMode] || modes.easy || {
+        id: "easy",
+        steeringAssistStrength: 0.72,
+        wallEdgeTriggerRatio: 0.58,
+        cornerLookAhead: 24.0,
+        autoDrift: true,
+        autoDriftCurvature: 0.095,
+        wallSpeedKeep: 0.88,
+        wallPushInForce: 11.0,
+        wallAlignRate: 0.62,
+      };
     }
 
     getEnabledItems() {
@@ -483,6 +507,7 @@
 
           // Drift & Boost
           isDrifting: false,
+          autoDrifting: false,
           driftDir: 0,        // -1 (left) | +1 (right) | 0
           driftGauge: 0,      // 0..1
           driftLevel: 0,      // 0..3
@@ -491,6 +516,8 @@
           boostAddSpeed: 0,
           boostColor: "#38bdf8",
           padCooldown: 0,
+          wallHitCount: 0,
+          wallHitCooldown: 0,
 
           // Status effects
           shieldCharges: 0,
@@ -871,6 +898,7 @@
       if (kart.reverseTimer > 0) kart.reverseTimer = Math.max(0, kart.reverseTimer - dt);
       if (kart.fogTimer > 0) kart.fogTimer = Math.max(0, kart.fogTimer - dt);
       if (kart.padCooldown > 0) kart.padCooldown = Math.max(0, kart.padCooldown - dt);
+      if (kart.wallHitCooldown > 0) kart.wallHitCooldown = Math.max(0, kart.wallHitCooldown - dt);
 
       // Item roulette timer
       if (kart.itemRollTimer > 0) {
@@ -905,18 +933,92 @@
       }
 
       // Controls (AI takes over cleanly after finish too so karts cruise past finish)
+      const assistCfg = kart.isPlayer ? this.getAssistCfg() : null;
       let ctrl;
+      let autoDriftDirHint = 0;
       if (kart.isPlayer && !kart.finished && this.phase === "racing") {
         let steerIn = clamp(this.input.steer, -1, 1);
         if (kart.reverseTimer > 0) steerIn = -steerIn;
+        const rawManualDrift = !!this.input.drift;
+        let finalSteer = steerIn;
+        let finalDrift = rawManualDrift;
+
+        // ★ 1) 캐주얼 조향 보조 (Smart Steering Assist — 코너/벽 근처 부드러운 자동 보정, pro 모드=0 완전 OFF!)
+        const assistStr = assistCfg ? (Number(assistCfg.steeringAssistStrength) || 0) : 0;
+        const lookDist = (assistCfg && Number(assistCfg.cornerLookAhead)) || 22.0;
+        const aheadPt = track.sampleAtS(kart.progressS + lookDist);
+        const nearPt = track.sampleAtS(kart.progressS + 14.0);
+        const aheadCurve = Math.abs(aheadPt.curvature) >= Math.abs(nearPt.curvature) ? aheadPt.curvature : nearPt.curvature;
+        const desiredYaw = Math.atan2(aheadPt.x - kart.x, aheadPt.z - kart.z);
+        const roadErr = wrapAngle(desiredYaw - kart.yaw);
+        const roadSteer = clamp(-roadErr * 2.15, -1, 1);
+
+        if (assistStr > 0 && kart.spinTimer <= 0 && kart.speed > 6) {
+          const edgeTrigger = Number(assistCfg.wallEdgeTriggerRatio) || 0.6;
+          const edgeRatio = Math.abs(kart.lateral) / Math.max(1, track.halfWidth);
+          const wallUrgency = edgeRatio > edgeTrigger
+            ? clamp((edgeRatio - edgeTrigger) / Math.max(0.15, 1.08 - edgeTrigger), 0, 1)
+            : 0;
+          const curveUrgency = clamp(Math.abs(aheadCurve) / 0.16, 0, 1);
+          const hasPlayerSteer = Math.abs(steerIn) > 0.05;
+
+          const effAssist = clamp(
+            assistStr * (hasPlayerSteer
+              ? (0.24 + 0.56 * wallUrgency + 0.24 * curveUrgency)
+              : (0.82 + 0.18 * Math.max(wallUrgency, curveUrgency))),
+            0,
+            0.96
+          );
+
+          // Prevent ramming straight into wall when already close to edge
+          const pushingIntoWall = wallUrgency > 0.30 && (steerIn * Math.sign(kart.lateral) > 0);
+          if (pushingIntoWall) {
+            finalSteer = clamp(steerIn * (1 - effAssist) + roadSteer * Math.max(effAssist, 0.78), -1, 1);
+          } else {
+            finalSteer = clamp(steerIn * (1 - effAssist * 0.45) + roadSteer * effAssist, -1, 1);
+          }
+        }
+
+        // ★ 2) 오토 드리프트 (쉬움 모드: 급커브에서 자동 드리프트 진입 → 코너 탈출 시 자동 부스트!)
+        if (assistCfg && assistCfg.autoDrift === true && !rawManualDrift && kart.spinTimer <= 0) {
+          const curMag = Math.abs(aheadCurve);
+          const enterThresh = Number(assistCfg.autoDriftCurvature) || 0.095;
+          const curveDir = aheadCurve > 0 ? -1 : 1; // +curvature = left (-1), -curvature = right (+1)
+          const minDriftSpd = (Number(this.cfg.acceleration && this.cfg.acceleration.maxSpeed) || phys.maxSpeed) * phys.driftMinSpeedRatio;
+          const needMoreTurn = (-roadErr * curveDir) > 0.05; // nose still needs to turn into curve
+          const tooCloseInner = (kart.lateral * curveDir) > (track.halfWidth * 0.45);
+
+          if (!kart.autoDrifting && curMag >= enterThresh && needMoreTurn && !tooCloseInner && kart.speed >= minDriftSpd) {
+            kart.autoDrifting = true;
+          } else if (kart.autoDrifting) {
+            const alignedWithExit = (-roadErr * (kart.driftDir || curveDir)) < -0.04;
+            if (curMag < enterThresh * 0.40 || alignedWithExit || tooCloseInner || kart.speed < minDriftSpd * 0.85) {
+              kart.autoDrifting = false;
+            }
+          }
+          if (kart.autoDrifting) {
+            finalDrift = true;
+            autoDriftDirHint = curveDir;
+            // Smoothly counter-balance steer inside auto-drift so kart hugs center of corner without touching inner rail!
+            if (Math.abs(steerIn) <= 0.05) {
+              finalSteer = clamp(roadSteer, -1, 1);
+            }
+          }
+        } else {
+          kart.autoDrifting = false;
+        }
+
         ctrl = {
-          steer: steerIn,
+          steer: finalSteer,
+          rawSteer: steerIn,
           accel: !!this.input.accel,
-          drift: !!this.input.drift,
+          drift: finalDrift,
+          autoDriftDirHint,
           brake: !!this.input.brake,
           aiSpeedMult: 1.0,
         };
       } else {
+        kart.autoDrifting = false;
         ctrl = this._computeAiControls(kart, dt);
       }
 
@@ -1004,7 +1106,9 @@
       if (ctrl.drift && canDrift) {
         if (!kart.isDrifting) {
           kart.isDrifting = true;
-          kart.driftDir = Math.abs(ctrl.steer) > 0.08 ? Math.sign(ctrl.steer) : kart.lastSteerSign;
+          kart.driftDir = ctrl.autoDriftDirHint
+            ? ctrl.autoDriftDirHint
+            : (Math.abs(ctrl.steer) > 0.08 ? Math.sign(ctrl.steer) : kart.lastSteerSign);
           kart.driftGauge = 0;
           kart.driftLevel = 0;
           if (kart.y <= 0.02) kart.hopVel = phys.driftHopVel;
@@ -1129,19 +1233,37 @@
       kart.streetName = proj.point.street;
       kart.streetKo = proj.point.ko;
 
-      // Soft guardrail slide & spark feedback when touching the 3D rail
+      // ★ 3) 부드러운 벽 충돌 처리 (즉시 정지/강한 반동 금지 → 살짝 감속 + 도로 중앙으로 부드럽게 밀어줌!)
       if (Math.abs(proj.lateral) > track.maxWallOffset) {
         const sign = Math.sign(proj.lateral);
-        const clampedLat = sign * track.maxWallOffset;
-        kart.x = proj.point.x + proj.point.rx * clampedLat;
-        kart.z = proj.point.z + proj.point.rz * clampedLat;
-        kart.lateral = clampedLat;
-        kart.speed *= (1 - phys.wallRestitution * 0.32);
-        // Smoothly glide heading back along the guardrail direction
+        const wKeep = (assistCfg && Number(assistCfg.wallSpeedKeep)) || 0.82;
+        const pushForce = (assistCfg && Number(assistCfg.wallPushInForce)) || 7.5;
+        const alignRate = (assistCfg && Number(assistCfg.wallAlignRate)) || 0.50;
+
+        if (kart.wallHitCooldown <= 0) {
+          kart.wallHitCount++;
+          kart.wallHitCooldown = 0.6;
+        }
+
+        // Clamp cleanly inside guardrail and gently glide inward toward road center!
+        const pushStep = Math.min(2.2, pushForce * dt);
+        const targetLat = sign * Math.max(0, track.maxWallOffset - pushStep);
+        kart.x = proj.point.x + proj.point.rx * targetLat;
+        kart.z = proj.point.z + proj.point.rz * targetLat;
+        kart.lateral = targetLat;
+
+        // Gentle speed preservation (NEVER hard-stop against a wall!)
+        const minWallSpeed = maxSpeedBase * wKeep * 0.72;
+        const softDecel = 1 - (1 - wKeep) * Math.min(1, dt * 4.0);
+        if (kart.speed > minWallSpeed) {
+          kart.speed = Math.max(minWallSpeed, kart.speed * softDecel);
+        }
+
+        // Smoothly re-align heading back along the road so even head-on hits glide right out!
         const alignErr = wrapAngle(proj.point.yaw - kart.yaw);
-        kart.yaw = wrapAngle(kart.yaw + alignErr * 0.48);
-        kart.turnRate *= 0.4;
-        if (kart.speed > 12 && Math.random() < 0.45) {
+        kart.yaw = wrapAngle(kart.yaw + alignErr * alignRate);
+        kart.turnRate *= 0.45;
+        if (kart.speed > 12 && Math.random() < 0.4) {
           this._spawnBurst(kart.x, 0.7, kart.z, "#fde047", 2);
         }
       }
@@ -1488,6 +1610,7 @@
         raceTime: this.raceTime,
         totalLaps: this.cfg.race.laps || 3,
         autoAccel: this.autoAccel,
+        assistMode: this.assistMode,
         aiItemsUsed: this.aiItemsUsed,
         player: p ? {
           id: p.id,
@@ -1503,6 +1626,8 @@
           totalRacers: this.karts.length,
           lap: Math.min(p.lap, this.cfg.race.laps || 3),
           isDrifting: p.isDrifting,
+          autoDrifting: p.autoDrifting,
+          wallHitCount: p.wallHitCount,
           driftGauge: p.driftGauge,
           driftLevel: p.driftLevel,
           boostTimer: p.boostTimer,
