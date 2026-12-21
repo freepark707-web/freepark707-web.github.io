@@ -2568,3 +2568,39 @@ html.is-rotated-landscape .tut-avatar { width: 34px; height: 34px; }
 html.is-rotated-landscape .tut-title { font-size: 10.5px; }
 html.is-rotated-landscape .tut-desc { font-size: 9.5px; }
 html.is-rotated-landscape .tut-sub-vi { font-size: 8.5px; }
+
+/* ===== 👁️ 화면 명확화: 이벤트 카드 초슬림 1줄 모드 + 저체력 HUD 펄스 경고 ===== */
+.event-card-hud.is-compact {
+  top: calc(max(6px, env(safe-area-inset-top)) + 36px);
+  width: min(260px, 62vw);
+  padding: 4px 9px 4px;
+  border-radius: 999px;
+  gap: 3px;
+  border-width: 1.5px;
+  background: rgba(15, 23, 42, 0.84);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+}
+.event-card-hud.is-compact .event-card-top { gap: 6px; }
+.event-card-hud.is-compact .event-card-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.event-card-hud.is-compact .event-card-title { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.event-card-hud.is-compact .event-card-meta { font-size: 9.5px; padding: 1px 5px; }
+.event-card-hud.is-compact .event-card-desc,
+.event-card-hud.is-compact .event-card-reward { display: none; }
+.event-card-hud.is-compact .event-card-track { height: 3px; }
+
+@keyframes lowHpBoxPulse {
+  0% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.72), 0 0 12px rgba(239, 68, 68, 0.55); }
+  100% { box-shadow: 0 0 0 4px rgba(254, 202, 202, 0.95), 0 0 22px rgba(239, 68, 68, 0.95); }
+}
+.hud-hero-box.is-low-hp {
+  animation: lowHpBoxPulse 0.55s ease-in-out infinite alternate;
+  border-radius: 999px;
+}
+.hud-hero-box.is-low-hp .hero-avatar-ring {
+  border-color: #ef4444 !important;
+}

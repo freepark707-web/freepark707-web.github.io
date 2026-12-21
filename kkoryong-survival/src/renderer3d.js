@@ -2018,7 +2018,22 @@
       this.aimArrow.position.y = 0.08;
       this.scene.add(this.aimArrow);
 
-      // 오리지널 꼬룡이 마스터 PNG 3D 스프라이트 (앞길 전진 시 뒷모습, 후진 시 앞모습 자동 전환!)
+      // 오리지널 꼬룡이 마스터 PNG 3D 스프라이트 (고대비 외곽 실루엣 + 앞/뒤/측면 4방향 자동 전환!)
+      this.heroOutlineMat = new THREE.SpriteMaterial({
+        map: this.spriteTextures.hero_back_kkoryong || this.spriteTextures.hero_kkoryong,
+        color: 0x090d16,
+        transparent: true,
+        opacity: 0.88,
+        alphaTest: 0.06,
+        depthWrite: false,
+      });
+      this.heroOutlineSprite = new THREE.Sprite(this.heroOutlineMat);
+      this.heroOutlineSprite.center.set(0.5, 0.06);
+      this.heroOutlineSprite.scale.set(3.25, 3.62, 1);
+      this.heroOutlineSprite.position.y = 0.09;
+      this.heroOutlineSprite.renderOrder = 9;
+      this.heroGroup.add(this.heroOutlineSprite);
+
       this.heroSpriteMat = new THREE.SpriteMaterial({
         map: this.spriteTextures.hero_back_kkoryong || this.spriteTextures.hero_kkoryong,
         transparent: true,
@@ -2109,14 +2124,30 @@
     }
 
     buildDynamicPools() {
-      // 1) 적 3D 스프라이트 + 그림자 + 아우라 링 + HP바 풀 (최대 68마리)
+      // 1) 적 3D 스프라이트 + 그림자 + 고대비 외곽선 + 타입별 3D 실루엣 마커 + 보스 왕관/이중링 + HP바 풀 (최대 68마리)
       this.enemyPool = [];
       const eRingGeo = new THREE.RingGeometry(0.95, 1.24, 20);
       eRingGeo.rotateX(-Math.PI / 2);
+      const eOuterRingGeo = new THREE.RingGeometry(1.36, 1.56, 28);
+      eOuterRingGeo.rotateX(-Math.PI / 2);
       const eShGeo = new THREE.PlaneGeometry(2.3, 2.3);
       eShGeo.rotateX(-Math.PI / 2);
       const hpBgGeo = new THREE.PlaneGeometry(1.75, 0.22);
       const hpFgGeo = new THREE.PlaneGeometry(1.68, 0.15);
+
+      // 적 타입별 실루엣 공유 지오메트리 (GPU 드로우콜·메모리 최소화!)
+      const dashWingShape = new THREE.Shape();
+      dashWingShape.moveTo(0, 0.42);
+      dashWingShape.lineTo(0.46, -0.22);
+      dashWingShape.lineTo(0, -0.02);
+      dashWingShape.lineTo(-0.46, -0.22);
+      dashWingShape.closePath();
+      const dashChevronGeo = new THREE.ShapeGeometry(dashWingShape);
+      const sniperEarGeo = new THREE.ConeGeometry(0.14, 0.62, 5);
+      const sniperReticleGeo = new THREE.TorusGeometry(0.32, 0.055, 6, 16);
+      const shieldDiamondGeo = new THREE.OctahedronGeometry(0.32, 0);
+      const bossHornGeo = new THREE.ConeGeometry(0.24, 0.82, 5);
+      const bossBandGeo = new THREE.TorusGeometry(0.68, 0.12, 6, 18);
 
       for (let i = 0; i < 68; i += 1) {
         const g = new THREE.Group();
@@ -2126,16 +2157,84 @@
         sh.position.y = 0.03;
         g.add(sh);
 
-        const ringMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
         const ring = new THREE.Mesh(eRingGeo, ringMat);
         ring.position.y = 0.05;
         g.add(ring);
+
+        const bossOuterRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+        const bossOuterRing = new THREE.Mesh(eOuterRingGeo, bossOuterRingMat);
+        bossOuterRing.position.y = 0.055;
+        bossOuterRing.visible = false;
+        g.add(bossOuterRing);
+
+        // 고대비 다크 아웃라인 백스프라이트 (배경과 즉시 분리!)
+        const outlineMat = new THREE.SpriteMaterial({
+          map: this.spriteTextures.duck,
+          color: 0x090d16,
+          transparent: true,
+          opacity: 0.86,
+          alphaTest: 0.06,
+          depthWrite: false,
+        });
+        const outlineSp = new THREE.Sprite(outlineMat);
+        outlineSp.center.set(0.5, 0.05);
+        outlineSp.position.y = 0.07;
+        outlineSp.renderOrder = 7;
+        g.add(outlineSp);
 
         const spMat = new THREE.SpriteMaterial({ map: this.spriteTextures.duck, transparent: true, alphaTest: 0.06 });
         const sp = new THREE.Sprite(spMat);
         sp.center.set(0.5, 0.05);
         sp.position.y = 0.08;
+        sp.renderOrder = 8;
         g.add(sp);
+
+        // 적 타입별 실루엣 마커 그룹 (dash=돌진 화살표 / sniper=토끼귀+조준링 / elite=보라방패 / gold=별 / boss=대형 왕관+뿔!)
+        const markerGroup = new THREE.Group();
+        markerGroup.visible = false;
+
+        const dashMarker = new THREE.Mesh(dashChevronGeo, new THREE.MeshBasicMaterial({ color: 0xff5722, side: THREE.DoubleSide }));
+        dashMarker.visible = false;
+        markerGroup.add(dashMarker);
+
+        const sniperMarker = new THREE.Group();
+        const sEarMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const sEarL = new THREE.Mesh(sniperEarGeo, sEarMat);
+        sEarL.position.set(-0.22, 0.25, 0);
+        sEarL.rotation.z = 0.22;
+        const sEarR = new THREE.Mesh(sniperEarGeo, sEarMat);
+        sEarR.position.set(0.22, 0.25, 0);
+        sEarR.rotation.z = -0.22;
+        const sRet = new THREE.Mesh(sniperReticleGeo, new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        sRet.position.set(0, 0.12, 0);
+        sniperMarker.add(sEarL, sEarR, sRet);
+        sniperMarker.visible = false;
+        markerGroup.add(sniperMarker);
+
+        const eliteMarkerMat = new THREE.MeshBasicMaterial({ color: 0xc026d3 });
+        const eliteMarker = new THREE.Mesh(shieldDiamondGeo, eliteMarkerMat);
+        eliteMarker.visible = false;
+        markerGroup.add(eliteMarker);
+
+        const bossCrown = new THREE.Group();
+        const bcGoldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+        const bcHornMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const bcBand = new THREE.Mesh(bossBandGeo, bcGoldMat);
+        bcBand.rotation.x = Math.PI * 0.5;
+        const bcHornL = new THREE.Mesh(bossHornGeo, bcHornMat);
+        bcHornL.position.set(-0.62, 0.34, 0);
+        bcHornL.rotation.z = 0.42;
+        const bcHornR = new THREE.Mesh(bossHornGeo, bcHornMat);
+        bcHornR.position.set(0.62, 0.34, 0);
+        bcHornR.rotation.z = -0.42;
+        const bcGem = new THREE.Mesh(shieldDiamondGeo, new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        bcGem.position.set(0, 0.36, 0);
+        bossCrown.add(bcBand, bcHornL, bcHornR, bcGem);
+        bossCrown.visible = false;
+        markerGroup.add(bossCrown);
+
+        g.add(markerGroup);
 
         const hpGroup = new THREE.Group();
         const hpBg = new THREE.Mesh(hpBgGeo, new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
@@ -2147,7 +2246,27 @@
         g.add(hpGroup);
 
         this.scene.add(g);
-        this.enemyPool.push({ group: g, sh, ring, ringMat, sp, spMat, hpGroup, hpFg, hpFgMat });
+        this.enemyPool.push({
+          group: g,
+          sh,
+          ring,
+          ringMat,
+          bossOuterRing,
+          bossOuterRingMat,
+          outlineSp,
+          outlineMat,
+          sp,
+          spMat,
+          markerGroup,
+          dashMarker,
+          sniperMarker,
+          eliteMarker,
+          eliteMarkerMat,
+          bossCrown,
+          hpGroup,
+          hpFg,
+          hpFgMat,
+        });
       }
 
       // 2) 🐉 4형제 합동 궁극기 동료 3마리 풀
@@ -2727,17 +2846,41 @@
       const walkTilt = (isMoving ? Math.sin(engine.walkPhase) * 0.11 : 0) + dirLean;
       const squash = isMoving ? (1 + Math.sin(engine.walkPhase * 2) * 0.065) : 1;
 
+      const clCfg = (CFG && CFG.clarity) || {};
+      const clOn = clCfg.enabled !== false;
+      const outCfg = clCfg.outline || {};
       const tierCfg = (engine.getHeroTier && engine.getHeroTier()) || { tier: 1, scale: 1.0, crown: 0, wings: 0, orbs: 0, halo: false, color: "#38bdf8" };
       const tierScale = tierCfg.scale || 1.0;
       const lsHeroBoost = isCompactLandscape ? (vpCfg.landscapeHeroScale || 0.74) : 0.78;
-      const spScale = (isVamp ? 1.22 : 1.05) * tierScale * lsHeroBoost;
+      const heroClBoost = (clOn && typeof outCfg.heroScaleBoost === "number") ? outCfg.heroScaleBoost : 1.0;
+      const spScale = (isVamp ? 1.22 : 1.05) * tierScale * lsHeroBoost * heroClBoost;
       const isSide = hDir === "left" || hDir === "right";
       const baseW = isSide ? 3.05 : 2.9;
+      const heroRenderW = (baseW * spScale) / squash;
+      const heroRenderH = 3.25 * spScale * squash;
       this.heroGroup.position.set(hx, 0, hz);
       this.heroSprite.position.y = 0.08 + walkBob;
-      this.heroSprite.scale.set((baseW * spScale) / squash, 3.25 * spScale * squash, 1);
+      this.heroSprite.scale.set(heroRenderW, heroRenderH, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
+
+      // 영웅 고대비 실루엣 외곽선 동기화
+      if (this.heroOutlineSprite && this.heroOutlineMat) {
+        const showHeroOut = clOn && outCfg.enabled !== false;
+        this.heroOutlineSprite.visible = showHeroOut;
+        if (showHeroOut) {
+          if (this.heroOutlineMat.map !== this.heroSpriteMat.map) {
+            this.heroOutlineMat.map = this.heroSpriteMat.map;
+            this.heroOutlineMat.needsUpdate = true;
+          }
+          const hOutScale = Math.max(1.03, Number(outCfg.heroOutlineScale) || 1.08);
+          this.heroOutlineSprite.position.set(0, 0.08 + walkBob - heroRenderH * (hOutScale - 1) * 0.42, 0);
+          this.heroOutlineSprite.scale.set(heroRenderW * hOutScale, heroRenderH * hOutScale, 1);
+          this.heroOutlineMat.rotation = walkTilt;
+          this.heroOutlineMat.color.set(outCfg.heroOutlineColor || "#090d16");
+          this.heroOutlineMat.opacity = (typeof outCfg.heroOutlineOpacity === "number" ? outCfg.heroOutlineOpacity : 0.88) * this.heroSpriteMat.opacity;
+        }
+      }
 
       if (this.heroSpotRing) {
         const sPulse = (1.0 + Math.sin(now * 5.5) * 0.06) * tierScale * (isCompactLandscape ? 0.72 : 0.76);
@@ -2844,7 +2987,18 @@
         }
       }
 
-      // 4) 적 군단 & 프로스트 예티 보스 3D 렌더링
+      // 4) 적 군단 & 보스 3D 렌더링 (자연스러운 플레이어:적 비율 유지 + 고대비 외곽선 + 타입별 실루엣 마커!)
+      const etMap = (clOn && clCfg.enemyTypes) || {};
+      const bossIntroCfg = (clOn && clCfg.bossIntro) || {};
+      const showEnemyOut = clOn && outCfg.enabled !== false;
+      const enemyOutScale = Math.max(1.04, Number(outCfg.enemyOutlineScale) || 1.14);
+      const enemyOutColor = outCfg.enemyOutlineColor || "#090d16";
+      const enemyOutAlpha = typeof outCfg.enemyOutlineOpacity === "number" ? outCfg.enemyOutlineOpacity : 0.88;
+      const enemyRingAlpha = typeof outCfg.enemyRingOpacity === "number" ? outCfg.enemyRingOpacity : 0.84;
+      const contrastBoost = (clOn && typeof outCfg.contrastBoost === "number") ? outCfg.contrastBoost : 1.0;
+      // 영웅 기준 높이(heroBaseRef)에 비율(sizeRatio)을 곱해 일반 적이 영웅보다 커지지 않게 자연 비율 보장!
+      const heroBaseRef = 3.25 * (isVamp ? 1.22 : 1.05) * lsHeroBoost * heroClBoost;
+
       for (let i = 0; i < this.enemyPool.length; i += 1) {
         const slot = this.enemyPool[i];
         const e = engine.enemies[i];
@@ -2865,46 +3019,122 @@
           slot.spMat.map = tex;
           slot.spMat.needsUpdate = true;
         }
-        const sz = (e.isBoss ? 5.9 : e.isMiniBoss ? 3.85 : e.isMissionElite ? 3.45 : e.kind === "gold" ? 2.85 : e.kind === "dash" ? 2.6 : 2.38) * (isVamp ? 1.15 : 1.0);
+        const typeKey = e.isBoss ? "boss"
+          : e.isMiniBoss ? "miniboss"
+          : e.isMissionElite ? "missionElite"
+          : (e.kind && etMap[e.kind]) ? e.kind
+          : "normal";
+        const tCfg = etMap[typeKey] || {};
+        const fallbackRatio = e.isBoss ? 1.92 : e.isMiniBoss ? 1.30 : e.isMissionElite ? 1.08 : e.kind === "gold" ? 0.84 : e.kind === "sniper" ? 0.78 : e.kind === "dash" ? 0.74 : 0.76;
+        const ratio = typeof tCfg.sizeRatio === "number" ? tCfg.sizeRatio : fallbackRatio;
+        const sz = heroBaseRef * ratio;
+        const silW = typeof tCfg.silhouetteW === "number" ? tCfg.silhouetteW : 0.90;
+        const silH = typeof tCfg.silhouetteH === "number" ? tCfg.silhouetteH : 1.00;
         const sq = Math.max(0, e.hitSquash || 0);
         const sxSq = 1 + sq * 0.34;
         const sySq = 1 - sq * 0.24;
-        slot.sp.scale.set(sz * 0.9 * sxSq, sz * sySq, 1);
+        const drawW = sz * silW * sxSq;
+        const drawH = sz * silH * sySq;
+        const rotZ = Math.sin(e.wobble) * 0.1 + (sq > 0 ? (Math.sin(sq * 22) * 0.14 * sq) : 0);
+
+        slot.sp.scale.set(drawW, drawH, 1);
         slot.sp.position.y = 0.08 + hop;
-        slot.spMat.rotation = Math.sin(e.wobble) * 0.1 + (sq > 0 ? (Math.sin(sq * 22) * 0.14 * sq) : 0);
+        slot.spMat.rotation = rotZ;
+
+        // 고대비 다크 외곽선 실루엣
+        if (slot.outlineSp && slot.outlineMat) {
+          slot.outlineSp.visible = showEnemyOut;
+          if (showEnemyOut) {
+            if (slot.outlineMat.map !== tex) {
+              slot.outlineMat.map = tex;
+              slot.outlineMat.needsUpdate = true;
+            }
+            slot.outlineSp.scale.set(drawW * enemyOutScale, drawH * enemyOutScale, 1);
+            slot.outlineSp.position.y = 0.08 + hop - drawH * (enemyOutScale - 1) * 0.42;
+            slot.outlineMat.rotation = rotZ;
+            slot.outlineMat.color.set(enemyOutColor);
+            slot.outlineMat.opacity = enemyOutAlpha;
+          }
+        }
 
         if (e.hurtFlash > 0) {
           // 1) 히트 플래시: 순백색으로 0.1초 번쩍 (강한 명도 부스트!)
           slot.spMat.color.setRGB(2.6, 2.6, 2.6);
         } else if (e.chillTimer > 0) {
           slot.spMat.color.set(0x7dd3fc);
-        } else if (e.isMissionElite) {
-          slot.spMat.color.set(0xf5d0fe);
-        } else if (e.kind === "gold") {
-          slot.spMat.color.set(0xfef08a);
-        } else if (e.kind === "dash") {
-          slot.spMat.color.set(0xffb4b4);
-        } else if (e.kind === "sniper") {
-          slot.spMat.color.set(0xbae6fd);
+        } else if (tCfg.tint) {
+          slot.spMat.color.set(tCfg.tint);
+          if (contrastBoost !== 1.0) slot.spMat.color.multiplyScalar(contrastBoost);
         } else {
           slot.spMat.color.set(0xffffff);
         }
 
-        const rScale = e.isBoss ? 2.15 : e.isMissionElite ? 1.55 : 0.95;
+        const rScale = e.isBoss ? 2.15 : e.isMiniBoss ? 1.48 : e.isMissionElite ? 1.32 : e.kind === "gold" ? 1.02 : 0.86;
         slot.sh.scale.setScalar(rScale);
-        if (e.isBoss || e.isMissionElite || e.kind !== "normal") {
-          slot.ring.visible = true;
-          slot.ring.scale.setScalar(rScale);
+
+        const showRing = e.isBoss || e.isMiniBoss || e.isMissionElite || e.kind !== "normal" || (clOn && outCfg.normalRingEnabled !== false);
+        slot.ring.visible = showRing;
+        if (showRing) {
+          slot.ring.scale.setScalar(e.kind === "normal" && !e.isBoss && !e.isMissionElite ? rScale * 0.90 : rScale);
           slot.ringMat.color.set(
-            e.isBoss ? 0xf97316 : e.isMissionElite ? 0xe879f9 : e.kind === "gold" ? 0xfacc15 : e.kind === "sniper" ? 0x38bdf8 : 0xef4444,
+            tCfg.ringColor || (e.isBoss ? "#ef4444" : e.isMissionElite ? "#c026d3" : e.kind === "gold" ? "#facc15" : e.kind === "sniper" ? "#0ea5e9" : "#f87171"),
           );
-        } else {
-          slot.ring.visible = false;
+          slot.ringMat.opacity = (typeKey === "normal") ? enemyRingAlpha * 0.52 : enemyRingAlpha;
+        }
+
+        // 보스·미니보스 전용 이중 위협 외곽 링
+        if (slot.bossOuterRing) {
+          const showOuter = (e.isBoss || e.isMiniBoss) && bossIntroCfg.showOuterRing !== false;
+          slot.bossOuterRing.visible = showOuter;
+          if (showOuter) {
+            const bPulse = 1 + Math.sin(now * 6.5) * 0.08;
+            slot.bossOuterRing.scale.setScalar(rScale * bPulse);
+            slot.bossOuterRing.rotation.z = -now * 1.6;
+            slot.bossOuterRingMat.color.set(e.isBoss ? 0xfacc15 : 0xfb923c);
+            slot.bossOuterRingMat.opacity = 0.65 + 0.25 * Math.sin(now * 8);
+          }
+        }
+
+        // 적 타입별 3D 실루엣 마커 (작은 폰에서도 모양만으로 즉시 구분 — 머리 위 중앙에 깔끔하게 배치!)
+        if (slot.markerGroup) {
+          const badgeShape = tCfg.badgeShape || (e.isBoss ? "boss" : e.isMiniBoss ? "crown" : e.isMissionElite ? "shield" : e.kind === "dash" ? "chevron" : e.kind === "sniper" ? "reticle" : e.kind === "gold" ? "star" : "none");
+          const hasMarker = clOn && badgeShape !== "none";
+          slot.markerGroup.visible = hasMarker;
+          if (hasMarker) {
+            slot.markerGroup.position.set(0, drawH + 0.56 + hop, 0);
+            slot.markerGroup.quaternion.copy(this.camera.quaternion);
+            slot.dashMarker.visible = badgeShape === "chevron";
+            slot.sniperMarker.visible = badgeShape === "reticle";
+            slot.eliteMarker.visible = badgeShape === "shield" || badgeShape === "star";
+            slot.bossCrown.visible = (badgeShape === "boss" || badgeShape === "crown") && bossIntroCfg.showCrown !== false;
+            if (slot.dashMarker.visible) {
+              slot.dashMarker.renderOrder = 12;
+              slot.dashMarker.scale.setScalar(e.aiState === "windup" || e.aiState === "charge" ? 1.35 : 1.0);
+              slot.dashMarker.position.y = Math.sin(now * 12 + i) * 0.12;
+            }
+            if (slot.sniperMarker.visible) {
+              slot.sniperMarker.renderOrder = 12;
+              slot.sniperMarker.scale.setScalar(0.95);
+            }
+            if (slot.eliteMarker.visible) {
+              slot.eliteMarker.renderOrder = 12;
+              slot.eliteMarkerMat.color.set(badgeShape === "star" ? 0xfacc15 : 0xd946ef);
+              slot.eliteMarker.rotation.y = now * 3.0;
+              slot.eliteMarker.scale.setScalar(badgeShape === "star" ? 0.95 : 1.15);
+            }
+            if (slot.bossCrown.visible) {
+              slot.bossCrown.quaternion.identity();
+              slot.bossCrown.rotation.y = now * 1.9;
+              slot.bossCrown.scale.setScalar(e.isBoss ? 1.45 : 0.95);
+              slot.markerGroup.quaternion.identity();
+              slot.markerGroup.position.set(0, drawH + 0.62 + hop + Math.sin(now * 4.5) * 0.14, 0);
+            }
+          }
         }
 
         if (e.hp < e.maxHp && !e.isBoss) {
           slot.hpGroup.visible = true;
-          slot.hpGroup.position.set(0, sz + 0.45, 0);
+          slot.hpGroup.position.set(0, drawH + (slot.markerGroup && slot.markerGroup.visible ? 0.92 : 0.42), 0);
           slot.hpGroup.quaternion.copy(this.camera.quaternion);
           const pct = Math.max(0.02, e.hp / e.maxHp);
           slot.hpFg.scale.x = pct;
@@ -2927,6 +3157,9 @@
         slot.group.visible = true;
         slot.hpGroup.visible = false;
         slot.ring.visible = false;
+        if (slot.bossOuterRing) slot.bossOuterRing.visible = false;
+        if (slot.outlineSp) slot.outlineSp.visible = false;
+        if (slot.markerGroup) slot.markerGroup.visible = false;
         slot.group.position.set(dp.x * S, 0, dp.y * S);
         const stageMobTex = this.spriteTextures[`mob_${this.stageId}`] || this.spriteTextures.duck;
         const stageBossTex = this.spriteTextures[`boss_${this.stageId}`] || this.spriteTextures.boss;

@@ -1,7 +1,7 @@
 # 📜 꼬룡이 서바이벌! (Kkoryong Survival) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_survival`
-> 마지막 갱신: 2026-12-21 (첫 플레이 점진적 5단계 키즈 가이드/튜토리얼 완료 · Lv.5까지 상황별 한 번에 하나씩)
+> 마지막 갱신: 2026-12-21 (화면 명확화 완료 · 적 가독성/외곽선/타입 실루엣 + 팝업 정리/1회 힌트 + 저체력/피격 방향 표시)
 
 ---
 
@@ -132,3 +132,17 @@
   4. `levelup_pick` (`trigger: "levelup_modal"`): 레벨업 모달 내부 전용 말풍선(`#lvup-tut-guide`) + `👇 👇 👇` 3택1 카드 안내
   5. `pet_ult` (`trigger: "pet_or_ult"`): 🐷 펫 & 🐉 필살기(`#btn-ult` 에너지 100% 충전 + `👇 필살기 꾹!` 화살표) → 완료 시 `+50G` 선물
 - **저장 & 스킵/다시보기 (`src/storage.js`)**: `saveState.tutorialDone` / `tutorialRewardClaimed` 영구 저장 (완료·스킵 시 재방문 미표시, 기존 유저 세이브는 자동 `tutorialDone: true` 마이그레이션, 로비 `📖 가이드` 버튼으로 언제든 다시보기 가능).
+
+## 18. 화면 명확화 — 적 가독성 + 팝업 정리 + 위험 가독성 (`2026-12-21`)
+- **사전 백업 경로**: `_backups\pre_clarity_cleanup_20261221`
+- **A. 폰 기준 가독성 & 자연 비율 (`SURV_CONFIG.camera` + `SURV_CONFIG.clarity.outline` / `enemyTypes` / `bossIntro`)**:
+  - 적만 부풀리지 않고 **카메라 줌 당김**(`heightLandscape: 22.8`, `heightPortrait: 28.0`, `height: 27.0`, `zoom: 0.92`, `minVisibleRadiusPx: 195`) + **균일 다크 외곽선·바닥 대비 링**으로 폰에서도 캐릭터·적이 또렷이 pop (사방 적 가시 반경 유지).
+  - 자연 비율 유지: 일반 적(`0.76x`)·빠른놈(`0.74x`)·원거리(`0.78x`)·황금(`0.84x`)은 영웅보다 작게 유지, 정예(`1.08x`)·미니보스(`1.30x`)·보스(`1.92x`)만 크게 구분.
+  - 적 타입별 3D/2D 실루엣·색 차별화: `dash`(주황 쐐기+가로 날렵), `sniper`(하늘 토끼귀·조준링+세로 늘씬), `missionElite`(보라 방패 다이아), `gold`(황금 별), `boss`(대형 체격 + 황금·진홍 이중 펄스 링 + 3D 왕관·뿔 + **`⚠️ BOSS [이름]`** 전용 등장 배너).
+- **B. 팝업/텍스트 정리 (`SURV_CONFIG.clarity.popups` + `juice.damageNumbers` + `fieldEvents`)**:
+  - 데미지 숫자 은은하게(`scale: 0.78`, `normalOpacity: 0.68`, `normalShowChance: 0.45`, `normalMinIntervalMs: 115`), 동시 텍스트 상한(`maxConcurrentFloatTexts: 10`), 킬스트릭 대형 배너 제거(`suppressKillStreaks: true`, 에너지 보상은 유지).
+  - 힌트·설명 최초 1회만(`oneTimeHintsOnly: true` + `saveState.seenHints` 영구 저장).
+  - 돌발 이벤트 빈도 감소(`firstEventSec: 38`, `intervalMinSec: 54~68`) + 초슬림 1줄 컴팩트 카드(`eventCardCompact: true`, 높이 `~35px`), 일반 배너 크기 축소(`bannerScale: 0.82`) 및 재표시 쿨다운(`bannerCooldownSec: 6.0`).
+- **C. 위험 가독성 (`SURV_CONFIG.clarity.danger`)**:
+  - HP 위험(`lowHpThreshold: 0.30`) 시 화면 가장자리 붉은 심장박동 비네트 + 붉은 테두리 + HUD 아바타 펄스 + 경고음(`lowHpSoundIntervalSec: 1.35`).
+  - 피격 시 공격자 방향을 가리키는 붉은-황금 **피격 방향 화살표**(`hitIndicatorEnabled: true`, `hitIndicatorDurationSec: 1.05`, 최대 `4`개 동시 표시).

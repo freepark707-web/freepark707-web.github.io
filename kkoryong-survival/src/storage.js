@@ -118,6 +118,7 @@
       pets: createDefaultPets(),
       stats: createDefaultStats(),
       claimedQuests: {},
+      seenHints: {},
       tutorialDone: false,
       tutorialRewardClaimed: false,
       activeRun: null,
@@ -351,6 +352,15 @@
       pets: sanitizePets(raw.pets),
       stats,
       claimedQuests: cq,
+      seenHints: (() => {
+        const sh = {};
+        if (raw.seenHints && typeof raw.seenHints === "object") {
+          Object.keys(raw.seenHints).slice(0, 64).forEach((k) => {
+            if (raw.seenHints[k]) sh[String(k)] = true;
+          });
+        }
+        return sh;
+      })(),
       tutorialDone: typeof raw.tutorialDone === "boolean"
         ? raw.tutorialDone
         : ((Math.floor(Number(raw.bestKills) || 0) > 0) || (Math.floor(Number(raw.bestTimeSec) || 0) > 0)),
@@ -673,6 +683,21 @@
     return { ok: true, pet: p, equipped, equippedList: [...st.pets.equipped] };
   }
 
+  function hasSeenHint(st, hintId) {
+    if (!st || !hintId) return false;
+    return !!(st.seenHints && st.seenHints[String(hintId)]);
+  }
+
+  function markHintSeen(st, hintId) {
+    if (!st || !hintId) return false;
+    if (!st.seenHints || typeof st.seenHints !== "object") st.seenHints = {};
+    const key = String(hintId);
+    if (st.seenHints[key]) return false;
+    st.seenHints[key] = true;
+    save(st);
+    return true;
+  }
+
   function completeTutorial(st, rewardGold = 0) {
     if (!st) return { rewarded: false, bonusGold: 0 };
     st.tutorialDone = true;
@@ -711,6 +736,8 @@
     getPetUpgradeCost,
     getDifficultyCfg,
     sanitizeDifficultyId,
+    hasSeenHint,
+    markHintSeen,
     completeTutorial,
     expandPetSlot,
     unlockPet,

@@ -483,11 +483,17 @@
       bossBarWrap.hidden = true;
     }
 
-    // 🎉 돌발 이벤트 전용 HUD 카드 실시간 동기화!
+    // 🚨 저체력 HUD 펄스 경고 동기화
+    const heroBoxEl = document.querySelector(".hud-hero-box");
+    if (heroBoxEl) heroBoxEl.classList.toggle("is-low-hp", !!info.isLowHp);
+
+    // 🎉 돌발 이벤트 전용 HUD 카드 실시간 동기화! (컴팩트 1줄 모드 & 튜토리얼 겹침 차단!)
     if (eventCardHud) {
       const ev = info.activeEvent;
-      if (ev && ev.timer > 0) {
+      const tutOpen = !!(info.tutorial && info.tutorial.active && info.tutorial.visible);
+      if (ev && ev.timer > 0 && !tutOpen) {
         eventCardHud.hidden = false;
+        eventCardHud.classList.toggle("is-compact", info.eventCardCompact !== false);
         eventCardHud.style.borderColor = ev.color || "#facc15";
         if (eventCardIco) eventCardIco.textContent = ev.icon || "🎉";
         if (eventCardTitle) eventCardTitle.textContent = ev.title || "돌발 이벤트!";

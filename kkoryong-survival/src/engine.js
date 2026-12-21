@@ -176,11 +176,17 @@
       this.relics = [];
       this.fever = 0;
       this.feverTimer = 0;
-      this.fieldEventCd = 24;
+      this.fieldEventCd = Math.max(12, Number((CFG && CFG.fieldEvents && CFG.fieldEvents.firstEventSec)) || 38);
       this.fieldEventSeq = 0;
       this.supplyDrop = null;
       this.activeEvent = null;
       this.starFeverTimer = 0;
+      this.lastNormalDamageTextAt = 0;
+      this.lastBannerShownAt = 0;
+      this.lowHpWarnCd = 0;
+      this.isLowHp = false;
+      this.hitIndicators = [];
+      this.bossIntroBanner = null;
       this.buddyCd = 8;
       this.buddyTimer = 0;
       this.buddyTickCd = 0;
@@ -438,13 +444,14 @@
       if (window.SURV_STORAGE && window.SURV_STORAGE.addStat) {
         window.SURV_STORAGE.addStat(this.saveState, "totalFevers", 1);
       }
-      this.showBanner("🔥 FEVER OVERDRIVE!! 공속·이속·치명타·골드 2배 폭주!!", 3.2);
+      this.showOnceHint("hint_fever_first", "🔥 FEVER! 공속·이속·보상 2배!", 2.0);
       this.emitHud();
     }
 
     triggerFieldEvent(forcedType = null) {
       const evCfg = (CFG && CFG.fieldEvents) || {};
       if (evCfg.enabled === false && !forcedType) return;
+      const clPop = this.getClarityCfg().popups;
       const order = ["supply", "gold_rush", "star_fever"];
       const kind = forcedType || order[this.fieldEventSeq % order.length];
       this.fieldEventSeq += 1;
@@ -473,17 +480,19 @@
         if (SFX.supplyDrop) SFX.supplyDrop();
         else SFX.chestOpen();
         this.evoFlashColor = "#facc15";
-        this.evoFlashTimer = 0.28;
+        this.evoFlashTimer = 0.22;
         this.spawnImpactRing(pt.x, pt.y, 135, "#fde047", 5.5, 0.45);
         this.spawnImpactRing(pt.x, pt.y, 85, "#ffffff", 4.0, 0.32);
         this.spawnBurst(pt.x, pt.y, "#fde047", 30);
-        this.pushFloatText(this.px, this.py - 64, "🪂 황금 보급 투하!", "#fde047", { life: 1.4, big: true });
+        if (!clPop.suppressRoutineFloatSpam) {
+          this.pushFloatText(this.px, this.py - 64, "🪂 황금 보급 투하!", "#fde047", { life: 1.2, big: true });
+        }
       } else if (kind === "gold_rush") {
         const cnt = Math.max(2, Number(evCfg.goldRushCount) || 3);
         const dur = Math.max(12, Number(evCfg.goldRushDurationSec) || 22);
         if (SFX.chestOpen) SFX.chestOpen();
         this.evoFlashColor = "#fbbf24";
-        this.evoFlashTimer = 0.26;
+        this.evoFlashTimer = 0.22;
         let firstPt = { x: this.px + 260, y: this.py };
         for (let i = 0; i < cnt; i += 1) {
           const a = (Math.PI * 2 * i) / cnt + 0.45;
@@ -509,7 +518,9 @@
           targetCount: cnt,
           killedCount: 0,
         };
-        this.pushFloatText(this.px, this.py - 64, `👑 황금 오리 ${cnt}마리 출현!`, "#fde047", { life: 1.4, big: true });
+        if (!clPop.suppressRoutineFloatSpam) {
+          this.pushFloatText(this.px, this.py - 64, `👑 황금 오리 ${cnt}마리 출현!`, "#fde047", { life: 1.2, big: true });
+        }
       } else {
         // 🌟 별빛 피버 타임! (기존 10마리 억지 포위 대신 12초간 2배 보너스 버프 + 적당한 5마리 보석 적!)
         const dur = Math.max(8, Number(evCfg.starFeverDurationSec) || 12);
@@ -519,7 +530,7 @@
         if (SFX.comboMilestone) SFX.comboMilestone();
         else if (SFX.levelUp) SFX.levelUp();
         this.evoFlashColor = "#38bdf8";
-        this.evoFlashTimer = 0.30;
+        this.evoFlashTimer = 0.24;
         this.spawnImpactRing(this.px, this.py, 150, "#38bdf8", 5.5, 0.42);
         this.spawnBurst(this.px, this.py, "#fde047", 24);
         for (let i = 0; i < mobCnt; i += 1) {
@@ -548,7 +559,9 @@
           targetCount: mobCnt,
           killedCount: 0,
         };
-        this.pushFloatText(this.px, this.py - 64, "🌟 별빛 피버! 골드·EXP 2배!", "#7dd3fc", { life: 1.4, big: true });
+        if (!clPop.suppressRoutineFloatSpam) {
+          this.pushFloatText(this.px, this.py - 64, "🌟 별빛 피버! 골드·EXP 2배!", "#7dd3fc", { life: 1.2, big: true });
+        }
       }
       this.emitHud();
     }
@@ -1090,8 +1103,8 @@
       SFX.bossWarn();
       this.triggerShake(0.30, 1.25, null, null, true);
       this.evoFlashColor = "#f59e0b";
-      this.evoFlashTimer = 0.42;
-      this.showBanner(`⚠️ 미니보스 출현!`, 1.8, "important");
+      this.evoFlashTimer = 0.36;
+      this.triggerBossIntro(title, true);
       this.saveCurrentRun(false);
       this.emitHud();
       return mb;
@@ -1108,8 +1121,8 @@
       SFX.bossWarn();
       this.triggerShake(0.42, 1.5, null, null, true);
       this.evoFlashColor = "#ef4444";
-      this.evoFlashTimer = 0.55;
-      this.showBanner(`👑 ${bossTitle} 출현!`, 2.0, "important");
+      this.evoFlashTimer = 0.48;
+      this.triggerBossIntro(bossTitle, false);
       this.saveCurrentRun(false);
       this.emitHud();
       return true;
@@ -1122,20 +1135,15 @@
 
       if (diff.tier > this.lastDiffTier) {
         this.lastDiffTier = diff.tier;
-        this.floatTexts.push({
-          x: this.px,
-          y: this.py - 62,
-          text: `⚡ 난이도 Lv.${diff.tier} 상승!`,
-          color: "#fb923c",
-          life: 1.3,
-          big: true,
-        });
+        if (!this.getClarityCfg().popups.suppressRoutineFloatSpam) {
+          this.pushFloatText(this.px, this.py - 62, `⚡ 난이도 Lv.${diff.tier}`, "#fb923c", { life: 1.1 });
+        }
       }
 
       const act = this.getCurrentAct();
       if (act && act.id !== this.lastActId) {
         this.lastActId = act.id;
-        this.showBanner(`${act.badge} — ${act.title}`, 3.0);
+        this.showBanner(`${act.badge} — ${act.title}`, 2.2, "routine");
       }
 
       // 주기적 미니보스 출격 체크
@@ -1160,7 +1168,7 @@
       const reqLv = Math.max(1, Number(stCfg.bossReqLv) || 3);
       if (this.level < reqLv) {
         this.stagePhase = "levelwait";
-        this.showBanner(`⭐ 거점 3곳 완료! 전투 Lv.${reqLv} 달성 시 보스가 깨어납니다! (현재 Lv.${this.level})`, 3.6);
+        this.showOnceHint(`hint_boss_lvreq_${this.stageId}`, `⭐ Lv.${reqLv} 달성 시 보스 등장!`, 2.2);
         this.emitHud();
         return false;
       }
@@ -1616,11 +1624,17 @@
       this.fever = 0;
       this.feverTimer = 0;
       const evCfgInit = (CFG && CFG.fieldEvents) || {};
-      this.fieldEventCd = Math.max(12, Number(evCfgInit.firstEventSec) || 24);
+      this.fieldEventCd = Math.max(12, Number(evCfgInit.firstEventSec) || 38);
       this.fieldEventSeq = 0;
       this.supplyDrop = null;
       this.activeEvent = null;
       this.starFeverTimer = 0;
+      this.lastNormalDamageTextAt = 0;
+      this.lastBannerShownAt = 0;
+      this.lowHpWarnCd = 0;
+      this.isLowHp = false;
+      this.hitIndicators = [];
+      this.bossIntroBanner = null;
       this.buddyCd = 8;
       this.buddyTimer = 0;
       this.buddyTickCd = 0;
@@ -2072,8 +2086,88 @@
       return true;
     }
 
-    showBanner(text, dur = 2.4, kind = "routine") {
+    getClarityCfg() {
+      const c = (CFG && CFG.clarity) || {};
+      const enabled = c.enabled !== false;
+      const pop = c.popups || {};
+      const dng = c.danger || {};
+      const bi = c.bossIntro || {};
+      const out = c.outline || {};
+      return {
+        enabled,
+        outline: {
+          enabled: enabled && out.enabled !== false,
+          heroOutlineColor: out.heroOutlineColor || "#090d16",
+          enemyOutlineColor: out.enemyOutlineColor || "#090d16",
+          normalRingEnabled: out.normalRingEnabled !== false,
+        },
+        enemyTypes: c.enemyTypes || {},
+        bossIntro: {
+          enabled: enabled && bi.enabled !== false,
+          prefix: bi.prefix || "⚠️ BOSS",
+          durationSec: Math.max(1.2, Number(bi.durationSec) || 2.6),
+        },
+        popups: {
+          maxConcurrentFloatTexts: Math.max(3, Math.floor(Number(pop.maxConcurrentFloatTexts) || 10)),
+          maxConcurrentPopups: Math.max(1, Math.floor(Number(pop.maxConcurrentPopups) || 1)),
+          suppressKillStreaks: enabled && pop.suppressKillStreaks !== false,
+          suppressRoutineFloatSpam: enabled && pop.suppressRoutineFloatSpam !== false,
+          oneTimeHintsOnly: enabled && pop.oneTimeHintsOnly !== false,
+          bannerScale: Math.max(0.6, Math.min(1.2, typeof pop.bannerScale === "number" ? pop.bannerScale : 0.82)),
+          bannerCooldownSec: Math.max(0, typeof pop.bannerCooldownSec === "number" ? pop.bannerCooldownSec : 6.0),
+          eventCardCompact: enabled && pop.eventCardCompact !== false,
+        },
+        danger: {
+          lowHpThreshold: Math.max(0.1, Math.min(0.6, typeof dng.lowHpThreshold === "number" ? dng.lowHpThreshold : 0.30)),
+          lowHpVignetteEnabled: enabled && dng.lowHpVignetteEnabled !== false,
+          lowHpVignetteMaxAlpha: Math.max(0.1, Math.min(0.85, typeof dng.lowHpVignetteMaxAlpha === "number" ? dng.lowHpVignetteMaxAlpha : 0.54)),
+          lowHpSoundEnabled: enabled && dng.lowHpSoundEnabled !== false,
+          lowHpSoundIntervalSec: Math.max(0.4, Number(dng.lowHpSoundIntervalSec) || 1.35),
+          hitIndicatorEnabled: enabled && dng.hitIndicatorEnabled !== false,
+          hitIndicatorDurationSec: Math.max(0.3, Number(dng.hitIndicatorDurationSec) || 1.05),
+          hitIndicatorMaxCount: Math.max(1, Math.floor(Number(dng.hitIndicatorMaxCount) || 4)),
+        },
+      };
+    }
+
+    showOnceHint(hintId, text, dur = 2.0) {
+      if (!hintId || !text) return false;
+      const clPop = this.getClarityCfg().popups;
+      const stApi = window.SURV_STORAGE;
+      if (clPop.oneTimeHintsOnly && stApi && stApi.hasSeenHint && stApi.hasSeenHint(this.saveState, hintId)) {
+        return false;
+      }
+      if (stApi && stApi.markHintSeen) {
+        stApi.markHintSeen(this.saveState, hintId);
+      }
+      this.showBanner(text, dur, "hint");
+      return true;
+    }
+
+    triggerBossIntro(bossTitle, isMiniBoss = false) {
+      const bi = this.getClarityCfg().bossIntro;
+      const cleanName = String(bossTitle || "지역 수호 보스").replace(/^[👑🛡️⚠️\s]+/, "").trim() || "지역 수호 보스";
+      if (!bi.enabled) {
+        this.showBanner(`${isMiniBoss ? "⚠️ MINI BOSS" : bi.prefix} ${cleanName}`, 2.0, "boss");
+        return;
+      }
+      const dur = isMiniBoss ? Math.max(1.6, bi.durationSec * 0.8) : bi.durationSec;
+      this.bossIntroBanner = {
+        prefix: isMiniBoss ? "⚠️ MINI BOSS" : bi.prefix,
+        name: cleanName,
+        isMiniBoss: !!isMiniBoss,
+        timer: dur,
+        maxTimer: dur,
+      };
+      // 보스 전용 연출이 뜰 때는 일반 배너를 지워 동시 겹침 차단!
+      this.bannerTimer = 0;
+      this.bannerText = "";
+    }
+
+    showBanner(text, dur = 2.0, kind = "routine") {
       const hn = (CFG && CFG.hudNotices) || {};
+      const clPop = this.getClarityCfg().popups;
+      const nowSec = performance.now() * 0.001;
       if (hn.minimalMode) {
         if (kind === "start" && !hn.showStartBanner) return;
         if (kind === "save" && !hn.showAutoSaveBanner) return;
@@ -2081,6 +2175,13 @@
         const maxDur = Math.max(0.6, Number(hn.maxBannerDurationSec) || 1.65);
         dur = Math.min(dur, maxDur);
       }
+      // 동시 팝업 상한 & 쿨다운 제어 (보스 연출 중에는 일반 배너 덮어쓰기 차단!)
+      if (kind !== "boss" && this.bossIntroBanner && this.bossIntroBanner.timer > 0) return;
+      if (kind !== "boss" && kind !== "important") {
+        if (this.bannerTimer > 0 && clPop.maxConcurrentPopups <= 1) return;
+        if (clPop.bannerCooldownSec > 0 && (nowSec - (this.lastBannerShownAt || 0)) < clPop.bannerCooldownSec) return;
+      }
+      this.lastBannerShownAt = nowSec;
       this.bannerText = text;
       this.bannerTimer = dur;
     }
@@ -2284,10 +2385,10 @@
       if (isBoss) {
         SFX.bossWarn();
         this.triggerShake(0.36, 1.35, null, null, true);
-        this.showBanner(`⚠️ ${bossTitle} 출현!! 패턴을 피하며 격파하라!`, 3.2, "important");
+        this.triggerBossIntro(bossTitle, false);
       } else if (kind === "gold") {
         SFX.bonusLetter ? SFX.bonusLetter() : SFX.gem();
-        this.showBanner("✨ 황금 보물 오리 출현!! 잡으면 보물 상자 드롭!", 2.2, "important");
+        this.showOnceHint("hint_gold_duck", "✨ 황금 오리 처치 시 보물상자!", 2.0);
       }
     }
 
@@ -2769,22 +2870,31 @@
     pushFloatText(x, y, text, color = "#ffffff", opts = {}) {
       const j = this.getJuiceCfg();
       const dn = j.damageNumbers;
+      const clPop = this.getClarityCfg().popups;
       if (opts.isDamage && (!j.enabled || !dn.enabled)) return null;
-      const obj = this.acquirePooled(this.floatTexts, this._floatTextFree, j.maxFloatTexts);
+      const maxFt = Math.min(j.maxFloatTexts, clPop.maxConcurrentFloatTexts);
+      // 동시 텍스트 상한 초과 시 일반 데미지는 스킵해 겹쳐 쌓임 차단!
+      if (this.floatTexts.length >= maxFt && opts.isDamage && !opts.crit) return null;
+      const obj = this.acquirePooled(this.floatTexts, this._floatTextFree, maxFt);
       obj.x = x;
       obj.y = y;
-      obj.vx = typeof opts.vx === "number" ? opts.vx : (opts.isDamage ? (Math.random() - 0.5) * 1.6 : 0);
-      obj.vy = typeof opts.vy === "number" ? opts.vy : (opts.isDamage ? -(Number(dn.upVel) || 3.1) * (opts.crit ? 1.2 : 1.0) : -1.4);
-      obj.gravity = typeof opts.gravity === "number" ? opts.gravity : (opts.isDamage ? (Number(dn.gravity) || 7.5) : 0);
+      obj.vx = typeof opts.vx === "number" ? opts.vx : (opts.isDamage ? (Math.random() - 0.5) * 1.3 : 0);
+      obj.vy = typeof opts.vy === "number" ? opts.vy : (opts.isDamage ? -(Number(dn.upVel) || 2.6) * (opts.crit ? 1.15 : 0.92) : -1.3);
+      obj.gravity = typeof opts.gravity === "number" ? opts.gravity : (opts.isDamage ? (Number(dn.gravity) || 7.2) : 0);
       obj.text = text;
       obj.color = color;
       obj.stroke = opts.stroke || "#0f172a";
-      obj.life = opts.life || 0.78;
+      obj.life = opts.life || (opts.isDamage ? 0.56 : 0.78);
       obj.maxLife = obj.life;
       obj.age = 0;
       obj.big = !!opts.big;
       obj.crit = !!opts.crit;
       obj.isDamage = !!opts.isDamage;
+      obj.opacity = typeof opts.opacity === "number"
+        ? opts.opacity
+        : (opts.isDamage
+          ? (opts.crit ? (typeof dn.critOpacity === "number" ? dn.critOpacity : 0.94) : (typeof dn.normalOpacity === "number" ? dn.normalOpacity : 0.68))
+          : 0.96);
       return obj;
     }
 
@@ -2871,16 +2981,23 @@
         }
       } else {
         if (SFX.hitEnemy) SFX.hitEnemy();
-        if (Math.random() < 0.55) {
+        if (Math.random() < 0.45) {
           this.spawnHitSparks(e.x, e.y, hitAng, 2, chill ? "#7dd3fc" : "#fef08a", 10.5);
         }
-        this.pushFloatText(
-          e.x + (Math.random() - 0.5) * 14,
-          e.y - 22,
-          `${dmg}`,
-          chill ? "#bae6fd" : (dn.normalColor || "#ffffff"),
-          { life: 0.7, isDamage: true },
-        );
+        // 일반 데미지 숫자는 빈도·간격을 절제해 은은하고 깨끗하게!
+        const nowDmgMs = performance.now();
+        const showChance = typeof dn.normalShowChance === "number" ? dn.normalShowChance : 0.45;
+        const minGapMs = typeof dn.normalMinIntervalMs === "number" ? dn.normalMinIntervalMs : 115;
+        if ((e.isBoss || e.isMiniBoss || Math.random() < showChance) && (nowDmgMs - (this.lastNormalDamageTextAt || 0) >= minGapMs)) {
+          this.lastNormalDamageTextAt = nowDmgMs;
+          this.pushFloatText(
+            e.x + (Math.random() - 0.5) * 12,
+            e.y - 22,
+            `${dmg}`,
+            chill ? "#bae6fd" : (dn.normalColor || "#ffffff"),
+            { life: 0.52, isDamage: true },
+          );
+        }
       }
 
       if (e.hp <= 0) {
@@ -3005,14 +3122,17 @@
         { n: 30, txt: "⚡ 30 UNSTOPPABLE!!" },
         { n: 15, txt: "🔥 15 KILL STREAK!" },
       ];
+      const clPop = this.getClarityCfg().popups;
       for (const m of milestones) {
         if (this.streakCount >= m.n && this.lastStreakMilestone < m.n) {
           this.lastStreakMilestone = m.n;
-          this.streakBanner = m.txt;
-          this.streakBannerTimer = 2.4;
+          if (!clPop.suppressKillStreaks) {
+            this.streakBanner = m.txt;
+            this.streakBannerTimer = 2.0;
+          }
           this.energy = Math.min(this.maxEnergy, this.energy + 18);
           if (SFX.comboMilestone) SFX.comboMilestone();
-          this.triggerJuice({ shake: 0.16, power: 1.25, zoomPunch: 0.04, flashColor: "#facc15", flashDur: 0.22 });
+          this.triggerJuice({ shake: 0.14, power: 1.15, zoomPunch: 0.03, flashColor: "#facc15", flashDur: 0.18 });
           this.spawnImpactRing(this.px, this.py, 115, "#facc15", 5, 0.32);
           break;
         }
@@ -3386,7 +3506,7 @@
               this.orbitBurstCd = 0;
               if (!this.orbitIntroShown) this.triggerOrbitIntro();
             }
-            this.showBanner(`${sCfg.icon} [${sCfg.name}] 획득! 아래 무기 버튼을 눌러 직접 발사하세요!`, 3.4);
+            this.showOnceHint("hint_manual_weapon", `${sCfg.icon} 아래 무기 버튼을 눌러 직접 발사!`, 2.2);
           }
         } else if (skillId === "orbit") {
           this.triggerOrbitIntro(`🪐 회전 수호성 Lv.${next}! 개수+1·속도↑·크기↑!`);
@@ -3622,7 +3742,7 @@
       return false;
     }
 
-    damagePlayer(amount, label = "") {
+    damagePlayer(amount, label = "", srcX = null, srcY = null, srcMeta = null) {
       if (this.invulnTimer > 0) return;
       let finalAmt = amount;
       if (this.tutorial && this.tutorial.active) {
@@ -3634,10 +3754,30 @@
         this.hp = Math.max(0, this.hp - finalAmt);
       }
       this.invulnTimer = 0.55;
-      this.hitFlash = 0.45;
+      this.hitFlash = 0.42;
       this.triggerShake(0.20, 1.1, null, null, true);
       SFX.hit();
-      this.floatTexts.push({ x: this.px, y: this.py - 52, text: `${label ? label + " " : ""}-${finalAmt}`, color: "#fca5a5", life: 0.9 });
+
+      // 🚨 피격 방향 표시 기록 ("누가 어느 쪽에서 때렸는지!" 즉시 가독성!)
+      const dngCfg = this.getClarityCfg().danger;
+      if (dngCfg.hitIndicatorEnabled && typeof srcX === "number" && typeof srcY === "number") {
+        const dx = srcX - this.px;
+        const dy = srcY - this.py;
+        const dur = dngCfg.hitIndicatorDurationSec || 1.05;
+        const maxInd = dngCfg.hitIndicatorMaxCount || 4;
+        if (!Array.isArray(this.hitIndicators)) this.hitIndicators = [];
+        this.hitIndicators.push({
+          dx,
+          dy,
+          life: dur,
+          maxLife: dur,
+          label: label || (srcMeta && srcMeta.isBoss ? "👑" : srcMeta && srcMeta.kind === "dash" ? "⚡" : srcMeta && srcMeta.kind === "sniper" ? "🎯" : "💥"),
+          isBoss: !!(srcMeta && (srcMeta.isBoss || srcMeta.isMiniBoss)),
+        });
+        while (this.hitIndicators.length > maxInd) this.hitIndicators.shift();
+      }
+
+      this.pushFloatText(this.px, this.py - 52, `${label ? label + " " : ""}-${finalAmt}`, "#fca5a5", { life: 0.78 });
       if (this.hp <= 0) this.triggerGameOver();
     }
 
@@ -4344,7 +4484,7 @@
           this.spawnBurst(eb.x, eb.y, "#bae6fd", 6);
           hit = true;
         } else if (Math.hypot(eb.x - this.px, eb.y - this.py) < eb.r + 20) {
-          this.damagePlayer(eb.dmg, "❄️");
+          this.damagePlayer(eb.dmg, "❄️", eb.x, eb.y, { kind: "sniper" });
           hit = true;
         }
         if (hit || eb.life <= 0) this.enemyBullets.splice(i, 1);
@@ -4359,7 +4499,7 @@
           this.triggerShake(0.28, 1.35, null, null, true);
           this.spawnBurst(tg.x, tg.y, "#38bdf8", 28);
           if (Math.hypot(this.px - tg.x, this.py - tg.y) <= tg.r) {
-            this.damagePlayer(tg.dmg, "❄️ 얼음 충격파!");
+            this.damagePlayer(tg.dmg, "❄️ 충격파!", tg.x, tg.y, { isBoss: true });
           }
           this.telegraphs.splice(i, 1);
         }
@@ -4786,7 +4926,8 @@
 
         const postDist = Math.hypot(this.px - e.x, this.py - e.y);
         if (postDist < e.radius + 22 && this.invulnTimer <= 0) {
-          this.damagePlayer(e.damage);
+          const hitLbl = e.isBoss ? "👑" : e.isMiniBoss ? "🛡️" : e.kind === "dash" ? "⚡" : "";
+          this.damagePlayer(e.damage, hitLbl, e.x, e.y, { kind: e.kind, isBoss: e.isBoss, isMiniBoss: e.isMiniBoss });
           if (this.mode !== "playing") return;
         }
       }
@@ -4912,6 +5053,16 @@
         ft.life -= dtSec * 1.1;
         if (ft.life <= 0) this.releasePooled(this.floatTexts, this._floatTextFree, i, 64);
       }
+      if (this.hitIndicators && this.hitIndicators.length) {
+        for (let i = this.hitIndicators.length - 1; i >= 0; i -= 1) {
+          this.hitIndicators[i].life -= dtSec;
+          if (this.hitIndicators[i].life <= 0) this.hitIndicators.splice(i, 1);
+        }
+      }
+      if (this.bossIntroBanner) {
+        this.bossIntroBanner.timer -= dtSec;
+        if (this.bossIntroBanner.timer <= 0) this.bossIntroBanner = null;
+      }
 
       this.hudAccum += dtSec;
       if (this.hudAccum >= 0.07) {
@@ -4986,15 +5137,24 @@
       this.edgeThreats = edges;
       this.rearDanger = rearThreat;
 
-      const lowHpBoost = this.hp / Math.max(1, this.maxHp) < 0.35 ? 0.55 : 0;
+      const dngCfg = this.getClarityCfg().danger;
+      const hpRatio = this.hp / Math.max(1, this.maxHp);
+      this.isLowHp = hpRatio <= dngCfg.lowHpThreshold;
+      const lowHpBoost = this.isLowHp ? 0.65 : 0;
       const targetDanger = Math.min(1, Math.max(maxUrgency, lowHpBoost));
       this.dangerLevel += (targetDanger - this.dangerLevel) * Math.min(1, dtSec * 8.5);
 
+      if (this.lowHpWarnCd > 0) this.lowHpWarnCd -= dtSec;
+      if (this.isLowHp && dngCfg.lowHpSoundEnabled && this.lowHpWarnCd <= 0) {
+        if (SFX.dangerPing) SFX.dangerPing(true);
+        this.lowHpWarnCd = dngCfg.lowHpSoundIntervalSec || 1.35;
+      }
+
       if (this.dangerPingCd > 0) this.dangerPingCd -= dtSec;
-      if (this.dangerLevel > 0.38 && this.dangerPingCd <= 0) {
-        const urgent = this.dangerLevel > 0.68 || rearThreat;
+      if (!this.isLowHp && this.dangerLevel > 0.44 && this.dangerPingCd <= 0) {
+        const urgent = this.dangerLevel > 0.72 || rearThreat;
         if (SFX.dangerPing) SFX.dangerPing(urgent);
-        this.dangerPingCd = Math.max(0.36, 0.78 - this.dangerLevel * 0.42);
+        this.dangerPingCd = Math.max(0.45, 0.85 - this.dangerLevel * 0.40);
       }
     }
 
@@ -5072,29 +5232,30 @@
           ctx.restore();
         }
 
-        // 3D 공간 좌표 -> 탄성 팝핑 2D 데미지/크리티컬/골드 팝업 투영 (config 크기·색상 연동!)
+        // 3D 공간 좌표 -> 은은하고 깔끔한 2D 데미지/크리티컬 팝업 투영 (config 크기·투명도 연동!)
         const dnCfg3 = (CFG.juice && CFG.juice.damageNumbers) || {};
-        const dnScale3 = Number(dnCfg3.scale) || 1.0;
-        const normPx3 = Math.round((Number(dnCfg3.normalSizePx) || 14) * dnScale3);
-        const critPx3 = Math.round((Number(dnCfg3.critSizePx) || 21) * dnScale3);
-        const bounce3 = Number(dnCfg3.popBounceScale) || 1.62;
+        const dnScale3 = Number(dnCfg3.scale) || 0.78;
+        const normPx3 = Math.round((Number(dnCfg3.normalSizePx) || 11) * dnScale3);
+        const critPx3 = Math.round((Number(dnCfg3.critSizePx) || 17) * dnScale3);
+        const bounce3 = Number(dnCfg3.popBounceScale) || 1.38;
         for (const ft of this.floatTexts) {
-          const pt = this.renderer3d.projectToScreen(ft.x, ft.y, 2.9 + (1 - Math.min(1, ft.life)) * 1.6);
+          const pt = this.renderer3d.projectToScreen(ft.x, ft.y, 2.9 + (1 - Math.min(1, ft.life)) * 1.5);
           if (!pt) continue;
           const age = ft.age || 0;
           const popScale = age < 0.14 ? (bounce3 - (age / 0.14) * (bounce3 - 1.0)) : 1.0;
+          const baseOp = typeof ft.opacity === "number" ? ft.opacity : (ft.isDamage && !ft.crit ? 0.68 : 0.94);
           ctx.save();
           ctx.translate(pt.x, pt.y);
           ctx.scale(popScale, popScale);
-          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.15));
+          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.35)) * baseOp;
           ctx.font = ft.crit
             ? `900 ${critPx3}px Pretendard, sans-serif`
             : ft.big
-              ? `900 ${Math.round(17 * dnScale3)}px Pretendard, sans-serif`
+              ? `900 ${Math.round(14.5 * dnScale3)}px Pretendard, sans-serif`
               : `900 ${normPx3}px Pretendard, sans-serif`;
           ctx.textAlign = "center";
           ctx.strokeStyle = ft.stroke || "#0f172a";
-          ctx.lineWidth = ft.crit ? 5.2 : 4.2;
+          ctx.lineWidth = ft.crit ? 4.4 : 3.2;
           ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
           ctx.fillText(ft.text, 0, 0);
@@ -5539,15 +5700,24 @@
       }
 
       ctx.textAlign = "center";
+      const dnCfg2 = (CFG.juice && CFG.juice.damageNumbers) || {};
+      const dnScale2 = Number(dnCfg2.scale) || 0.78;
+      const normPx2 = Math.round((Number(dnCfg2.normalSizePx) || 11) * dnScale2);
+      const critPx2 = Math.round((Number(dnCfg2.critSizePx) || 17) * dnScale2);
       for (const ft of this.floatTexts) {
         const age = ft.age || 0;
-        const popScale = age < 0.14 ? (1.55 - (age / 0.14) * 0.55) : 1.0;
+        const popScale = age < 0.14 ? (1.36 - (age / 0.14) * 0.36) : 1.0;
+        const baseOp2 = typeof ft.opacity === "number" ? ft.opacity : (ft.isDamage && !ft.crit ? 0.68 : 0.94);
         ctx.save();
         ctx.translate(ft.x, ft.y);
         ctx.scale(popScale, popScale);
-        ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.15));
-        ctx.font = ft.crit ? "900 20px Pretendard, sans-serif" : ft.big ? "900 18px Pretendard, sans-serif" : "900 14px Pretendard, sans-serif";
-        ctx.strokeStyle = ft.stroke || "#0f172a"; ctx.lineWidth = ft.crit ? 5 : 4;
+        ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.35)) * baseOp2;
+        ctx.font = ft.crit
+          ? `900 ${critPx2}px Pretendard, sans-serif`
+          : ft.big
+            ? `900 ${Math.round(14.5 * dnScale2)}px Pretendard, sans-serif`
+            : `900 ${normPx2}px Pretendard, sans-serif`;
+        ctx.strokeStyle = ft.stroke || "#0f172a"; ctx.lineWidth = ft.crit ? 4.4 : 3.2;
         ctx.strokeText(ft.text, 0, 0);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, 0, 0);
@@ -5752,14 +5922,74 @@
           ctx.fillRect(0, 0, vw, vh);
         }
 
-        // 위험 수치가 높거나 HP가 35% 미만일 때 외곽 심장박동 붉은 비네트!
-        if (this.dangerLevel > 0.40) {
-          const vigA = Math.min(0.36, (this.dangerLevel - 0.35) * 0.48 * edgePulse);
-          const vg = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.28, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.72);
+        // 위험 수치가 높거나 HP가 임계값 이하일 때 화면 가장자리 심장박동 붉은 경고!
+        const clCfgOv = this.getClarityCfg();
+        const dngOv = clCfgOv.danger;
+        const hpRatioOv = this.hp / Math.max(1, this.maxHp);
+        const lowHpActive = dngOv.lowHpVignetteEnabled && hpRatioOv <= dngOv.lowHpThreshold;
+        if (lowHpActive) {
+          const severity = Math.max(0.25, 1 - hpRatioOv / Math.max(0.05, dngOv.lowHpThreshold));
+          const hbPulse = 0.58 + 0.42 * Math.sin(now * 9.5);
+          const vigA = Math.min(dngOv.lowHpVignetteMaxAlpha, (0.28 + severity * 0.34) * hbPulse);
+          const vg = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.24, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.68);
+          vg.addColorStop(0, "rgba(220, 38, 38, 0)");
+          vg.addColorStop(0.65, `rgba(220, 38, 38, ${vigA * 0.35})`);
+          vg.addColorStop(1, `rgba(185, 28, 28, ${vigA})`);
+          ctx.fillStyle = vg;
+          ctx.fillRect(0, 0, vw, vh);
+
+          // 화면 테두리 붉은 위험 테두리 라인 (폰에서도 "곧 죽는다!" 0.1초 인지!)
+          ctx.save();
+          ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(0.82, vigA * 1.35)})`;
+          ctx.lineWidth = Math.max(6, Math.min(12, Math.min(vw, vh) * 0.018));
+          ctx.strokeRect(0, 0, vw, vh);
+          ctx.restore();
+        } else if (this.dangerLevel > 0.45) {
+          const vigA = Math.min(0.30, (this.dangerLevel - 0.40) * 0.42 * edgePulse);
+          const vg = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.30, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.72);
           vg.addColorStop(0, "rgba(220, 38, 38, 0)");
           vg.addColorStop(1, `rgba(185, 28, 28, ${vigA})`);
           ctx.fillStyle = vg;
           ctx.fillRect(0, 0, vw, vh);
+        }
+
+        // 🎯 피격 방향 표시 ("어느 쪽에서 누구에게 맞았는지!" 선명한 붉은-황금 방향 아크 + 화살촉!)
+        if (dngOv.hitIndicatorEnabled && this.hitIndicators && this.hitIndicators.length) {
+          const yawHit = this.is3DMode() ? (this.cameraYaw || 0) : 0;
+          const cosH = Math.cos(yawHit);
+          const sinH = Math.sin(yawHit);
+          const hitRad = Math.max(54, Math.min(92, Math.min(vw, vh) * 0.19));
+          for (const hi of this.hitIndicators) {
+            const alpha = Math.max(0, Math.min(1, hi.life / Math.max(0.1, hi.maxLife)));
+            const rx = hi.dx * cosH - hi.dy * sinH;
+            const ry = hi.dx * sinH + hi.dy * cosH;
+            const ang = Math.atan2(ry, rx);
+            ctx.save();
+            ctx.translate(heroPt.x, heroPt.y);
+            ctx.globalAlpha = Math.min(1, alpha * 1.15);
+            // 붉은 방향 호(Arc)
+            ctx.strokeStyle = hi.isBoss ? "#facc15" : "#ef4444";
+            ctx.lineWidth = hi.isBoss ? 8 : 6.5;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.arc(0, 0, hitRad, ang - 0.42, ang + 0.42);
+            ctx.stroke();
+            // 바깥을 가리키는 공격자 방향 화살촉
+            ctx.rotate(ang);
+            const tip = hitRad + 20;
+            ctx.fillStyle = "#ef4444";
+            ctx.strokeStyle = "#fef08a";
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(tip, 0);
+            ctx.lineTo(tip - 15, -10);
+            ctx.lineTo(tip - 10, 0);
+            ctx.lineTo(tip - 15, 10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
         // 후방 기습 직전(뒤에서 <235px 접근 중!) 긴박 배지 (hudNotices.showRearWarningBadge 토글 제어!)
@@ -6030,29 +6260,63 @@
       const isCompactOverlay = vw > vh && vh <= (vpCfgOverlay.compactLandscapeMaxHeight || 520);
       const hasActiveBossBar = this.enemies.some((e) => (e.isBoss || e.isMiniBoss) && e.hp > 0);
       const bossOffset = (isCompactOverlay && hasActiveBossBar) ? 26 : 0;
+      const clPopOv = this.getClarityCfg().popups;
+      const bScale = clPopOv.bannerScale || 0.82;
 
-      if (this.bannerTimer > 0 && this.bannerText) {
+      // ⚠️ BOSS [이름] 전용 선명한 등장 연출 배너 (일반 적·잡배너와 확실히 분리!)
+      if (this.bossIntroBanner && this.bossIntroBanner.timer > 0) {
+        const bi = this.bossIntroBanner;
+        const tProg = 1 - Math.max(0, bi.timer / Math.max(0.1, bi.maxTimer));
+        const enterScale = tProg < 0.14 ? (1.18 - (tProg / 0.14) * 0.18) : 1.0;
+        const fadeOut = Math.min(1, bi.timer * 2.2);
+        const label = `${bi.prefix} ${bi.name}`;
         ctx.save();
-        ctx.globalAlpha = Math.min(1, this.bannerTimer * 1.8);
-        ctx.font = isCompactOverlay ? "900 11px Pretendard, sans-serif" : "900 13.5px Pretendard, sans-serif";
-        const bh = isCompactOverlay ? 23 : 30;
-        const tw = Math.min(vw - (isCompactOverlay ? 140 : 28), ctx.measureText(this.bannerText).width + (isCompactOverlay ? 20 : 28));
+        ctx.globalAlpha = fadeOut;
+        const fontPx = Math.round((isCompactOverlay ? 13 : 16) * enterScale);
+        ctx.font = `900 ${fontPx}px Pretendard, sans-serif`;
+        const bh = isCompactOverlay ? 30 : 38;
+        const tw = Math.min(vw - 32, Math.max(isCompactOverlay ? 210 : 250, ctx.measureText(label).width + 38));
         const bx = vw * 0.5 - tw * 0.5;
-        const by = (isCompactOverlay ? (vpCfgOverlay.bannerTopCompact || 52) : (vh < 500 ? 54 : 138)) + bossOffset;
-        ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+        const by = (isCompactOverlay ? 46 : (vh < 500 ? 52 : 112)) + bossOffset;
+        const bgGrad = ctx.createLinearGradient(bx, by, bx + tw, by);
+        bgGrad.addColorStop(0, bi.isMiniBoss ? "rgba(120, 53, 15, 0.94)" : "rgba(127, 29, 29, 0.95)");
+        bgGrad.addColorStop(0.5, bi.isMiniBoss ? "rgba(180, 83, 9, 0.96)" : "rgba(185, 28, 28, 0.96)");
+        bgGrad.addColorStop(1, bi.isMiniBoss ? "rgba(120, 53, 15, 0.94)" : "rgba(127, 29, 29, 0.95)");
+        ctx.fillStyle = bgGrad;
         this.roundRect(ctx, bx, by, tw, bh, bh * 0.5);
         ctx.fill();
-        ctx.strokeStyle = "#facc15"; ctx.lineWidth = isCompactOverlay ? 1.5 : 2;
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = isCompactOverlay ? 2.2 : 2.8;
+        this.roundRect(ctx, bx, by, tw, bh, bh * 0.5);
+        ctx.stroke();
+        ctx.fillStyle = "#fef9c3";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, vw * 0.5, by + bh * 0.5 + 0.5, tw - 20);
+        ctx.restore();
+      } else if (this.bannerTimer > 0 && this.bannerText) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, this.bannerTimer * 1.8);
+        const fSz = Math.max(9.5, Math.round((isCompactOverlay ? 11 : 13) * bScale));
+        ctx.font = `900 ${fSz}px Pretendard, sans-serif`;
+        const bh = Math.round((isCompactOverlay ? 22 : 28) * bScale);
+        const tw = Math.min(vw - (isCompactOverlay ? 150 : 36), ctx.measureText(this.bannerText).width + (isCompactOverlay ? 18 : 24));
+        const bx = vw * 0.5 - tw * 0.5;
+        const by = (isCompactOverlay ? (vpCfgOverlay.bannerTopCompact || 52) : (vh < 500 ? 54 : 134)) + bossOffset;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.80)";
+        this.roundRect(ctx, bx, by, tw, bh, bh * 0.5);
+        ctx.fill();
+        ctx.strokeStyle = "#facc15"; ctx.lineWidth = isCompactOverlay ? 1.4 : 1.8;
         this.roundRect(ctx, bx, by, tw, bh, bh * 0.5);
         ctx.stroke();
         ctx.fillStyle = "#fef08a";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(this.bannerText, vw * 0.5, by + bh * 0.5 + 0.5, tw - 14);
+        ctx.fillText(this.bannerText, vw * 0.5, by + bh * 0.5 + 0.5, tw - 12);
         ctx.restore();
       }
 
-      if (this.streakBannerTimer > 0 && this.streakBanner) {
+      if (!clPopOv.suppressKillStreaks && this.streakBannerTimer > 0 && this.streakBanner) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.streakBannerTimer * 2);
         ctx.font = isCompactOverlay ? "900 13.5px Pretendard, sans-serif" : "900 17px Pretendard, sans-serif";
@@ -6214,20 +6478,32 @@
       const sprite = e.isBoss
         ? (this.imgs[`boss_${this.stageId}`] || this.imgs.boss)
         : (this.imgs[`mob_${this.stageId}`] || this.imgs.duck);
-      const size = e.isBoss ? 124 : e.isMiniBoss ? 92 : e.kind === "gold" ? 72 : 64;
+      const cl2 = this.getClarityCfg();
+      const etMap2 = cl2.enemyTypes || {};
+      const typeKey2 = e.isBoss ? "boss" : e.isMiniBoss ? "miniboss" : e.isMissionElite ? "missionElite" : (e.kind && etMap2[e.kind]) ? e.kind : "normal";
+      const tCfg2 = etMap2[typeKey2] || {};
+      const heroRef2d = 66;
+      const fallbackRatio2 = e.isBoss ? 1.92 : e.isMiniBoss ? 1.30 : e.isMissionElite ? 1.08 : e.kind === "gold" ? 0.84 : e.kind === "sniper" ? 0.78 : e.kind === "dash" ? 0.74 : 0.76;
+      const size = Math.round(heroRef2d * (typeof tCfg2.sizeRatio === "number" ? tCfg2.sizeRatio : fallbackRatio2));
       const bob = Math.abs(Math.sin(e.wobble)) * (e.isBoss ? 6 : 4);
       const tilt = Math.sin(e.wobble) * 0.1;
       const faceLeft = this.px < e.x;
 
-      ctx.fillStyle = "rgba(15, 23, 42, 0.36)";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
       ctx.beginPath(); ctx.ellipse(e.x, e.y + (e.isBoss ? 12 : 6), e.radius * 0.95, e.radius * 0.38, 0, 0, Math.PI * 2); ctx.fill();
 
-      // 적 타입별 바닥 오라 구분 (돌진=빨강 / 저격=파랑 / 황금=금빛!)
-      if (e.kind !== "normal") {
+      // 적 타입별 고대비 바닥 오라 구분 (일반도 얇은 붉은 대비 링!)
+      if (e.kind !== "normal" || cl2.outline.normalRingEnabled) {
         ctx.save();
-        ctx.strokeStyle = e.kind === "dash" ? "#ef4444" : e.kind === "sniper" ? "#38bdf8" : e.kind === "gold" ? "#facc15" : "#f97316";
-        ctx.lineWidth = e.isBoss ? 3.5 : 2.5;
+        ctx.strokeStyle = tCfg2.ringColor || (e.kind === "dash" ? "#ff5722" : e.kind === "sniper" ? "#0ea5e9" : e.kind === "gold" ? "#facc15" : e.isBoss ? "#ef4444" : "#f87171");
+        ctx.globalAlpha = typeKey2 === "normal" ? 0.55 : 0.9;
+        ctx.lineWidth = e.isBoss ? 4 : typeKey2 === "normal" ? 1.8 : 2.8;
         ctx.beginPath(); ctx.ellipse(e.x, e.y + 5, e.radius * 1.08, e.radius * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+        if (e.isBoss || e.isMiniBoss) {
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.ellipse(e.x, e.y + 5, e.radius * 1.36, e.radius * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -6236,7 +6512,9 @@
       if (!faceLeft) ctx.scale(-1, 1);
       ctx.rotate(tilt);
       const sq2d = Math.max(0, e.hitSquash || 0);
-      if (sq2d > 0) ctx.scale(1 + sq2d * 0.32, 1 - sq2d * 0.22);
+      const silW2 = typeof tCfg2.silhouetteW === "number" ? tCfg2.silhouetteW : 0.92;
+      const silH2 = typeof tCfg2.silhouetteH === "number" ? tCfg2.silhouetteH : 1.0;
+      ctx.scale(silW2 * (1 + sq2d * 0.32), silH2 * (1 - sq2d * 0.22));
       if (e.hurtFlash > 0) ctx.filter = "brightness(3.0) contrast(0.35)";
       else if (e.kind === "gold") ctx.filter = "sepia(1) saturate(4) hue-rotate(5deg) brightness(1.15)";
       else if (e.kind === "dash") ctx.filter = "hue-rotate(-25deg) saturate(1.6)";
@@ -6245,17 +6523,31 @@
         const aspect = sprite.naturalWidth / sprite.naturalHeight;
         const dh = size;
         const dw = dh * aspect;
+        if (cl2.outline.enabled) {
+          ctx.shadowColor = cl2.outline.enemyOutlineColor || "#090d16";
+          ctx.shadowBlur = 4;
+        }
         ctx.drawImage(sprite, -dw * 0.5, -dh * 0.5, dw, dh);
       }
       ctx.restore();
 
-      if (e.kind === "gold") {
-        ctx.font = "16px sans-serif"; ctx.textAlign = "center";
-        ctx.fillText("👑", e.x, e.y - size - 2);
-      } else if (e.kind === "dash" && e.aiState === "windup") {
-        ctx.font = "900 16px Pretendard, sans-serif"; ctx.textAlign = "center";
-        ctx.fillStyle = "#ef4444";
-        ctx.fillText("❗", e.x, e.y - size - 2);
+      if (e.isBoss || e.isMiniBoss) {
+        ctx.font = e.isBoss ? "22px sans-serif" : "16px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("👑", e.x, e.y - size - 6);
+      } else if (e.kind === "gold") {
+        ctx.font = "15px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("⭐", e.x, e.y - size - 2);
+      } else if (e.kind === "dash") {
+        ctx.font = "900 14px Pretendard, sans-serif"; ctx.textAlign = "center";
+        ctx.fillStyle = "#ff5722";
+        ctx.fillText(e.aiState === "windup" ? "❗" : "⚡", e.x, e.y - size - 2);
+      } else if (e.kind === "sniper") {
+        ctx.font = "900 13px Pretendard, sans-serif"; ctx.textAlign = "center";
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText("🎯", e.x, e.y - size - 2);
+      } else if (e.isMissionElite) {
+        ctx.font = "14px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("🛡️", e.x, e.y - size - 2);
       }
 
       if (e.isBoss || e.hp < e.maxHp) {
@@ -6501,6 +6793,8 @@
             : 0,
         } : null,
         tutorial: this.getTutorialSnapshot(),
+        isLowHp: !!this.isLowHp,
+        eventCardCompact: !!this.getClarityCfg().popups.eventCardCompact,
         streakCount: this.streakCount || 0,
         synergies: [...(this.synergies || [])],
         relics: (this.relics || []).map((id) => (CFG.relics || []).find((r) => r.id === id)).filter(Boolean),
@@ -6552,6 +6846,12 @@
         heroId: this.hero.id,
         heroDir: this.heroDir,
         dangerLevel: Number((this.dangerLevel || 0).toFixed(2)),
+        isLowHp: !!this.isLowHp,
+        hitIndicatorCount: this.hitIndicators ? this.hitIndicators.length : 0,
+        bossIntroActive: !!(this.bossIntroBanner && this.bossIntroBanner.timer > 0),
+        bossIntroText: this.bossIntroBanner ? `${this.bossIntroBanner.prefix} ${this.bossIntroBanner.name}` : "",
+        floatTextCount: this.floatTexts ? this.floatTexts.length : 0,
+        seenHintsCount: (this.saveState && this.saveState.seenHints) ? Object.keys(this.saveState.seenHints).length : 0,
         rearDanger: !!this.rearDanger,
         closeThreatCount: this.closeThreats ? this.closeThreats.length : 0,
         justDodgeCount: this.justDodgeCount || 0,

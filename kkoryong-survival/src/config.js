@@ -69,18 +69,22 @@
         magnetAccel: 22.0,          // 자석 흡입 가속도 (넓어진 반경에서도 시원하게 쫙 빨려옴)
       },
 
-      // 6) 데미지 숫자 팝업 — 튀어오름 + 크리티컬 크게·다른 색
+      // 6) 데미지 숫자 팝업 — 은은하게 + 크리티컬만 또렷 (화면 범벅 방지! config로 크기·빈도·투명도 조절)
       damageNumbers: {
         enabled: true,
-        scale: 1.0,                 // 전체 크기 배율 (0.7 ~ 1.5 조절 가능)
-        normalSizePx: 14,           // 일반 데미지 크기
-        critSizePx: 21,             // 크리티컬 데미지 크기
+        scale: 0.78,                // 전체 크기 배율 (은은하고 깔끔하게! 0.6 ~ 1.5 조절 가능)
+        normalSizePx: 11,           // 일반 데미지 크기 (작고 은은하게)
+        critSizePx: 17,             // 크리티컬 데미지 크기 (핵심 타격만 강조)
+        normalOpacity: 0.68,        // 일반 데미지 투명도 (은은함)
+        critOpacity: 0.94,          // 크리티컬 데미지 투명도
+        normalShowChance: 0.45,     // 일반 타격 숫자 표시 확률 (0.45 = 절반 이하만 표시해 화면 깔끔!)
+        normalMinIntervalMs: 115,   // 일반 데미지 숫자 최소 출력 간격 (ms)
         normalColor: "#ffffff",     // 일반 색
         critColor: "#fde047",       // 크리티컬 색 (선명한 황금)
         critStroke: "#991b1b",      // 크리티컬 외곽선 (진홍)
-        popBounceScale: 1.62,       // 초기 팝인 배율
-        upVel: 3.1,                 // 튀어오름 초기 속도
-        gravity: 7.5,               // 포물선 중력
+        popBounceScale: 1.38,       // 초기 팝인 배율 (과도한 튀어오름 완화)
+        upVel: 2.6,                 // 튀어오름 초기 속도
+        gravity: 7.2,               // 포물선 중력
       },
 
       // 7) 타격음 (WebAudio + 랜덤 피치 + ElevenLabs 오디오 파일 교체 경로!)
@@ -109,33 +113,92 @@
         dangerShakeEnabled: false,  // 위험시 지속 흔들림 ON/OFF (기본 false: 흔들림은 순간 이벤트에만!)
       },
 
-      // 9) 오브젝트 풀링 상한 (많은 적에서도 60fps 프레임 유지!)
+      // 9) 오브젝트 풀링 상한 (많은 적에서도 60fps 프레임 유지 + 텍스트 겹침 방지!)
       pool: {
         maxParticles: 110,
         maxSparks: 56,
         maxRings: 24,
         maxDeathPops: 24,
-        maxFloatTexts: 32,
+        maxFloatTexts: 12,
       },
     },
 
-    // ===== 🎥 카메라 설정 (부드러운 추적 · 회전 OFF · 높은 3/4 각도 · A/B 비교용 preset 지원!) =====
+    // ===== 🎥 카메라 설정 (폰 기준 적정 줌 당김 · 회전 OFF · 높은 3/4 각도 · 사방 적 가시 반경 유지!) =====
     camera: {
       preset: "smooth_3q",          // "smooth_3q" (신규 부드러운 3/4 고정각) | "legacy" (기존 카메라로 즉시 롤백 비교)
       damping: 5.2,                 // 따라가기 부드러움 (낮을수록 느긋하게 지연 추적, 권장 3.5 ~ 8.0)
       tiltDeg: 60,                  // 내려다보는 기울임 각도 (90 = 수직 탑다운, 58~64 = 높은 3/4 각도)
-      height: 31.5,                 // 데스크톱 카메라 높이 (높을수록 시야 넓음)
-      heightLandscape: 29.0,        // 모바일 가로화면 카메라 높이
-      heightPortrait: 35.5,         // 모바일 세로화면 카메라 높이
+      height: 27.0,                 // 데스크톱 카메라 높이 (더 또렷하게 당김; 높을수록 넓게)
+      heightLandscape: 22.8,        // 모바일 가로화면 카메라 높이 (기존 29.0 → 22.8 당겨 캐릭터·적 또렷!)
+      heightPortrait: 28.0,         // 모바일 세로화면 카메라 높이 (기존 35.5 → 28.0 당겨 또렷!)
       fov: 46,                      // 기본 시야각
       fovLandscape: 49,             // 모바일 가로 시야각
       fovPortrait: 50,              // 모바일 세로 시야각
-      zoom: 1.0,                    // 추가 줌 배율 (>1 넓게, <1 가깝게)
+      zoom: 0.92,                   // 추가 줌 배율 (>1 넓게, <1 가깝게 — 폰 가독성 최적화!)
       allowRotation: false,         // 카메라 회전 on/off (기본 false: 방향 고정, 진행방향으로 돌지 않음!)
       fixedYawDeg: 0,               // 고정 바라보는 방향 (0 = 북쪽 정면 고정)
-      minVisibleRadiusPx: 255,      // ★ 사방 최소 가시 반경 보장 (상/하/좌/우 적이 닿기 전에 화면에 보임!)
-      crowdPullMax: 1.08,           // 적 밀집 시 자동 살짝 줌아웃 상한
-      bossPull: 1.10,               // 보스전 자동 살짝 줌아웃
+      minVisibleRadiusPx: 195,      // ★ 사방 최소 가시 반경 보장 (줌 당기되 상/하/좌/우 적 가시 유지!)
+      crowdPullMax: 1.07,           // 적 밀집 시 자동 살짝 줌아웃 상한
+      bossPull: 1.12,               // 보스전 자동 살짝 줌아웃
+    },
+
+    // ===== 👁️ 화면 명확화 (적 가독성 + 외곽선/대비 + 타입 차별화 + 팝업 정리 + 위험 가독성) — 전부 Config 직접 튜닝! =====
+    clarity: {
+      enabled: true,
+      // A-1) 외곽선 & 배경 대비 (적만 키우지 않고 플레이어:적 자연 비율 유지 + 또렷하게 pop!)
+      outline: {
+        enabled: true,
+        heroOutlineColor: "#090d16",       // 영웅 실루엣 외곽선 색
+        heroOutlineScale: 1.08,            // 영웅 외곽선 두께 배율 (균일하게 감싸는 선명한 실루엣)
+        heroOutlineOpacity: 0.80,          // 영웅 외곽선 진하기
+        heroScaleBoost: 1.08,              // 영웅 가시 비율 (항상 일반 적보다 크고 또렷하게!)
+        enemyOutlineColor: "#090d16",      // 적 실루엣 외곽선 색 (작은 폰에서도 배경과 분리!)
+        enemyOutlineScale: 1.09,           // 적 외곽선 두께 배율
+        enemyOutlineOpacity: 0.80,         // 적 외곽선 진하기
+        enemyRingOpacity: 0.84,            // 적 바닥 대비 링 불투명도
+        normalRingEnabled: true,           // 일반 적도 얇은 바닥 대비 링 표시 (배경과 즉시 구분!)
+        contrastBoost: 1.06,               // 적 스프라이트 명도·대비 보정
+      },
+      // A-2) 적 타입별 실루엣·색상·비율 차별화 (★ 일반 적은 영웅 대비 0.78배 이하로 자연 비율 유지!)
+      enemyTypes: {
+        normal:       { label: "일반",   sizeRatio: 0.76, tint: "#ffffff", ringColor: "#f87171", badgeShape: "none",    silhouetteW: 0.90, silhouetteH: 1.00 },
+        dash:         { label: "빠른놈", sizeRatio: 0.74, tint: "#ff9b73", ringColor: "#ff5722", badgeShape: "chevron", silhouetteW: 1.08, silhouetteH: 0.84 },
+        sniper:       { label: "원거리", sizeRatio: 0.78, tint: "#7dd3fc", ringColor: "#0ea5e9", badgeShape: "reticle", silhouetteW: 0.78, silhouetteH: 1.14 },
+        missionElite: { label: "센놈",   sizeRatio: 1.08, tint: "#f0abfc", ringColor: "#c026d3", badgeShape: "shield",  silhouetteW: 1.12, silhouetteH: 1.04 },
+        gold:         { label: "황금",   sizeRatio: 0.84, tint: "#fef08a", ringColor: "#facc15", badgeShape: "star",    silhouetteW: 0.95, silhouetteH: 1.00 },
+        miniboss:     { label: "정예",   sizeRatio: 1.30, tint: "#fed7aa", ringColor: "#f59e0b", badgeShape: "crown",   silhouetteW: 1.06, silhouetteH: 1.06 },
+        boss:         { label: "보스",   sizeRatio: 1.92, tint: "#ffffff", ringColor: "#ef4444", badgeShape: "boss",    silhouetteW: 1.06, silhouetteH: 1.08 },
+      },
+      // A-3) 보스 등장 연출 ("⚠️ BOSS [이름]" + 크고 독특한 외형)
+      bossIntro: {
+        enabled: true,
+        prefix: "⚠️ BOSS",
+        durationSec: 2.6,
+        showOuterRing: true,
+        showCrown: true,
+      },
+      // B) 팝업·텍스트 정리 (화면 범벅 차단!)
+      popups: {
+        maxConcurrentFloatTexts: 10,       // 동시 플로팅/데미지 텍스트 상한 (겹쳐 쌓임 금지!)
+        maxConcurrentPopups: 1,            // 동시 상단 배너/알림 수 상한
+        suppressKillStreaks: true,         // 중복/불필요 킬스트릭 대형 배너 제거 (보상/효과는 유지)
+        suppressRoutineFloatSpam: true,    // 이벤트·난이도·불필요 중복 플로팅 텍스트 제거
+        oneTimeHintsOnly: true,            // 힌트·설명은 최초 1회만 표시 (저장 후 반복 금지!)
+        bannerScale: 0.82,                 // 상단 이벤트 배너 크기 축소 배율
+        bannerCooldownSec: 6.0,            // 일반 배너 재표시 최소 간격 (빈도 감소)
+        eventCardCompact: true,            // 돌발 이벤트 카드 초슬림 1줄 모드 (화면 가림 최소화!)
+      },
+      // C) 위험 가독성 (HP 위험 경고 + 피격 방향 표시!)
+      danger: {
+        lowHpThreshold: 0.30,              // HP 30% 이하 시 위험 경고 발동
+        lowHpVignetteEnabled: true,        // 화면 가장자리 붉은 심장박동 경고 ON
+        lowHpVignetteMaxAlpha: 0.54,       // 붉은 가장자리 최대 투명도
+        lowHpSoundEnabled: true,           // HP 위험 경고음 ON
+        lowHpSoundIntervalSec: 1.35,       // 경고음 반복 간격 (초)
+        hitIndicatorEnabled: true,         // 피격 방향 화살표 표시 ON ("누가 어느 쪽에서 때렸는지!")
+        hitIndicatorDurationSec: 1.05,     // 피격 방향 화살표 유지 시간 (초)
+        hitIndicatorMaxCount: 4,           // 동시 피격 방향 화살표 상한
+      },
     },
 
     // ===== 🏛️ 스테이지별 공공 랜드마크 배치 (귀여운 로우폴리 배경 장식 · 충돌 0% · 상단 HUD 가림 0% · 위치/크기 100% Config 제어!) =====
@@ -512,12 +575,12 @@
       captureSurgeMaxAlive: 42,          // 미션 점령 중 추가 스폰 상한
     },
 
-    // ===== 🎉 돌발 현장 이벤트 시스템 (성의 있는 연출 + 전용 이벤트 HUD 카드 + 명확한 보상!) =====
+    // ===== 🎉 돌발 현장 이벤트 시스템 (컴팩트 카드 + 빈도 절제 + 명확한 보상!) =====
     fieldEvents: {
       enabled: true,
-      firstEventSec: 24,                 // 첫 이벤트 등장 시각 (초)
-      intervalMinSec: 36,                // 이벤트 간 최소 간격 (초)
-      intervalMaxSec: 46,                // 이벤트 간 최대 간격 (초)
+      firstEventSec: 38,                 // 첫 이벤트 등장 시각 (초 — 초반 화면 깔끔!)
+      intervalMinSec: 54,                // 이벤트 간 최소 간격 (초 — 배너 빈도 감소!)
+      intervalMaxSec: 68,                // 이벤트 간 최대 간격 (초)
       supplyDurationSec: 25,             // 공중 보급상자 유지 시간 (초)
       supplyGoldBase: 100,               // 공중 보급 기본 골드
       supplyHealPct: 0.30,               // 공중 보급 HP 회복 비율

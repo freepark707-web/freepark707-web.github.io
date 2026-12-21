@@ -233,6 +233,23 @@
   - 5단계 순차 트리거·단계 사이 자동 숨김·실제 레벨업 모달 내부 가이드·ULT 발사 완료(`+50G`, `tutorialDone: true`)·새로고침 재방문 미표시·로비 다시보기 & 스킵·모바일 가로(844×390) 전부 통과.
   - 콘솔/페이지/네트워크 에러 **`0`건**, 5장 스크린샷(Step 1·2·4·5·모바일 가로) 육안 검수 통과.
 
+## 9.14 화면 명확화 — 적 가독성 + 팝업 정리 + 위험 가독성 (`2026-12-21`, 로컬 반영 · 미커밋)
+- **사전 백업**: `_backups\pre_clarity_cleanup_20261221`
+- **A. 가독성 & 자연 비율 (`SURV_CONFIG.camera` + `SURV_CONFIG.clarity.outline` / `enemyTypes` / `bossIntro`)**:
+  - 폰 기준 카메라 줌 당김(`heightLandscape: 22.8`, `heightPortrait: 28.0`, `zoom: 0.92`, `minVisibleRadiusPx: 195`) → 가로/세로 모두 사방 적 가시 반경(`up/down/left/right`) 100% 유지하면서 캐릭터·적 선명도 대폭 향상.
+  - 영웅·적 모두 균일 다크 실루엣 외곽선(`heroOutlineScale: 1.08`, `enemyOutlineScale: 1.09`) + 바닥 대비 링 추가. 일반 적(`0.76x`)·빠른놈(`0.62~0.74x`)·원거리(`0.78~0.89x`)·황금(`0.84x`)이 영웅보다 작게 유지되며 모양·색·3D 머리 위 마커로 즉시 구분.
+  - 보스 등장 시 **`⚠️ BOSS [이름]`** 전용 상단 배너 + 영웅 대비 `~2.0x` 대형 외형 + 황금/붉은 이중 펄스 링 + 3D 왕관·뿔.
+- **B. 팝업·텍스트 정리 (`SURV_CONFIG.clarity.popups` + `juice.damageNumbers` + `fieldEvents`)**:
+  - 일반 데미지 숫자 크기/투명도/빈도 축소(`scale: 0.78`, `normalOpacity: 0.68`, `normalShowChance: 0.45`, `normalMinIntervalMs: 115`), 동시 텍스트 상한(`maxConcurrentFloatTexts: 10`), 킬스트릭 대형 배너 제거(`suppressKillStreaks: true`), 중복 이벤트 플로팅 텍스트 제거.
+  - 힌트·설명 최초 1회 표시(`saveState.seenHints` 영구 저장 — 새로고침 후에도 반복 미표시).
+  - 돌발 이벤트 간격 확대(`firstEventSec: 38`, `intervalMinSec: 54~68`) + 초슬림 1줄 컴팩트 카드(`height: 35px`), 일반 배너 축소(`bannerScale: 0.82`) 및 쿨다운(`bannerCooldownSec: 6.0`).
+- **C. 위험 가독성 (`SURV_CONFIG.clarity.danger`)**:
+  - HP `30%` 이하 시 화면 가장자리 붉은 심장박동 비네트 + 붉은 테두리 + HUD 펄스(`.hud-hero-box.is-low-hp`) + 경고음(`1.35s` 간격).
+  - 근접/원거리/보스 피격 시 공격자 방향을 가리키는 붉은-황금 피격 방향 화살표(`hitIndicators`, 최대 `4`개, `1.05s`).
+- **헤드리스 QA 검증 (모바일 가로 `844×390` + 세로 `390×844`)**:
+  - 자연 비율(`normal 0.76x`, `dash 0.62x`, `sniper 0.89x`, `gold 0.84x`, `boss 2.07x`) + 4방향 적 가시성 100% + 보스 `⚠️ BOSS ...` 배너 + 데미지 스팸 상한(`8 <= 10`) + 1회 힌트 영구 저장(`hint1: true`, `hint2: false`, 리로드 후 `false`) + 컴팩트 이벤트 카드(`35px`) + 저체력 경고 & 피격 방향 화살표 통과.
+  - 콘솔/페이지/네트워크 에러 **`0`건**, 모바일 가로/세로 5장 스크린샷 육안 검수 완료.
+
 ---
 
 ## 10. 다음 단계 로드맵 (지시 후 착수)
