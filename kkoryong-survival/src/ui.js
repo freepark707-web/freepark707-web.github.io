@@ -8,6 +8,11 @@
   const surv3dCanvas = document.getElementById("surv-3d-canvas");
   const survCanvas = document.getElementById("surv-canvas");
   const radarCanvas = document.getElementById("radar-canvas");
+  const bootLoader = document.getElementById("boot-loader");
+  const bootLoaderTitle = document.getElementById("boot-loader-title");
+  const bootLoaderSub = document.getElementById("boot-loader-sub");
+  const bootLoaderFill = document.getElementById("boot-loader-fill");
+  const bootLoaderPct = document.getElementById("boot-loader-pct");
   const hudLayer = document.getElementById("hud-layer");
   const hudHeroImg = document.getElementById("hud-hero-img");
   const hudLvBadge = document.getElementById("hud-lv-badge");
@@ -911,7 +916,7 @@
           ? t("stamped")
           : `${t("bossReq", { lv: st.bossReqLv || 5 })} · 🪙${st.rewardMult}x`;
       const mobThumb = st.mobImg
-        ? `<img class="stage-mob-ico" src="${st.mobImg}" alt="${st.mobName || st.name}" />`
+        ? `<img class="stage-mob-ico" src="${st.mobImg}" loading="lazy" decoding="async" alt="${st.mobName || st.name}" />`
         : "";
       btn.innerHTML = `<div class="stage-top-row">${lvPill}${mobThumb}</div><span>${dispShort}</span><small>${subTxt}</small>`;
       btn.addEventListener("click", () => {
@@ -1708,7 +1713,81 @@
     window.visualViewport.addEventListener("scroll", syncViewportMetrics);
   }
 
-  function launchBattleNow() {
+  // ===== ⏳ 에셋 선로딩 스플래시 제어 (바닥·캐릭터·적 텍스처 100% 준비 후에만 씬 노출!) =====
+  let bootLoaderHidden = false;
+  let bootPreloadInFlight = null;
+
+  function showBootLoader(titleText, subText) {
+    if (!bootLoader) return;
+    bootLoaderHidden = false;
+    bootLoader.hidden = false;
+    bootLoader.classList.remove("is-fadeout");
+    if (bootLoaderTitle && titleText) bootLoaderTitle.textContent = titleText;
+    if (bootLoaderSub && subText) bootLoaderSub.textContent = subText;
+    if (bootLoaderFill) bootLoaderFill.style.width = "14%";
+    if (bootLoaderPct) bootLoaderPct.textContent = "14%";
+  }
+
+  function updateBootLoaderProgress(done, total) {
+    const ratio = total > 0 ? Math.max(0.12, Math.min(1, done / total)) : 1;
+    const pct = Math.round(ratio * 100);
+    if (bootLoaderFill) bootLoaderFill.style.width = `${pct}%`;
+    if (bootLoaderPct) bootLoaderPct.textContent = `${pct}%`;
+  }
+
+  function hideBootLoader() {
+    if (!bootLoader || bootLoaderHidden) return;
+    bootLoaderHidden = true;
+    if (bootLoaderFill) bootLoaderFill.style.width = "100%";
+    if (bootLoaderPct) bootLoaderPct.textContent = "100%";
+    bootLoader.classList.add("is-fadeout");
+    setTimeout(() => {
+      if (bootLoaderHidden && bootLoader) bootLoader.hidden = true;
+    }, 240);
+  }
+
+  function runAssetPreloadGate(stageId, heroId, titleText, onReady) {
+    const preCfg = (CFG && CFG.preloader) || {};
+    if (preCfg.enabled === false) {
+      engine.assetsReady = true;
+      engine.prewarmRender();
+      hideBootLoader();
+      if (typeof onReady === "function") onReady();
+      return Promise.resolve();
+    }
+    const targetStage = stageId || engine.stageId;
+    const targetHero = heroId || (engine.hero && engine.hero.id) || "kkoryong";
+    if (engine.assetsReady && engine.areEssentialAssetsReady(targetStage, targetHero)) {
+      hideBootLoader();
+      if (typeof onReady === "function") onReady();
+      return Promise.resolve();
+    }
+    const startedAt = performance.now();
+    const minMs = Math.max(0, Number(preCfg.minDisplayMs) || 140);
+    showBootLoader(titleText || "꼬룡이 출격 준비 중…", "바닥·캐릭터·스테이지 불러오는 중");
+    const task = engine.preloadEssentialAssets(targetStage, targetHero, (done, total) => {
+      updateBootLoaderProgress(done, total);
+    }).then((rep) => {
+      const elapsed = performance.now() - startedAt;
+      const waitMore = Math.max(0, minMs - elapsed);
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          syncViewportMetrics();
+          engine.prewarmRender();
+          if (typeof onReady === "function") onReady(rep);
+          // 1프레임 렌더 보장 후 스플래시 페이드아웃 (검정 프레임 0%)
+          requestAnimationFrame(() => {
+            hideBootLoader();
+            resolve(rep);
+          });
+        }, waitMore);
+      });
+    });
+    bootPreloadInFlight = task;
+    return task;
+  }
+
+  function _startBattleImmediate() {
     releaseAllInputs(false);
     tryAutoFullscreen();
     lobbyModal.hidden = true;
@@ -1723,6 +1802,19 @@
     hudLayer.hidden = false;
     engine.startGame(saveState);
     syncViewportMetrics();
+    engine.prewarmRender();
+  }
+
+  function launchBattleNow() {
+    const targetStage = engine.stageId;
+    const targetHero = (engine.hero && engine.hero.id) || "kkoryong";
+    if (!engine.assetsReady || !engine.areEssentialAssetsReady(targetStage, targetHero)) {
+      return runAssetPreloadGate(targetStage, targetHero, "스테이지 불러오는 중…", () => {
+        _startBattleImmediate();
+      });
+    }
+    _startBattleImmediate();
+    return Promise.resolve();
   }
 
   function openStageIntroModal() {
@@ -1776,11 +1868,7 @@
     openStageIntroModal();
   }
 
-  function resumeBattle() {
-    if (!saveState || !saveState.activeRun) {
-      startBattle();
-      return;
-    }
+  function _resumeBattleImmediate() {
     releaseAllInputs(false);
     tryAutoFullscreen();
     lobbyModal.hidden = true;
@@ -1796,6 +1884,24 @@
     engine.resumeGame(saveState);
     syncCameraButtons();
     syncViewportMetrics();
+    engine.prewarmRender();
+  }
+
+  function resumeBattle() {
+    if (!saveState || !saveState.activeRun) {
+      startBattle();
+      return;
+    }
+    const run = saveState.activeRun;
+    const targetStage = (run && run.stageId) || engine.stageId;
+    const targetHero = (run && run.heroId) || (engine.hero && engine.hero.id) || "kkoryong";
+    if (!engine.assetsReady || !engine.areEssentialAssetsReady(targetStage, targetHero)) {
+      return runAssetPreloadGate(targetStage, targetHero, "저장된 모험 불러오는 중…", () => {
+        _resumeBattleImmediate();
+      });
+    }
+    _resumeBattleImmediate();
+    return Promise.resolve();
   }
 
   function openLobby() {
@@ -2325,9 +2431,12 @@
   syncViewportMetrics();
   syncFullscreenUi();
   refreshLobby();
+  // ★ 초기 부팅 시 필수 텍스처(현재 스테이지 바닥·영웅·적·보스) 선로딩 완료 전까지 스플래시 유지
+  runAssetPreloadGate(engine.stageId, engine.hero && engine.hero.id, "꼬룡이 출격 준비 중…");
 
   window.KKORYONG_SURVIVAL = {
     engine,
+    waitAssetsReady: () => bootPreloadInFlight || engine.preloadEssentialAssets(engine.stageId, engine.hero && engine.hero.id),
     startBattle,
     launchBattleNow,
     resumeBattle,

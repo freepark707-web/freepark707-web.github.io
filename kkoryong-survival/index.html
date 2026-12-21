@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=31" />
+  <link rel="stylesheet" href="styles.css?v=32" />
 </head>
 <body>
 <div id="app-stage" class="app-stage">
@@ -462,13 +462,46 @@
     </div>
   </div>
 
+  <!-- ===== ⏳ 에셋 선로딩 스플래시 (바닥·캐릭터·적 텍스처 준비 완료 전 검정 화면 원천 차단!) ===== -->
+  <div id="boot-loader" class="boot-loader" role="status" aria-live="polite">
+    <div class="boot-loader-card">
+      <div class="boot-loader-emblem" aria-hidden="true">
+        <svg viewBox="0 0 96 96" width="84" height="84">
+          <defs>
+            <radialGradient id="kkBg" cx="50%" cy="42%" r="54%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#0369a1" />
+            </radialGradient>
+          </defs>
+          <circle cx="48" cy="48" r="44" fill="url(#kkBg)" stroke="#fef08a" stroke-width="4" />
+          <path d="M26 30 L34 15 L44 26 L54 14 L64 26 L71 19 L69 34 Z" fill="#facc15" stroke="#a16207" stroke-width="2.2" stroke-linejoin="round" />
+          <ellipse cx="48" cy="54" rx="25" ry="22" fill="#7dd3fc" stroke="#0c4a6e" stroke-width="2.8" />
+          <ellipse cx="48" cy="61" rx="15" ry="11" fill="#fef9c3" />
+          <circle cx="38" cy="49" r="4.4" fill="#0f172a" />
+          <circle cx="58" cy="49" r="4.4" fill="#0f172a" />
+          <circle cx="36.6" cy="47.4" r="1.5" fill="#ffffff" />
+          <circle cx="56.6" cy="47.4" r="1.5" fill="#ffffff" />
+          <path d="M40 58 Q48 66 56 58" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+          <circle cx="31" cy="55" r="3.4" fill="#f472b6" opacity="0.6" />
+          <circle cx="65" cy="55" r="3.4" fill="#f472b6" opacity="0.6" />
+        </svg>
+      </div>
+      <div id="boot-loader-title" class="boot-loader-title">꼬룡이 출격 준비 중…</div>
+      <div id="boot-loader-sub" class="boot-loader-sub">바닥·캐릭터·스테이지 불러오는 중</div>
+      <div class="boot-loader-track">
+        <div id="boot-loader-fill" class="boot-loader-fill" style="width:12%"></div>
+      </div>
+      <div id="boot-loader-pct" class="boot-loader-pct">12%</div>
+    </div>
+  </div>
+
 </div>
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=31"></script>
-  <script src="src/storage.js?v=31"></script>
-  <script src="src/sfx.js?v=31"></script>
-  <script src="src/renderer3d.js?v=31"></script>
-  <script src="src/engine.js?v=31"></script>
-  <script src="src/ui.js?v=31"></script>
+  <script src="src/config.js?v=32"></script>
+  <script src="src/storage.js?v=32"></script>
+  <script src="src/sfx.js?v=32"></script>
+  <script src="src/renderer3d.js?v=32"></script>
+  <script src="src/engine.js?v=32"></script>
+  <script src="src/ui.js?v=32"></script>
 </body>
 </html>

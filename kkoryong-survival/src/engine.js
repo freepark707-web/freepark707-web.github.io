@@ -74,8 +74,12 @@
       const savedStage = this.saveState && this.saveState.stageId;
       const validStageIds = (CFG.stages || []).map((s) => s.id);
       this.stageId = validStageIds.includes(savedStage) ? savedStage : "goldmark";
+      this.hero = CFG.heroes.find((h) => h.id === this.saveState.heroId) || CFG.heroes[0];
+      this.assetsReady = false;
+      this.assetLoadReport = { loaded: 0, total: 0, failed: [], readyAt: 0, timedOut: false };
+      this._imgPromises = {};
       this.renderer3d = (window.Kkoryong3DRenderer && canvas3d)
-        ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders, this.stageId)
+        ? new window.Kkoryong3DRenderer(canvas3d, this.worldColliders, this.stageId, this.hero.id)
         : null;
       const savedCam = this.saveState.cameraMode;
       this.cameraMode = (savedCam !== "top" && this.renderer3d && this.renderer3d.ready)
@@ -108,21 +112,9 @@
       }
 
       this.imgs = {};
-      this.loadImage("duck", "assets/art/enemy_snow_duck.png");
-      this.loadImage("boss", "assets/art/enemy_frost_boss.png");
-      (CFG.stages || []).forEach((st) => {
-        if (st.arenaImg) this.loadImage(`arena_${st.id}`, st.arenaImg);
-        if (st.mobImg) this.loadImage(`mob_${st.id}`, st.mobImg);
-        if (st.bossImg) this.loadImage(`boss_${st.id}`, st.bossImg);
-      });
-      CFG.heroes.forEach((h) => {
-        this.loadImage(`hero_${h.id}`, h.imagePath);
-        if (h.backImagePath) this.loadImage(`hero_back_${h.id}`, h.backImagePath);
-        if (h.sideImagePath) this.loadImage(`hero_side_${h.id}`, h.sideImagePath);
-      });
+      this.queue2DAssetsFor(this.stageId, this.hero.id);
 
       this.mode = "lobby"; // lobby | playing | levelup | gameover
-      this.hero = CFG.heroes.find((h) => h.id === this.saveState.heroId) || CFG.heroes[0];
       this.difficultyId = (window.SURV_STORAGE && window.SURV_STORAGE.sanitizeDifficultyId)
         ? window.SURV_STORAGE.sanitizeDifficultyId(this.saveState && this.saveState.difficultyId)
         : ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy");
@@ -281,9 +273,125 @@
     }
 
     loadImage(key, src) {
+      if (!src) return Promise.resolve(null);
+      if (this.imgs[key] && this.imgs[key]._srcKey === src && this._imgPromises[key]) {
+        return this._imgPromises[key];
+      }
+      // 3D 렌더러의 중복 없는 이미지 캐시를 공유해 동일 파일 이중 다운로드 방지
+      if (this.renderer3d && typeof this.renderer3d.loadImageAsset === "function") {
+        const p = this.renderer3d.loadImageAsset(src).then((img) => {
+          if (img) {
+            img._srcKey = src;
+            this.imgs[key] = img;
+          }
+          return img;
+        });
+        this._imgPromises[key] = p;
+        return p;
+      }
       const im = new Image();
-      im.src = src;
+      im.decoding = "async";
+      im._srcKey = src;
       this.imgs[key] = im;
+      const p = new Promise((resolve) => {
+        let settled = false;
+        const done = (ok) => {
+          if (settled) return;
+          settled = true;
+          resolve(ok ? im : null);
+        };
+        im.onload = () => done(true);
+        im.onerror = () => done(false);
+        im.src = src;
+        if (im.complete && im.naturalWidth > 0) done(true);
+      });
+      this._imgPromises[key] = p;
+      return p;
+    }
+
+    queue2DAssetsFor(stageId, heroId) {
+      const stages = (CFG && CFG.stages) || [];
+      const st = stages.find((s) => s.id === (stageId || this.stageId)) || stages[0];
+      const heroes = (CFG && CFG.heroes) || [];
+      const h = heroes.find((x) => x.id === (heroId || (this.hero && this.hero.id))) || heroes[0];
+      const ps = [];
+      ps.push(this.loadImage("duck", "assets/art/enemy_snow_duck.png"));
+      ps.push(this.loadImage("boss", "assets/art/enemy_frost_boss.png"));
+      if (st) {
+        if (st.arenaImg) ps.push(this.loadImage(`arena_${st.id}`, st.arenaImg));
+        if (st.mobImg) ps.push(this.loadImage(`mob_${st.id}`, st.mobImg));
+        if (st.bossImg) ps.push(this.loadImage(`boss_${st.id}`, st.bossImg));
+      }
+      if (h) {
+        if (h.imagePath) ps.push(this.loadImage(`hero_${h.id}`, h.imagePath));
+        if (h.backImagePath) ps.push(this.loadImage(`hero_back_${h.id}`, h.backImagePath));
+        if (h.sideImagePath) ps.push(this.loadImage(`hero_side_${h.id}`, h.sideImagePath));
+      }
+      return ps;
+    }
+
+    areEssentialAssetsReady(stageId, heroId) {
+      const targetStage = stageId || this.stageId;
+      const targetHero = heroId || (this.hero && this.hero.id) || "kkoryong";
+      if (this.is3DMode() && this.renderer3d && typeof this.renderer3d.areEssentialAssetsReady === "function") {
+        if (!this.renderer3d.areEssentialAssetsReady(targetStage, targetHero)) return false;
+      }
+      const arena = this.imgs[`arena_${targetStage}`];
+      const heroIm = this.imgs[`hero_${targetHero}`];
+      if (!arena || !arena.complete || !arena.naturalWidth) return false;
+      if (!heroIm || !heroIm.complete || !heroIm.naturalWidth) return false;
+      return true;
+    }
+
+    preloadEssentialAssets(stageId, heroId, onProgress) {
+      const targetStage = stageId || this.stageId;
+      const targetHero = heroId || (this.hero && this.hero.id) || "kkoryong";
+      const preCfg = (CFG && CFG.preloader) || {};
+      const timeoutMs = Math.max(1500, Number(preCfg.timeoutMs) || 9000);
+      const tasks2d = this.queue2DAssetsFor(targetStage, targetHero);
+
+      const p3d = (this.renderer3d && typeof this.renderer3d.ensureEssentialAssets === "function")
+        ? this.renderer3d.ensureEssentialAssets(targetStage, targetHero, onProgress)
+        : Promise.all(tasks2d).then(() => ({ timedOut: false, done: tasks2d.length, total: tasks2d.length, failed: [] }));
+
+      const p2d = Promise.all(tasks2d);
+      const combined = Promise.all([p3d, p2d]).then(([r3d]) => r3d);
+      const withTimeout = new Promise((resolve) => {
+        let settled = false;
+        const t = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          resolve({ timedOut: true, done: 0, total: tasks2d.length, failed: (this.renderer3d && this.renderer3d._failedUrls) ? [...this.renderer3d._failedUrls] : [] });
+        }, timeoutMs);
+        combined.then((rep) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(t);
+          resolve(rep || { timedOut: false, done: tasks2d.length, total: tasks2d.length, failed: [] });
+        });
+      });
+
+      return withTimeout.then((rep) => {
+        this.assetsReady = true;
+        this.assetLoadReport = {
+          loaded: rep.done || tasks2d.length,
+          total: rep.total || tasks2d.length,
+          failed: rep.failed || [],
+          timedOut: !!rep.timedOut,
+          readyAt: Math.round(performance.now()),
+        };
+        this.prewarmRender();
+        return this.assetLoadReport;
+      });
+    }
+
+    prewarmRender() {
+      if (this.renderer3d && this.renderer3d.ready) {
+        this.renderer3d.syncLoadedMaterials(this.stageId, this.hero && this.hero.id);
+        this.renderer3d.camInitialized = false;
+        this.renderer3d.resize(this.vw, this.vh);
+      }
+      this.render();
     }
 
     resize() {
@@ -915,6 +1023,7 @@
       this.stageId = target;
       this.saveState.stageId = this.stageId;
       window.SURV_STORAGE.save(this.saveState);
+      this.queue2DAssetsFor(this.stageId, this.hero && this.hero.id);
       if (this.renderer3d && this.renderer3d.ready) {
         this.renderer3d.setStage(this.stageId);
       }
@@ -1429,6 +1538,10 @@
         this.hero = found;
         this.saveState.heroId = heroId;
         window.SURV_STORAGE.save(this.saveState);
+        this.queue2DAssetsFor(this.stageId, found.id);
+        if (this.renderer3d && typeof this.renderer3d._queueHeroSprites === "function") {
+          this.renderer3d._queueHeroSprites(found.id);
+        }
       }
     }
 
@@ -6821,8 +6934,10 @@
     loop(now) {
       const dtSec = Math.min(0.05, Math.max(0.004, (now - this.lastAt) / 1000));
       this.lastAt = now;
-      this.update(dtSec);
-      this.render();
+      if (this.assetsReady) {
+        this.update(dtSec);
+        this.render();
+      }
       requestAnimationFrame(this.loop);
     }
 
@@ -6830,6 +6945,8 @@
       const activeBoss = this.enemies.find((e) => e.isBoss && e.hp > 0);
       return {
         mode: this.mode,
+        assetsReady: !!this.assetsReady,
+        assetLoadReport: this.assetLoadReport ? { ...this.assetLoadReport } : null,
         cameraMode: this.cameraMode,
         stageId: this.stageId,
         difficultyId: this.difficultyId || ((CFG && CFG.difficulties && CFG.difficulties.defaultId) || "easy"),

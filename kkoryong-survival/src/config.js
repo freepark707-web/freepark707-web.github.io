@@ -16,6 +16,15 @@
       pickupRadius: 295,            // 코인/보석 자석 픽업 반경 (기존 118 → 2.5배 확대! 적 근처만 가도 넉넉히 흡입)
     },
 
+    // ===== ⏳ 에셋 선로딩 & 첫 프레임 무결성 게이트 (검정 바닥·빈 캐릭터 방지) =====
+    preloader: {
+      enabled: true,
+      minDisplayMs: 140,            // 스플래시 최소 표시 시간 (깜빡임 방지)
+      timeoutMs: 9000,              // 네트워크 지연 시 무한 대기 방지 상한 (ms)
+      lazyBackgroundPrefetch: true, // 현재 스테이지·영웅 우선 로드 후 나머지 지역은 백그라운드 천천히 프리페치
+      fallbackGroundEnabled: true,  // 바닥 텍스처 로딩 전·실패 시에도 검정 대신 밝은 프로시저럴 타일 표시
+    },
+
     // ===== 💥 Game Juice (Phase 1 핵심 타격 임팩트) — 모든 강도·on/off·저사양·사운드 경로 100% Config 노출! =====
     juice: {
       enabled: true,

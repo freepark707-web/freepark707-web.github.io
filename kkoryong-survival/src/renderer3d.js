@@ -369,13 +369,65 @@
     return new THREE.CanvasTexture(c);
   }
 
+  // 바닥 텍스처 로딩 전/실패 시 검정 화면 방지용 밝은 프로시저럴 타일 캔버스
+  function makeFallbackGroundCanvas(stageId) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const palettes = {
+      goldmark: ["#d9cfc0", "#cbbda9", "#b7a790"],
+      hotungmau: ["#9aa6b5", "#8a96a6", "#738090"],
+      sapa: ["#9ec5a0", "#89b58c", "#749e77"],
+      dalat: ["#b6cbb0", "#a1ba9b", "#8ea788"],
+      nhatrang: ["#e8d8b5", "#d9c69e", "#c9b386"],
+      hochiminh: ["#c8c4bc", "#b6b2aa", "#a19d95"],
+      phuquoc: ["#ebd5ad", "#dcc296", "#cbad7e"],
+      snow: ["#dce8f7", "#cbdcf0", "#b8cde6"],
+    };
+    const pal = palettes[stageId] || palettes.goldmark;
+    ctx.fillStyle = pal[0];
+    ctx.fillRect(0, 0, 256, 256);
+    const step = 32;
+    for (let y = 0; y < 256; y += step) {
+      for (let x = 0; x < 256; x += step) {
+        const alt = ((x / step) + (y / step)) & 1;
+        ctx.fillStyle = alt ? pal[0] : pal[1];
+        ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
+      }
+    }
+    ctx.strokeStyle = pal[2];
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= 256; i += step) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+    }
+    return c;
+  }
+
+  function isTexReady(tex) {
+    if (!tex || !tex.image) return false;
+    const img = tex.image;
+    if (img.complete === false) return false;
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    return w > 0 && h > 0;
+  }
+
   class Kkoryong3DRenderer {
-    constructor(canvas, worldColliders, initialStageId = "goldmark") {
+    constructor(canvas, worldColliders, initialStageId = "goldmark", initialHeroId = "kkoryong") {
       this.canvas = canvas;
       this.ready = false;
       const validIds = (CFG.stages || []).map((s) => s.id);
       this.stageId = validIds.includes(initialStageId) ? initialStageId : "goldmark";
+      this.initialHeroId = initialHeroId || "kkoryong";
       this.worldColliders = worldColliders || [];
+      this._imgCache = {};
+      this._imgPromises = {};
+      this._failedUrls = [];
+      this._fallbackGroundCache = {};
+      this._groundLoaded = {};
+      this._bgPrefetchStarted = false;
       if (!THREE || !canvas) return;
 
       try {
@@ -419,19 +471,11 @@
 
       this.texLoader = new THREE.TextureLoader();
       this.spriteTextures = {};
-      this.loadSpriteTex("duck", "assets/art/enemy_snow_duck.png");
-      this.loadSpriteTex("boss", "assets/art/enemy_frost_boss.png");
-      (CFG.stages || []).forEach((st) => {
-        if (st.mobImg) this.loadSpriteTex(`mob_${st.id}`, st.mobImg);
-        if (st.bossImg) this.loadSpriteTex(`boss_${st.id}`, st.bossImg);
-      });
-      CFG.heroes.forEach((h) => {
-        this.loadSpriteTex(`hero_${h.id}`, h.imagePath);
-        if (h.backImagePath) this.loadSpriteTex(`hero_back_${h.id}`, h.backImagePath);
-        if (h.sideImagePath) {
-          this.loadMirroredSpritePair(`hero_side_r_${h.id}`, `hero_side_l_${h.id}`, h.sideImagePath);
-        }
-      });
+      // ★ 우선순위 선로딩: 부팅 시 전체 8스테이지 36+ 이미지를 한꺼번에 요청하지 않고,
+      //   현재 스테이지·영웅 핵심 텍스처부터 먼저 확보(초기 검정 바닥·빈 캐릭터 원천 차단)!
+      this._ensureCoreFallbackTextures();
+      this._queueStageSprites(this.stageId);
+      this._queueHeroSprites(this.initialHeroId);
 
       this.shadowTex = makeShadowTexture();
       this.flameGreenTex = makeGlowDiscTexture("rgba(255,255,220,0.98)", "rgba(74,222,128,0.82)", "rgba(34,197,94,0)");
@@ -520,15 +564,111 @@
       return group;
     }
 
+    loadImageAsset(url) {
+      if (!url) return Promise.resolve(null);
+      if (this._imgPromises[url]) return this._imgPromises[url];
+      const p = new Promise((resolve) => {
+        const img = new Image();
+        img.decoding = "async";
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          if (ok && img.naturalWidth > 0) {
+            this._imgCache[url] = img;
+            resolve(img);
+          } else {
+            if (!this._failedUrls.includes(url)) this._failedUrls.push(url);
+            resolve(null);
+          }
+        };
+        img.onload = () => {
+          if (typeof img.decode === "function") {
+            img.decode().then(() => finish(true)).catch(() => finish(true));
+          } else {
+            finish(true);
+          }
+        };
+        img.onerror = () => finish(false);
+        img.src = url;
+        if (img.complete && img.naturalWidth > 0) {
+          finish(true);
+        }
+      });
+      this._imgPromises[url] = p;
+      return p;
+    }
+
+    _ensureCoreFallbackTextures() {
+      this.loadSpriteTex("duck", "assets/art/enemy_snow_duck.png");
+      this.loadSpriteTex("boss", "assets/art/enemy_frost_boss.png");
+    }
+
+    _queueStageSprites(stageId) {
+      const st = (CFG.stages || []).find((s) => s.id === stageId) || (CFG.stages && CFG.stages[0]);
+      if (!st) return [];
+      const ps = [];
+      if (st.mobImg) ps.push(this.loadSpriteTex(`mob_${st.id}`, st.mobImg)._loadPromise);
+      if (st.bossImg) ps.push(this.loadSpriteTex(`boss_${st.id}`, st.bossImg)._loadPromise);
+      return ps.filter(Boolean);
+    }
+
+    _queueHeroSprites(heroId) {
+      const heroes = (CFG && CFG.heroes) || [];
+      const h = heroes.find((x) => x.id === heroId) || heroes[0];
+      if (!h) return [];
+      const ps = [];
+      if (h.imagePath) ps.push(this.loadSpriteTex(`hero_${h.id}`, h.imagePath)._loadPromise);
+      if (h.backImagePath) ps.push(this.loadSpriteTex(`hero_back_${h.id}`, h.backImagePath)._loadPromise);
+      if (h.sideImagePath) {
+        ps.push(this.loadMirroredSpritePair(`hero_side_r_${h.id}`, `hero_side_l_${h.id}`, h.sideImagePath)._loadPromise);
+      }
+      return ps.filter(Boolean);
+    }
+
+    _ensureGroundTileSetForStage(stageId) {
+      const stages = (CFG && CFG.stages) || [];
+      const st = stages.find((s) => s.id === stageId) || stages[0] || { id: "goldmark", arenaImg: "assets/art/goldmark_hanoi_arena.jpg" };
+      const id = st.id || "goldmark";
+      if (!this.groundTileSets) this.groundTileSets = {};
+      if (!this.groundTileSets[id]) {
+        const url = st.arenaImg || "assets/art/goldmark_hanoi_arena.jpg";
+        this.groundTileSets[id] = this.loadGroundTileSet(id, url);
+      }
+      return this.groundTileSets[id];
+    }
+
     loadSpriteTex(key, url) {
-      const tex = this.texLoader.load(url);
+      if (this.spriteTextures[key] && this.spriteTextures[key]._sourceUrl === url) {
+        return this.spriteTextures[key];
+      }
+      const tex = new THREE.Texture();
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
+      tex.userData = { loaded: false, key, url };
+      tex._sourceUrl = url;
       this.spriteTextures[key] = tex;
+      tex._loadPromise = this.loadImageAsset(url).then((img) => {
+        if (img) {
+          tex.image = img;
+          tex.userData.loaded = true;
+          tex.needsUpdate = true;
+          if (this.heroSpriteMat && this.heroSpriteMat.map === tex) {
+            this.heroSpriteMat.needsUpdate = true;
+          }
+          if (this.heroOutlineMat && this.heroOutlineMat.map === tex) {
+            this.heroOutlineMat.needsUpdate = true;
+          }
+        }
+        return img;
+      });
       return tex;
     }
 
     loadMirroredSpritePair(rightKey, leftKey, url) {
+      if (this.spriteTextures[rightKey] && this.spriteTextures[rightKey]._sourceUrl === url && this.spriteTextures[leftKey]) {
+        return this.spriteTextures[rightKey];
+      }
       const leftTex = new THREE.Texture();
       leftTex.minFilter = THREE.LinearFilter;
       leftTex.magFilter = THREE.LinearFilter;
@@ -536,16 +676,189 @@
       leftTex.wrapT = THREE.ClampToEdgeWrapping;
       leftTex.repeat.set(-1, 1);
       leftTex.offset.set(1, 0);
+      leftTex.userData = { loaded: false, key: leftKey, url };
+      leftTex._sourceUrl = url;
       this.spriteTextures[leftKey] = leftTex;
 
-      const rightTex = this.texLoader.load(url, (loaded) => {
-        leftTex.image = loaded.image;
-        leftTex.needsUpdate = true;
-      });
+      const rightTex = new THREE.Texture();
       rightTex.minFilter = THREE.LinearFilter;
       rightTex.magFilter = THREE.LinearFilter;
+      rightTex.userData = { loaded: false, key: rightKey, url };
+      rightTex._sourceUrl = url;
       this.spriteTextures[rightKey] = rightTex;
+
+      const p = this.loadImageAsset(url).then((img) => {
+        if (img) {
+          rightTex.image = img;
+          rightTex.userData.loaded = true;
+          rightTex.needsUpdate = true;
+          leftTex.image = img;
+          leftTex.userData.loaded = true;
+          leftTex.needsUpdate = true;
+          if (this.heroSpriteMat && (this.heroSpriteMat.map === rightTex || this.heroSpriteMat.map === leftTex)) {
+            this.heroSpriteMat.needsUpdate = true;
+          }
+          if (this.heroOutlineMat && (this.heroOutlineMat.map === rightTex || this.heroOutlineMat.map === leftTex)) {
+            this.heroOutlineMat.needsUpdate = true;
+          }
+        }
+        return img;
+      });
+      rightTex._loadPromise = p;
+      leftTex._loadPromise = p;
       return rightTex;
+    }
+
+    getEssentialAssetEntries(stageId, heroId) {
+      const stages = (CFG && CFG.stages) || [];
+      const st = stages.find((s) => s.id === (stageId || this.stageId)) || stages[0] || { id: "goldmark", arenaImg: "assets/art/goldmark_hanoi_arena.jpg" };
+      const heroes = (CFG && CFG.heroes) || [];
+      const h = heroes.find((x) => x.id === (heroId || this.initialHeroId)) || heroes[0];
+      const entries = [];
+      const pushUnique = (kind, key, url) => {
+        if (!url) return;
+        if (entries.some((e) => e.url === url && e.kind === kind)) return;
+        entries.push({ kind, key, url });
+      };
+      pushUnique("ground", st.id, st.arenaImg || "assets/art/goldmark_hanoi_arena.jpg");
+      if (h) {
+        pushUnique("hero", `hero_${h.id}`, h.imagePath);
+        if (h.backImagePath) pushUnique("hero", `hero_back_${h.id}`, h.backImagePath);
+        if (h.sideImagePath) pushUnique("hero_side", h.id, h.sideImagePath);
+      }
+      if (st.mobImg) pushUnique("mob", `mob_${st.id}`, st.mobImg);
+      if (st.bossImg) pushUnique("boss", `boss_${st.id}`, st.bossImg);
+      pushUnique("mob", "duck", "assets/art/enemy_snow_duck.png");
+      pushUnique("boss", "boss", "assets/art/enemy_frost_boss.png");
+      return { st, h, entries };
+    }
+
+    areEssentialAssetsReady(stageId, heroId) {
+      const { st, h } = this.getEssentialAssetEntries(stageId, heroId);
+      const groundSet = this.groundTileSets && this.groundTileSets[st.id];
+      const groundOk = !!(this._groundLoaded[st.id] || (groundSet && groundSet[0] && groundSet[0].userData && groundSet[0].userData.loaded));
+      if (!groundOk) return false;
+      if (h) {
+        const backTex = this.spriteTextures[`hero_back_${h.id}`] || this.spriteTextures[`hero_${h.id}`];
+        const frontTex = this.spriteTextures[`hero_${h.id}`];
+        if (!isTexReady(backTex) || !isTexReady(frontTex)) return false;
+        if (h.sideImagePath && !isTexReady(this.spriteTextures[`hero_side_r_${h.id}`])) return false;
+      }
+      const mobTex = this.spriteTextures[`mob_${st.id}`] || this.spriteTextures.duck;
+      const bossTex = this.spriteTextures[`boss_${st.id}`] || this.spriteTextures.boss;
+      if (!isTexReady(mobTex) || !isTexReady(bossTex)) return false;
+      return true;
+    }
+
+    ensureEssentialAssets(stageId, heroId, onProgress) {
+      const targetStage = stageId || this.stageId;
+      const targetHero = heroId || this.initialHeroId;
+      const { st, h, entries } = this.getEssentialAssetEntries(targetStage, targetHero);
+      const preCfg = (CFG && CFG.preloader) || {};
+      const timeoutMs = Math.max(1500, Number(preCfg.timeoutMs) || 9000);
+
+      // 필수 텍스처 큐잉 (중복 요청은 _imgPromises에서 자동 재사용)
+      const groundTiles = this._ensureGroundTileSetForStage(st.id);
+      this._ensureCoreFallbackTextures();
+      this._queueStageSprites(st.id);
+      if (h) this._queueHeroSprites(h.id);
+
+      const tasks = entries.map((entry) => {
+        if (entry.kind === "ground") return groundTiles._loadPromise || this.loadImageAsset(entry.url);
+        if (entry.kind === "hero_side") {
+          const rTex = this.spriteTextures[`hero_side_r_${entry.key}`];
+          return (rTex && rTex._loadPromise) || this.loadImageAsset(entry.url);
+        }
+        const tex = this.spriteTextures[entry.key];
+        return (tex && tex._loadPromise) || this.loadImageAsset(entry.url);
+      });
+
+      const total = Math.max(1, tasks.length);
+      let done = 0;
+      if (typeof onProgress === "function") onProgress(0, total, "");
+
+      const tracked = tasks.map((p, idx) => Promise.resolve(p).then((res) => {
+        done += 1;
+        if (typeof onProgress === "function") onProgress(done, total, entries[idx] ? entries[idx].url : "");
+        return res;
+      }));
+
+      const allDone = Promise.all(tracked);
+      const timed = new Promise((resolve) => {
+        let finished = false;
+        const timer = setTimeout(() => {
+          if (finished) return;
+          finished = true;
+          resolve({ timedOut: true, done, total, failed: [...this._failedUrls] });
+        }, timeoutMs);
+        allDone.then(() => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          resolve({ timedOut: false, done, total, failed: [...this._failedUrls] });
+        });
+      });
+
+      return timed.then((report) => {
+        // 로드 완료 직후 머티리얼 & 스테이지 바닥 동기화 보장
+        this.syncLoadedMaterials(targetStage, targetHero);
+        if (preCfg.lazyBackgroundPrefetch !== false && !this._bgPrefetchStarted) {
+          this.scheduleBackgroundPrefetch();
+        }
+        return report;
+      });
+    }
+
+    syncLoadedMaterials(stageId, heroId) {
+      const targetStage = stageId || this.stageId;
+      const set = this._ensureGroundTileSetForStage(targetStage);
+      if (this.groundTileMats && set) {
+        this.groundTileMats.forEach((mat, i) => {
+          if (set[i]) {
+            mat.map = set[i];
+            mat.needsUpdate = true;
+          }
+        });
+      }
+      const hId = heroId || this.initialHeroId || "kkoryong";
+      const backKey = `hero_back_${hId}`;
+      const bestHeroTex = (isTexReady(this.spriteTextures[backKey]) && this.spriteTextures[backKey])
+        || (isTexReady(this.spriteTextures[`hero_${hId}`]) && this.spriteTextures[`hero_${hId}`])
+        || this.spriteTextures[backKey]
+        || this.spriteTextures[`hero_${hId}`]
+        || this.spriteTextures.hero_kkoryong;
+      if (bestHeroTex && this.heroSpriteMat) {
+        this.heroSpriteMat.map = bestHeroTex;
+        this.heroSpriteMat.needsUpdate = true;
+        if (this.heroOutlineMat) {
+          this.heroOutlineMat.map = bestHeroTex;
+          this.heroOutlineMat.needsUpdate = true;
+        }
+      }
+    }
+
+    scheduleBackgroundPrefetch() {
+      if (this._bgPrefetchStarted) return;
+      this._bgPrefetchStarted = true;
+      const queue = [];
+      (CFG.heroes || []).forEach((h) => {
+        queue.push(() => this._queueHeroSprites(h.id));
+      });
+      (CFG.stages || []).forEach((st) => {
+        if (st.id === this.stageId) return;
+        queue.push(() => {
+          this._ensureGroundTileSetForStage(st.id);
+          this._queueStageSprites(st.id);
+        });
+      });
+      let idx = 0;
+      const pump = () => {
+        if (idx >= queue.length) return;
+        try { queue[idx](); } catch (_err) {}
+        idx += 1;
+        setTimeout(pump, 420);
+      };
+      setTimeout(pump, 900);
     }
 
     resize(w, h) {
@@ -573,39 +886,68 @@
       this.scene.add(this.skyDome);
     }
 
-    loadGroundTileSet(url) {
+    loadGroundTileSet(stageId, url) {
+      const preCfg = (CFG && CFG.preloader) || {};
+      const useFallback = preCfg.fallbackGroundEnabled !== false;
+      if (useFallback && !this._fallbackGroundCache[stageId]) {
+        this._fallbackGroundCache[stageId] = makeFallbackGroundCanvas(stageId);
+      }
+      const fallbackCanvas = useFallback ? this._fallbackGroundCache[stageId] : null;
       const tiles = [];
       for (let row = 0; row < 2; row += 1) {
         for (let col = 0; col < 3; col += 1) {
           const flipX = ((col + 1) & 1) !== 0;
           const flipY = (row & 1) !== 0;
-          const t = new THREE.Texture();
+          const t = fallbackCanvas ? new THREE.CanvasTexture(fallbackCanvas) : new THREE.Texture();
           t.wrapS = THREE.RepeatWrapping;
           t.wrapT = THREE.RepeatWrapping;
           t.repeat.set(flipX ? -1 : 1, flipY ? -1 : 1);
           t.offset.set(flipX ? 1 : 0, flipY ? 1 : 0);
+          t.userData = { loaded: false, isFallback: !!fallbackCanvas, stageId, url };
+          if (fallbackCanvas) t.needsUpdate = true;
           tiles.push(t);
         }
       }
-      this.texLoader.load(url, (loaded) => {
-        tiles.forEach((t) => {
-          t.image = loaded.image;
-          t.needsUpdate = true;
-        });
+      tiles._loadPromise = this.loadImageAsset(url).then((img) => {
+        if (img) {
+          // ★ WebGL2 immutable texStorage2D 크기 불일치(256x256 → 756x1344 glTexSubImage2D 오류) 원천 방지:
+          //   임시 fallback CanvasTexture의 image를 덮어쓰지 않고, 새 THREE.Texture(img)로 깔끔히 교체 후 dispose!
+          const oldTiles = tiles.slice();
+          let i = 0;
+          for (let row = 0; row < 2; row += 1) {
+            for (let col = 0; col < 3; col += 1) {
+              const flipX = ((col + 1) & 1) !== 0;
+              const flipY = (row & 1) !== 0;
+              const realTex = new THREE.Texture(img);
+              realTex.wrapS = THREE.RepeatWrapping;
+              realTex.wrapT = THREE.RepeatWrapping;
+              realTex.repeat.set(flipX ? -1 : 1, flipY ? -1 : 1);
+              realTex.offset.set(flipX ? 1 : 0, flipY ? 1 : 0);
+              realTex.userData = { loaded: true, isFallback: false, stageId, url };
+              realTex.needsUpdate = true;
+              tiles[i] = realTex;
+              i += 1;
+            }
+          }
+          this._groundLoaded[stageId] = true;
+          if (this.stageId === stageId && this.groundTileMats) {
+            this.groundTileMats.forEach((mat, idx) => {
+              mat.map = tiles[idx];
+              mat.needsUpdate = true;
+            });
+          }
+          oldTiles.forEach((oldT) => {
+            if (oldT && typeof oldT.dispose === "function") oldT.dispose();
+          });
+        }
+        return img;
       });
       return tiles;
     }
 
     buildGroundTiles() {
       this.groundTileSets = {};
-      (CFG.stages || []).forEach((st) => {
-        if (st.arenaImg) {
-          this.groundTileSets[st.id] = this.loadGroundTileSet(st.arenaImg);
-        }
-      });
-      if (!this.groundTileSets.goldmark) {
-        this.groundTileSets.goldmark = this.loadGroundTileSet("assets/art/goldmark_hanoi_arena.jpg");
-      }
+      const activeSet = this._ensureGroundTileSetForStage(this.stageId);
 
       const tileGeo = new THREE.PlaneGeometry(TILE_W * S, TILE_H * S);
       tileGeo.rotateX(-Math.PI / 2);
@@ -614,7 +956,7 @@
       let idx = 0;
       for (let row = 0; row < 2; row += 1) {
         for (let col = 0; col < 3; col += 1) {
-          const mat = new THREE.MeshLambertMaterial({ map: this.groundTileSets.goldmark[idx], color: 0xded9d0 });
+          const mat = new THREE.MeshLambertMaterial({ map: activeSet[idx], color: 0xded9d0 });
           const mesh = new THREE.Mesh(tileGeo, mat);
           mesh.position.set((col + 0.5) * TILE_W * S, 0, (row + 0.5) * TILE_H * S);
           this.scene.add(mesh);
@@ -636,6 +978,8 @@
       const stages = CFG.stages || [];
       const stCfg = stages.find((s) => s.id === stageId) || stages[0] || { id: "goldmark" };
       this.stageId = stCfg.id;
+      this._queueStageSprites(this.stageId);
+      const activeGroundSet = this._ensureGroundTileSetForStage(this.stageId);
       const isSnow = this.stageId === "snow";
       const th = stCfg.theme3d || null;
 
@@ -660,7 +1004,7 @@
         this.skyMat.needsUpdate = true;
       }
 
-      const set = this.groundTileSets[this.stageId] || this.groundTileSets.goldmark;
+      const set = activeGroundSet || this.groundTileSets[this.stageId] || this.groundTileSets.goldmark;
       if (this.groundTileMats) {
         const gColor = th ? th.groundTint : (this.stageId === "hotungmau" ? 0xdbe2ea : isSnow ? 0xcbdcf5 : 0xebe6dd);
         this.groundTileMats.forEach((mat, i) => {
@@ -2019,8 +2363,15 @@
       this.scene.add(this.aimArrow);
 
       // 오리지널 꼬룡이 마스터 PNG 3D 스프라이트 (고대비 외곽 실루엣 + 앞/뒤/측면 4방향 자동 전환!)
+      const initHeroId = this.initialHeroId || "kkoryong";
+      const initHeroTex = this.spriteTextures[`hero_back_${initHeroId}`]
+        || this.spriteTextures[`hero_${initHeroId}`]
+        || this.spriteTextures.hero_back_kkoryong
+        || this.spriteTextures.hero_kkoryong
+        || this.spriteTextures.duck
+        || null;
       this.heroOutlineMat = new THREE.SpriteMaterial({
-        map: this.spriteTextures.hero_back_kkoryong || this.spriteTextures.hero_kkoryong,
+        map: initHeroTex,
         color: 0x090d16,
         transparent: true,
         opacity: 0.88,
@@ -2032,10 +2383,11 @@
       this.heroOutlineSprite.scale.set(3.25, 3.62, 1);
       this.heroOutlineSprite.position.y = 0.09;
       this.heroOutlineSprite.renderOrder = 9;
+      this.heroOutlineSprite.visible = isTexReady(initHeroTex);
       this.heroGroup.add(this.heroOutlineSprite);
 
       this.heroSpriteMat = new THREE.SpriteMaterial({
-        map: this.spriteTextures.hero_back_kkoryong || this.spriteTextures.hero_kkoryong,
+        map: initHeroTex,
         transparent: true,
         alphaTest: 0.06,
       });
@@ -2043,8 +2395,9 @@
       this.heroSprite.center.set(0.5, 0.06);
       this.heroSprite.scale.set(2.9, 3.25, 1);
       this.heroSprite.position.y = 0.1;
+      this.heroSprite.visible = isTexReady(initHeroTex);
       this.heroGroup.add(this.heroSprite);
-      this.currentHeroTexKey = "hero_back_kkoryong";
+      this.currentHeroTexKey = `hero_back_${initHeroId}`;
 
       // 🌟 레벨 외형 진화 3D 파츠 (Tier 2~5: 외곽 룬 링 / 빛날개 / 황금 왕관 / 공전 에너지 보주 / 초신성 후광!)
       const outerGeo = new THREE.RingGeometry(1.75, 2.02, 24);
@@ -2279,7 +2632,11 @@
         const ring = new THREE.Mesh(uRingGeo, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
         ring.position.y = 0.08;
         g.add(ring);
-        const spMat = new THREE.SpriteMaterial({ map: this.spriteTextures.hero_gwiryeong, transparent: true, alphaTest: 0.06 });
+        const mateInitTex = this.spriteTextures.hero_gwiryeong
+          || this.spriteTextures[`hero_${this.initialHeroId}`]
+          || this.spriteTextures.duck
+          || null;
+        const spMat = new THREE.SpriteMaterial({ map: mateInitTex, transparent: true, alphaTest: 0.06 });
         const sp = new THREE.Sprite(spMat);
         sp.center.set(0.5, 0.06);
         sp.scale.set(2.35, 2.65, 1);
@@ -2829,15 +3186,29 @@
       this.skyDome.position.set(hx, 0, hz);
 
       // 2) 영웅 4방향(상=뒷모습 / 하=앞모습 / 좌·우=측면 달리기!) 실시간 스프라이트 전환 + 역동적 스트라이드!
+      const hId = (engine.hero && engine.hero.id) || "kkoryong";
+      if (!this.spriteTextures[`hero_${hId}`]) {
+        this._queueHeroSprites(hId);
+      }
       const hDir = engine.heroDir || (engine.heroFacingBack === false ? "down" : "up");
-      let desiredKey = `hero_back_${engine.hero.id}`;
-      if (hDir === "down") desiredKey = `hero_${engine.hero.id}`;
-      else if (hDir === "right") desiredKey = `hero_side_r_${engine.hero.id}`;
-      else if (hDir === "left") desiredKey = `hero_side_l_${engine.hero.id}`;
+      let desiredKey = `hero_back_${hId}`;
+      if (hDir === "down") desiredKey = `hero_${hId}`;
+      else if (hDir === "right") desiredKey = `hero_side_r_${hId}`;
+      else if (hDir === "left") desiredKey = `hero_side_l_${hId}`;
 
-      if (this.currentHeroTexKey !== desiredKey) {
+      const candidateHeroTex = [
+        this.spriteTextures[desiredKey],
+        this.spriteTextures[`hero_back_${hId}`],
+        this.spriteTextures[`hero_${hId}`],
+        this.spriteTextures.hero_back_kkoryong,
+        this.spriteTextures.hero_kkoryong,
+      ];
+      const activeHeroTex = candidateHeroTex.find((t) => isTexReady(t)) || candidateHeroTex.find(Boolean) || null;
+      const heroTexReady = isTexReady(activeHeroTex);
+
+      if (activeHeroTex && (this.currentHeroTexKey !== desiredKey || this.heroSpriteMat.map !== activeHeroTex)) {
         this.currentHeroTexKey = desiredKey;
-        this.heroSpriteMat.map = this.spriteTextures[desiredKey] || this.spriteTextures[`hero_${engine.hero.id}`] || this.spriteTextures.hero_kkoryong;
+        this.heroSpriteMat.map = activeHeroTex;
         this.heroSpriteMat.needsUpdate = true;
       }
       const isMoving = Math.hypot(engine.moveVec.x, engine.moveVec.y) > 0.08 || engine.dashTimer > 0 || engine.keys.KeyW || engine.keys.KeyA || engine.keys.KeyS || engine.keys.KeyD || engine.keys.ArrowUp || engine.keys.ArrowDown || engine.keys.ArrowLeft || engine.keys.ArrowRight;
@@ -2859,14 +3230,15 @@
       const heroRenderW = (baseW * spScale) / squash;
       const heroRenderH = 3.25 * spScale * squash;
       this.heroGroup.position.set(hx, 0, hz);
+      this.heroSprite.visible = heroTexReady;
       this.heroSprite.position.y = 0.08 + walkBob;
       this.heroSprite.scale.set(heroRenderW, heroRenderH, 1);
       this.heroSpriteMat.rotation = walkTilt;
       this.heroSpriteMat.opacity = (engine.invulnTimer > 0 && Math.floor(now * 16) % 2 === 0) ? 0.5 : 1.0;
 
-      // 영웅 고대비 실루엣 외곽선 동기화
+      // 영웅 고대비 실루엣 외곽선 동기화 (텍스처 디코딩 완료 후에만 표시 — 검정 사각형 방지!)
       if (this.heroOutlineSprite && this.heroOutlineMat) {
-        const showHeroOut = clOn && outCfg.enabled !== false;
+        const showHeroOut = clOn && outCfg.enabled !== false && heroTexReady;
         this.heroOutlineSprite.visible = showHeroOut;
         if (showHeroOut) {
           if (this.heroOutlineMat.map !== this.heroSpriteMat.map) {
@@ -2977,7 +3349,11 @@
           slot.group.visible = true;
           slot.group.position.set(hx + Math.cos(a) * 3.4, 0, hz + Math.sin(a) * 3.4);
           slot.sp.position.y = 0.45 + Math.sin(now * 6 + i * 2) * 0.28;
+          if (!this.spriteTextures[`hero_${m.id}`]) {
+            this._queueHeroSprites(m.id);
+          }
           const tex = this.spriteTextures[`hero_${m.id}`];
+          slot.sp.visible = isTexReady(tex);
           if (tex && slot.spMat.map !== tex) {
             slot.spMat.map = tex;
             slot.spMat.needsUpdate = true;
@@ -3012,10 +3388,17 @@
         const hop = Math.abs(Math.sin(e.wobble)) * (e.isBoss ? 0.25 : 0.34);
         slot.group.position.set(ex, 0, ez);
 
-        const stageMobTex = this.spriteTextures[`mob_${this.stageId}`] || this.spriteTextures.duck;
-        const stageBossTex = this.spriteTextures[`boss_${this.stageId}`] || this.spriteTextures.boss;
+        const stageMobTex = (isTexReady(this.spriteTextures[`mob_${this.stageId}`]) && this.spriteTextures[`mob_${this.stageId}`])
+          || (isTexReady(this.spriteTextures.duck) && this.spriteTextures.duck)
+          || this.spriteTextures[`mob_${this.stageId}`]
+          || this.spriteTextures.duck;
+        const stageBossTex = (isTexReady(this.spriteTextures[`boss_${this.stageId}`]) && this.spriteTextures[`boss_${this.stageId}`])
+          || (isTexReady(this.spriteTextures.boss) && this.spriteTextures.boss)
+          || this.spriteTextures[`boss_${this.stageId}`]
+          || this.spriteTextures.boss;
         const tex = e.isBoss ? stageBossTex : stageMobTex;
-        if (slot.spMat.map !== tex) {
+        const enemyTexReady = isTexReady(tex);
+        if (tex && slot.spMat.map !== tex) {
           slot.spMat.map = tex;
           slot.spMat.needsUpdate = true;
         }
@@ -3037,14 +3420,16 @@
         const drawH = sz * silH * sySq;
         const rotZ = Math.sin(e.wobble) * 0.1 + (sq > 0 ? (Math.sin(sq * 22) * 0.14 * sq) : 0);
 
+        slot.sp.visible = enemyTexReady;
         slot.sp.scale.set(drawW, drawH, 1);
         slot.sp.position.y = 0.08 + hop;
         slot.spMat.rotation = rotZ;
 
-        // 고대비 다크 외곽선 실루엣
+        // 고대비 다크 외곽선 실루엣 (텍스처 로드 완료 시에만 표시)
         if (slot.outlineSp && slot.outlineMat) {
-          slot.outlineSp.visible = showEnemyOut;
-          if (showEnemyOut) {
+          const canOut = showEnemyOut && enemyTexReady;
+          slot.outlineSp.visible = canOut;
+          if (canOut) {
             if (slot.outlineMat.map !== tex) {
               slot.outlineMat.map = tex;
               slot.outlineMat.needsUpdate = true;
