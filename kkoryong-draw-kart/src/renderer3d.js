@@ -693,12 +693,16 @@
       emissiveIntensity: 0.12,
       roughness: typeof finishCfg.partRoughness === "number" ? finishCfg.partRoughness : 0.22,
       metalness: typeof finishCfg.partMetalness === "number" ? finishCfg.partMetalness : 0.14,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      depthTest: true,
     });
 
     // 중앙 메탈릭 허브캡 + 레이싱 스포크 링 장식
     if (finishCfg.glossyHubcaps !== false) {
-      const hubMat = new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.20, metalness: 0.45 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.22, metalness: 0.35 });
+      const hubMat = new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.20, metalness: 0.45, transparent: false, opacity: 1.0, depthWrite: true, depthTest: true });
+      const rimMat = new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.22, metalness: 0.35, transparent: false, opacity: 1.0, depthWrite: true, depthTest: true });
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.46, 16), hubMat);
       hub.rotation.z = Math.PI * 0.5;
       hub.castShadow = castShadow;
@@ -716,6 +720,7 @@
       ? normalizedStrokes
       : [[{ x: -1, y: 0 }, { x: 1, y: 0 }]];
     const capGeo = new THREE.SphereGeometry(tubeR * 1.04, 12, 10);
+    let maxRadial = 0.72 * partScale;
 
     for (const rawStroke of strokes) {
       if (!rawStroke || rawStroke.length < 2) continue;
@@ -723,6 +728,8 @@
       const pts3 = [];
       for (const p of smoothed) {
         const v = new THREE.Vector3(0, -p.y * partScale, p.x * partScale);
+        const rad = Math.hypot(v.y, v.z);
+        if (rad > maxRadial) maxRadial = rad;
         if (!pts3.length || pts3[pts3.length - 1].distanceTo(v) > 0.03) {
           pts3.push(v);
         }
@@ -745,6 +752,8 @@
         group.add(cStart, cEnd);
       }
     }
+    // ★ 360도 회전해도 바퀴 끝단이 절대 도로를 뚫지 않도록 실제 회전 최대 반경을 100% 정확히 저장!
+    group.userData.wheelRadius = Math.max(0.85, maxRadial + tubeR + 0.04);
     return group;
   }
 
@@ -771,6 +780,7 @@
       this.camLook = new THREE.Vector3(0, 2, 0);
       this._tmpVecA = new THREE.Vector3();
       this._tmpVecB = new THREE.Vector3();
+      this._tmpBox = new THREE.Box3();
       this.camInit = false;
 
       this._initThree();
@@ -1870,6 +1880,9 @@
       // 탈것 본체 + 둥글고 귀여운 토이 카트 섀시 + 그린 바퀴/다리 그룹
       const bodyGroup = new THREE.Group();
       root.add(bodyGroup);
+      // ★ [수정 1] 바퀴 반경 기반 지면 접지 리프트 그룹 (바퀴 하단이 절대 도로 바닥을 뚫지 못하게!)
+      const chassisGroup = new THREE.Group();
+      bodyGroup.add(chassisGroup);
 
       const cRough = typeof fin.chassisRoughness === "number" ? fin.chassisRoughness : 0.24;
       const cMetal = typeof fin.chassisMetalness === "number" ? fin.chassisMetalness : 0.16;
@@ -1879,14 +1892,15 @@
       const trimHex = racer.racerCfg.trimColor || "#facc15";
       const bodyTex = makeKartBodyTexture(chassisHex, trimHex, racerIdx + 1);
 
-      const mainMat = new THREE.MeshStandardMaterial({ map: bodyTex, roughness: cRough, metalness: cMetal });
-      const solidMainMat = new THREE.MeshStandardMaterial({ color: chassisHex, roughness: cRough, metalness: cMetal });
-      const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: Math.max(0.16, cRough - 0.04), metalness: cMetal + 0.16 });
-      const creamMat = new THREE.MeshStandardMaterial({ color: "#fffbeb", roughness: 0.30, metalness: 0.06 });
-      const rubberMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.78, metalness: 0.08 });
-      const darkMetalMat = new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.36, metalness: 0.62 });
-      const chromeMat = new THREE.MeshStandardMaterial({ color: "#f1f5f9", roughness: 0.14, metalness: 0.85 });
-      const brakeLightMat = new THREE.MeshStandardMaterial({ color: "#ef4444", emissive: "#dc2626", emissiveIntensity: 0.85, roughness: 0.2 });
+      const opaqueOpts = { transparent: false, opacity: 1.0, depthWrite: true, depthTest: true };
+      const mainMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, map: bodyTex, roughness: cRough, metalness: cMetal });
+      const solidMainMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: chassisHex, roughness: cRough, metalness: cMetal });
+      const trimMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: trimHex, roughness: Math.max(0.16, cRough - 0.04), metalness: cMetal + 0.16 });
+      const creamMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: "#fffbeb", roughness: 0.30, metalness: 0.06 });
+      const rubberMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: "#1e293b", roughness: 0.78, metalness: 0.08 });
+      const darkMetalMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: "#334155", roughness: 0.36, metalness: 0.62 });
+      const chromeMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: "#f1f5f9", roughness: 0.14, metalness: 0.85 });
+      const brakeLightMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: "#ef4444", emissive: "#dc2626", emissiveIntensity: 0.85, roughness: 0.2 });
 
       // 1) ★ 마리오카트급 다층 3D 레이싱 카트 섀시 (하부 플로어팬 + 레이싱 스트라이프 페어링 + 노즈콘!)
       const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.22, 3.15), rubberMat);
@@ -1955,7 +1969,7 @@
       suspFront.rotation.z = Math.PI * 0.5; suspFront.position.set(0, 1.02, 0.36);
       const suspRear = suspFront.clone(); suspRear.position.z = -0.36;
 
-      bodyGroup.add(
+      chassisGroup.add(
         floorPan, hullCore, noseCone, frontBumper, frontRubber,
         sidePodL, sidePodR, sideStripeL, sideStripeR, sideGuardL, sideGuardR,
         seatPad, seatBack, engineBlock, engineCap, rearDiffuser,
@@ -1964,14 +1978,14 @@
 
       // 앞범퍼 동글 LED 헤드라이트 + 크롬 베젤
       if (fin.headlightsEnabled !== false) {
-        const hlMat = new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: 0.85, roughness: 0.12 });
+        const hlMat = new THREE.MeshStandardMaterial({ ...opaqueOpts, color: "#fef9c3", emissive: "#fde047", emissiveIntensity: 0.85, roughness: 0.12 });
         const hlGeo = new THREE.SphereGeometry(0.21, 10, 8);
         const bezelGeo = new THREE.TorusGeometry(0.22, 0.045, 8, 14);
         const hlL = new THREE.Mesh(hlGeo, hlMat); hlL.position.set(-0.58, 1.22, 1.78);
         const bzL = new THREE.Mesh(bezelGeo, chromeMat); bzL.position.set(-0.58, 1.22, 1.84);
         const hlR = hlL.clone(); hlR.position.x = 0.58;
         const bzR = bzL.clone(); bzR.position.x = 0.58;
-        bodyGroup.add(hlL, hlR, bzL, bzR);
+        chassisGroup.add(hlL, hlR, bzL, bzR);
       }
 
       // 6) 멀티피스 레이싱 리어 스포일러 + 엔드플레이트 (낮게 배치해 꼬룡이·전방 시야 방해 0%!)
@@ -1985,16 +1999,16 @@
         const endGeo = new THREE.BoxGeometry(0.08, 0.34, 0.52);
         const endL = new THREE.Mesh(endGeo, solidMainMat); endL.position.set(-0.96, 1.68, -1.64);
         const endR = endL.clone(); endR.position.x = 0.96;
-        bodyGroup.add(stL, stR, wing, endL, endR);
+        chassisGroup.add(stL, stR, wing, endL, endR);
       }
 
       // 7) 레이싱 스티어링 휠 + 빛나는 계기판 대시보드
       const dash = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.26, 0.36), darkMetalMat);
       dash.position.set(0, 1.48, 1.02);
-      const dashScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.16), new THREE.MeshBasicMaterial({ color: "#38bdf8" }));
+      const dashScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.16), new THREE.MeshBasicMaterial({ color: "#38bdf8", transparent: false, opacity: 1.0 }));
       dashScreen.position.set(0, 1.52, 0.83);
       dashScreen.rotation.y = Math.PI;
-      bodyGroup.add(dash, dashScreen);
+      chassisGroup.add(dash, dashScreen);
 
       const handlePivot = new THREE.Group();
       handlePivot.position.set(0, 1.56, 0.92);
@@ -2010,19 +2024,27 @@
         wheelHub.rotation.x = Math.PI * 0.5 + 0.42;
         handlePivot.add(stem, wheelRim, wheelHub);
       }
-      bodyGroup.add(handlePivot);
+      chassisGroup.add(handlePivot);
 
       const shapeColor = (racer.shapeCfg && racer.shapeCfg.color) || racer.racerCfg.strokeColor || "#0ea5e9";
       const axleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, trackHalf * 2 + 0.12, 10), chromeMat);
       axleBar.rotation.z = Math.PI * 0.5;
       axleBar.position.set(0, 1.08, 0);
-      bodyGroup.add(axleBar);
+      chassisGroup.add(axleBar);
 
       const wheelGroupL = buildDrawnPartMesh(racer.normalizedStrokes, shapeColor, partScale, castSh, fin);
       wheelGroupL.position.set(-trackHalf, 1.08, 0);
       const wheelGroupR = buildDrawnPartMesh(racer.normalizedStrokes, shapeColor, partScale, castSh, fin);
       wheelGroupR.position.set(trackHalf, 1.08, 0);
-      bodyGroup.add(wheelGroupL, wheelGroupR);
+      chassisGroup.add(wheelGroupL, wheelGroupR);
+
+      // ★ 바퀴 실제 외경에 맞춰 차축·차체를 도로(groundY) 위로 정확히 접지!
+      const suspCfg = vCfg.suspension || {};
+      const groundY = typeof suspCfg.groundY === "number" ? suspCfg.groundY : 0.04;
+      const wheelRadius = Math.max(0.95, wheelGroupL.userData.wheelRadius || (partScale + 0.20));
+      const axleY = Math.max(1.08, wheelRadius + groundY);
+      const liftDelta = axleY - 1.08;
+      chassisGroup.position.y = liftDelta;
 
       const flameMesh = new THREE.Mesh(
         new THREE.ConeGeometry(0.62, 2.5, 10),
@@ -2031,9 +2053,9 @@
       flameMesh.rotation.x = -Math.PI * 0.5;
       flameMesh.position.set(0, 1.22, -2.85);
       flameMesh.visible = false;
-      bodyGroup.add(flameMesh);
+      chassisGroup.add(flameMesh);
 
-      // ★ 독립 래그돌/탑승 꼬룡이 라이더 그룹 (kkoryong_survival 원본 에셋 · 앞을 바라보고 운전하는 forward_driver!)
+      // ★ [수정 2] 100% 불투명 꼬룡이 라이더 그룹 (transparent:false, opacity:1, depthWrite/depthTest:true — 뒤 배경 비침 0%!)
       const driverGroup = new THREE.Group();
       root.add(driverGroup);
 
@@ -2042,36 +2064,37 @@
         ? (this.textures[`back_${racer.id}`] || this.textures[`front_${racer.id}`])
         : (this.textures[`front_${racer.id}`] || this.textures[`back_${racer.id}`]);
       const drvScale = Number(vCfg.driverScale) || 2.92;
-      const outScale = Number(vCfg.driverOutlineScale) || 1.045;
-      const outOp = typeof vCfg.driverOutlineOpacity === "number" ? vCfg.driverOutlineOpacity : 0.56;
+      const outScale = Number(vCfg.driverOutlineScale) || 1.04;
 
       const drvOutMat = new THREE.SpriteMaterial({
         map: drvTex || null,
         color: "#0f172a",
-        transparent: true,
-        opacity: outOp,
-        alphaTest: 0.08,
-        depthWrite: false,
+        transparent: false,
+        opacity: 1.0,
+        alphaTest: 0.45,
+        depthWrite: true,
+        depthTest: true,
         toneMapped: false,
       });
       const drvOutlineSprite = new THREE.Sprite(drvOutMat);
       drvOutlineSprite.center.set(0.5, 0.14);
       drvOutlineSprite.scale.set(drvScale * outScale, drvScale * 1.05 * outScale, 1);
-      drvOutlineSprite.position.set(0, -drvScale * (outScale - 1) * 0.34, 0);
-      drvOutlineSprite.renderOrder = 8;
-      drvOutlineSprite.visible = vCfg.driverOutlineEnabled !== false;
+      drvOutlineSprite.position.set(0, -drvScale * (outScale - 1) * 0.34, 0.14);
+      drvOutlineSprite.visible = vCfg.driverOutlineEnabled === true;
       driverGroup.add(drvOutlineSprite);
 
       const drvMat = new THREE.SpriteMaterial({
         map: drvTex || null,
-        transparent: true,
-        alphaTest: 0.08,
+        transparent: false,
+        opacity: 1.0,
+        alphaTest: 0.45,
+        depthWrite: true,
+        depthTest: true,
         toneMapped: false,
       });
       const drvSprite = new THREE.Sprite(drvMat);
       drvSprite.center.set(0.5, 0.14);
       drvSprite.scale.set(drvScale, drvScale * 1.05, 1);
-      drvSprite.renderOrder = 9;
       driverGroup.add(drvSprite);
 
       // ★ 3D 시그니처 뒷모습 포인트 액세서리 (앞을 보고 달릴 때도 꼬룡이 4형제 개성이 확 살아남!)
@@ -2168,6 +2191,10 @@
       rig = {
         root,
         bodyGroup,
+        chassisGroup,
+        wheelRadius,
+        liftDelta,
+        trackHalf,
         handlePivot,
         wheelGroupL,
         wheelGroupR,
@@ -2257,10 +2284,15 @@
       }
 
       const seatX = Number(vCfg.seatOffsetX) || 0;
-      const seatY = Number(vCfg.seatOffsetY) || 1.42;
-      const seatZ = Number(vCfg.seatOffsetZ) || -0.04;
+      const seatY = Number(vCfg.seatOffsetY) || 1.46;
+      const seatZ = Number(vCfg.seatOffsetZ) || -0.02;
+      const suspCfg = vCfg.suspension || {};
+      const bounceScale = typeof suspCfg.bounceScale === "number" ? suspCfg.bounceScale : 0.72;
+      const maxBounceH = typeof suspCfg.maxBounceHeight === "number" ? suspCfg.maxBounceHeight : 1.15;
+      const maxRollRad = ((typeof suspCfg.maxRollDeg === "number" ? suspCfg.maxRollDeg : 24) * Math.PI) / 180;
+      const maxPitchRad = ((typeof suspCfg.maxPitchDeg === "number" ? suspCfg.maxPitchDeg : 10) * Math.PI) / 180;
       const drvS = Number(vCfg.driverScale) || 2.92;
-      const oS = Number(vCfg.driverOutlineScale) || 1.045;
+      const oS = Number(vCfg.driverOutlineScale) || 1.04;
       const riderViewMode = vCfg.riderViewMode || "forward_driver";
       const wantSigParts = vCfg.signatureBackParts !== false;
 
@@ -2269,9 +2301,6 @@
         rig.root.position.set(r.x, 0, r.z);
         rig.root.rotation.y = r.yaw + r.visualSlipYaw;
 
-        const hopY = Math.max(0, r.hopY + r.driftHopY);
-        rig.bodyGroup.position.y = hopY;
-
         if (rig.handlePivot) {
           rig.handlePivot.rotation.y = r.steerValue * 0.50;
         }
@@ -2279,52 +2308,85 @@
         // 탈것 기울임 / 과장된 뒤집힘 / 2단계 "벌떡!" 복귀
         if (r.fallState === "falling") {
           const p = 1 - Math.max(0, r.fallTimer / Math.max(0.1, r.fallMax));
-          const tipAngle = Math.min(1.65, 1.25 * (0.75 + exag * 0.25));
+          const tipAngle = Math.min(1.55, 1.18 * (0.75 + exag * 0.22));
           rig.bodyGroup.rotation.z = Math.sin(Math.min(1, p * 1.15) * Math.PI) * (r.fallDir || 1) * tipAngle;
-          rig.bodyGroup.rotation.x = Math.sin(p * Math.PI * 3) * 0.26;
+          rig.bodyGroup.rotation.x = Math.sin(p * Math.PI * 3) * 0.20;
           rig.bodyGroup.rotation.y = 0;
         } else if (r.fallState === "climbing") {
           const p = 1 - Math.max(0, r.climbTimer / Math.max(0.1, r.climbMax));
           // 초반엔 기울어져 있다가 "벌떡!" 크게 튕기며 바로 섬!
           const righting = p < 0.38 ? 1.0 : Math.max(0, 1 - (p - 0.38) / 0.62);
-          rig.bodyGroup.rotation.z = righting * (r.fallDir || 1) * 0.52 + Math.sin(p * Math.PI * 4) * 0.08 * (1 - p);
+          rig.bodyGroup.rotation.z = righting * (r.fallDir || 1) * 0.45 + Math.sin(p * Math.PI * 4) * 0.08 * (1 - p);
           rig.bodyGroup.rotation.x = 0;
           rig.bodyGroup.rotation.y = 0;
         } else if (r.spinTimer > 0) {
           rig.bodyGroup.rotation.y = r.spinTimer * 12.0;
-          rig.bodyGroup.rotation.z = Math.sin(now * 20) * 0.34;
+          rig.bodyGroup.rotation.z = Math.sin(now * 20) * 0.28;
           rig.bodyGroup.rotation.x = 0;
         } else {
           rig.bodyGroup.rotation.y = 0;
-          rig.bodyGroup.rotation.z = r.wobbleRoll;
-          rig.bodyGroup.rotation.x = r.wobblePitch;
+          rig.bodyGroup.rotation.z = Math.max(-maxRollRad, Math.min(maxRollRad, r.wobbleRoll));
+          rig.bodyGroup.rotation.x = Math.max(-maxPitchRad, Math.min(maxPitchRad, r.wobblePitch));
         }
 
-        // 모양별 3D 바퀴/다리/스프링 구동
+        // 모양별 3D 바퀴/다리/스프링 구동 + 지면 뚫림 방지 스트레치 추적!
         const style = (r.shapeCfg && r.shapeCfg.spinStyle) || "roll";
+        let wheelStretchY = 1.0;
         if (style === "stride") {
           rig.wheelGroupL.rotation.x = r.wheelSpin;
           rig.wheelGroupR.rotation.x = r.wheelSpin + Math.PI;
           rig.wheelGroupL.scale.set(1, 1, 1);
           rig.wheelGroupR.scale.set(1, 1, 1);
         } else if (style === "bounce") {
-          const stretch = 1 + Math.sin(r.wobblePhase * 2) * 0.30;
-          const squash = 1 / Math.sqrt(Math.max(0.62, stretch));
-          rig.wheelGroupL.rotation.x = Math.sin(r.wobblePhase) * 0.38;
-          rig.wheelGroupR.rotation.x = -Math.sin(r.wobblePhase) * 0.38;
+          const stretch = Math.min(1.22, 1 + Math.sin(r.wobblePhase * 2) * 0.20 * bounceScale);
+          const squash = 1 / Math.sqrt(Math.max(0.70, stretch));
+          wheelStretchY = Math.max(1.0, stretch);
+          rig.wheelGroupL.rotation.x = Math.sin(r.wobblePhase) * 0.34;
+          rig.wheelGroupR.rotation.x = -Math.sin(r.wobblePhase) * 0.34;
           rig.wheelGroupL.scale.set(squash, stretch, squash);
           rig.wheelGroupR.scale.set(squash, stretch, squash);
         } else if (style === "chaos") {
           rig.wheelGroupL.rotation.x = r.wheelSpin * 1.15;
           rig.wheelGroupR.rotation.x = r.wheelSpin * 0.82 + 1.3;
-          rig.wheelGroupL.rotation.z = Math.sin(r.wobblePhase * 1.4) * 0.26;
-          rig.wheelGroupR.rotation.z = -Math.sin(r.wobblePhase * 1.4) * 0.26;
+          rig.wheelGroupL.rotation.z = Math.sin(r.wobblePhase * 1.4) * 0.18;
+          rig.wheelGroupR.rotation.z = -Math.sin(r.wobblePhase * 1.4) * 0.18;
+          rig.wheelGroupL.scale.set(1, 1, 1);
+          rig.wheelGroupR.scale.set(1, 1, 1);
         } else {
           rig.wheelGroupL.rotation.x = r.wheelSpin;
           rig.wheelGroupR.rotation.x = r.wheelSpin;
           rig.wheelGroupL.scale.set(1, 1, 1);
           rig.wheelGroupR.scale.set(1, 1, 1);
         }
+
+        // ★ [수정 1] 1차 오일러 하한 + 2차 실제 월드 바운딩박스(Box3) 정밀 접지 클램프 (어떤 각도/바운스에서도 바닥 뚫림 0%!)
+        const rx = rig.bodyGroup.rotation.x;
+        const ry = rig.bodyGroup.rotation.y;
+        const rz = rig.bodyGroup.rotation.z;
+        const axleH = 1.08 + (rig.liftDelta || 0);
+        const th = rig.trackHalf || 1.54;
+        const wRad = (rig.wheelRadius || 1.46) * wheelStretchY;
+        const gY = typeof suspCfg.groundY === "number" ? suspCfg.groundY : 0.04;
+        const y1 = axleH * Math.cos(rx);
+        const z1 = axleH * Math.sin(rx);
+        const x2L = -th * Math.cos(ry) + z1 * Math.sin(ry);
+        const x2R = th * Math.cos(ry) + z1 * Math.sin(ry);
+        const y3L = x2L * Math.sin(rz) + y1 * Math.cos(rz);
+        const y3R = x2R * Math.sin(rz) + y1 * Math.cos(rz);
+        const minClearanceY = Math.max(0, gY - (Math.min(y3L, y3R) - wRad));
+        const clampedHopY = Math.min(maxBounceH, Math.max(0, (r.hopY + r.driftHopY) * bounceScale));
+        let bodyY = Math.max(minClearanceY, clampedHopY);
+        rig.bodyGroup.position.y = bodyY;
+        rig.root.updateMatrixWorld(true);
+        const minWL = this._tmpBox.setFromObject(rig.wheelGroupL).min.y;
+        const minWR = this._tmpBox.setFromObject(rig.wheelGroupR).min.y;
+        const actualMinY = Math.min(minWL, minWR);
+        if (actualMinY < gY) {
+          const rootScale = rig.root.scale.y || 1.0;
+          bodyY += (gY - actualMinY) / rootScale;
+          rig.bodyGroup.position.y = bodyY;
+        }
+        const hopY = bodyY + (rig.liftDelta || 0);
 
         // ★ 꼬룡이 라이더 스프라이트 선택 (기본 forward_driver: 앞 도로를 보고 운전! 코너 시 좌/우 측면 전환 + 넘어질 때만 정면 코믹 표정!)
         const frontTex = this.textures[`front_${r.id}`] || this.textures[`back_${r.id}`];

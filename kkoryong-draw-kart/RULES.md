@@ -1,7 +1,7 @@
 # 📜 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 마지막 갱신: 2026-12-21 (V5 — 전방 주시 3D 시그니처 꼬룡이 4형제 + 이유 있는 낙상[랜덤 평지 낙상 제거] + 동시 2×2 출발 그리드/랩 버그 수정 + 마리오카트급 다층 3D 카트 & 풍성한 하노이 그랑프리 배경)
+> 마지막 갱신: 2026-12-21 (V7 — 물리/충돌/AI 4종 수정: 바퀴 바닥 관통 방지 접지 클램프 + 꼬룡이·카트 100% 불투명 + 카트-카트 상호 넘어짐 개그 + 경쟁력 있는 AI & 양방향 러버밴딩 · V5 깔끔한 비주얼 유지)
 
 ---
 
@@ -13,9 +13,11 @@
 5. **코믹 실패 Forgiving & 이유 있는 낙상 원칙**: 랜덤 평지 낙상은 전면 금지(`comedy.randomFallEnabled: false`)하며, 오직 **명확한 이유**(아이템 피격 / 강한 라이벌 충돌 / 불안정 모양으로 오프로드 극단 꺾기 지속)일 때만 꼬룡이가 느리고 과장된 래그돌(`fallDurationSec: 1.65s`, 정면 당황 표정 + 뱅글별)로 데굴 떨어졌다가 2단계("영차!→벌떡!", `climbBackDurationSec: 1.15s`)로 자동 복귀한다(**게임오버 금지**).
 6. **전방 주시 라이더 & 동시 2×2 출발 그리드**: 주행 중 꼬룡이 4형제는 반드시 **앞 도로를 바라보며 운전**(`vehicle.riderViewMode: "forward_driver"`, `back_${id}` + 캐릭터별 3D 시그니처 등 액세서리 + 코너 좌/우 측면 전환 + 넘어질 때만 정면 표정). 4명 전원 출발선 직후 2×2 대형(`t = 0.012..0.021`, `passedHalfLap` 검증)에서 동시 출발한다.
 6. **6세+ 친화 속도 & 정밀 조향**: `driving.maxSpeed: 28.0` (`~55~66km/h`, 쉬움 모드 `0.84x` 약 `48~55km/h`) + `kkoryong_kart` 정밀 조향(`interpSpeed`, `returnSpeed`, `steerExponent`, `maxTurnRate`, `driftMaxTurnRate`, `turnRateSmoothing`, 속도별 조향)으로 아이들도 쉽게 조종 가능.
-7. **100% Config 노출 + 모바일 성능 보호**: 조작(속도·가속·조향·넘어짐/복귀)과 그래픽(환경·조명 프리셋·그림자·디테일·저사양 토글) 전부를 [`src/config.js`](src/config.js) (`window.DRAW_KART_CONFIG`)로 노출하고, 저사양 폰 토글(`✨ 고화질 / ⚡ 저사양`)과 지오메트리·파티클 풀링을 제공한다.
-8. **OSM 출처 표기**: 하노이 호안끼엠 OSM 기반 도로 레이아웃 사용 시 `Road layout inspired by © OpenStreetMap contributors (ODbL)`를 UI에 표시한다.
-9. **선검수 후보고**: Playwright(`headless=True`) 실플레이 검증 + 콘솔 에러 `0` + 스크린샷 육안 검수 후에만 보고한다.
+7. **100% Config 노출 + 모바일 성능 보호**: 조작(속도·가속·조향·서스펜션 접지·카트 충돌·넘어짐/복귀·AI 난이도/배율/러버밴딩)과 그래픽(환경·조명 프리셋·그림자·디테일·저사양 토글) 전부를 [`src/config.js`](src/config.js) (`window.DRAW_KART_CONFIG`)로 노출하고, 저사양 폰 토글(`✨ 고화질 / ⚡ 저사양`)과 지오메트리·파티클 풀링을 제공한다.
+8. **바퀴 접지 · 100% 불투명 라이더 · V5 깔끔한 조명 유지**: 바퀴 최하단은 `vehicle.suspension.groundY (0.04)` 이상으로 월드 `Box3` 클램프해 바닥 관통 0%를 보장하고, 캐릭터(`drvMat`)·카트 전 재질은 `transparent=false, opacity=1.0, depthWrite=true, depthTest=true`로 고정한다. V5의 깔끔한 조명/색감(과도한 블룸/허연 화면 금지)을 유지한다.
+9. **카트-카트 상호 개그 충돌 & 경쟁력 있는 AI**: 카트끼리 `comedy.kartCollision.minImpactSpeed` 이상 충돌 시 양쪽 모두 튕기며 짧게(`0.85s`) 넘어졌다가 "벌떡!"(`0.62s`) 자동 복귀한다. AI는 약/중/강 난이도·커브 주행 실력·부스트 패드 탐색·양방향 러버밴딩(`race.aiSpeedGlobalMult`, `race.rubberBandStrength`)으로 잘하면 이기고 실수하면 지는 진짜 경기를 만든다.
+10. **OSM 출처 표기**: 하노이 호안끼엠 OSM 기반 도로 레이아웃 사용 시 `Road layout inspired by © OpenStreetMap contributors (ODbL)`를 UI에 표시한다.
+11. **선검수 후보고**: Playwright(`headless=True`) 실플레이 검증 + 콘솔 에러 `0` + 스크린샷 육안 검수 후에만 보고한다.
 
 ---
 

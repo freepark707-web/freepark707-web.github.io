@@ -1,8 +1,23 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V5 완료 (전방 주시 3D 시그니처 꼬룡이 4형제 + 이유 있는 낙상 + 동시 2×2 출발 그리드 수정 + 마리오카트급 다층 3D 카트 & 풍성한 하노이 배경 업그레이드 · 미커밋)**
-> 사전 백업: `_backups\pre_v5_mega_quality_upgrade_20261221`
+> 상태: **V7 완료 (물리/충돌/AI 4종 수정 — 바퀴 접지 클램프 + 라이더/카트 100% 불투명 + 카트-카트 상호 넘어짐 개그 + 경쟁력 있는 AI & 양방향 러버밴딩 · V5 깔끔한 비주얼 유지 · 미커밋)**
+> 사전 백업: `_backups\pre_v5_physics_collision_ai_20261221` (V5 원본 백업)
+
+---
+
+## 0-C. V7 물리 · 충돌 · AI 4종 수정 (`2026-12-21`)
+1. **수정 1 — 바퀴가 바닥 뚫는 버그 근본 해결 (`config.vehicle.suspension`, `src/renderer3d.js`)**:
+   - `buildDrawnPartMesh()`에서 그린 바퀴 실제 외경(`maxRadial + tubeR + 0.04`)을 무제한 정확 측정하고, `chassisGroup`을 `liftDelta`만큼 올려 정지 시에도 바퀴가 아스팔트 위에 정확히 접지되게 수정.
+   - `render()`에서 3D 기울임 + 바운스 상한(`bounceScale: 0.72`, `maxBounceHeight: 1.15`, `maxRollDeg: 24`, `maxPitchDeg: 10`) 적용 후, 월드 `THREE.Box3`로 좌/우 바퀴 최하단 Y를 측정해 `groundY (0.04)` 미만으로 절대 내려가지 않도록 실시간 접지 클램프.
+2. **수정 2 — 라이더(꼬룡이) 반투명 교정 (`config.vehicle`, `src/renderer3d.js`)**:
+   - 꼬룡이 스프라이트(`drvMat`: `alphaTest: 0.45`, `toneMapped: false`)와 카트 전 파츠 재질에 `transparent: false, opacity: 1.0, depthWrite: true, depthTest: true` 강제 적용.
+   - 반투명 외곽선 오버레이 기본 OFF(`driverOutlineEnabled: false`)로 배경 비침·실루엣 겹침 0% 달성.
+3. **수정 3 — 카트끼리 부딪치면 둘 다 넘어짐 개그 (`config.comedy.kartCollision`, `src/engine.js`)**:
+   - 카트-카트 충돌 감지(`minImpactSpeed: 4.5`, `bumpRadiusMult: 1.08`, 출발 1.6초 보호 `startGraceSec`) 시 양쪽 카트 모두 반대 방향으로 튕김(`knockbackDist: 2.35`, `knockbackVel: 8.5`) + 기존 래그돌 넘어짐 재사용(`downDurationSec: 0.85s`) → 빠른 "벌떡!" 자동 복귀(`climbDurationSec: 0.62s`) + `pairCooldownSec: 4.2s`로 짜증 방지.
+4. **수정 4 — AI 경쟁력 강화 ("항상 1등" 문제 해결 · `config.race`, `src/engine.js`)**:
+   - 기본 난이도 `normal(중)` 전환, `aiSpeedGlobalMult`·`rubberBandStrength`·`aiDifficulties.{easy, normal, hard}`(`speedMult: 0.94 / 1.01 / 1.07`, `cornerSkill`, `boostPadSeek`, `offroadMistake`, `rubberBehind`, `rubberAhead`) 노출.
+   - AI에 커브 예측 주행·부스트 패드/아이템 박스 추적·코너 드리프트 미니부스트·저속 도형 속도 하한 보정 + 부드러운 양방향 러버밴딩을 적용해 잘하면 이기고 실수하면 지는 진짜 경쟁 구현.
 
 ---
 

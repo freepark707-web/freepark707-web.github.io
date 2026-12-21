@@ -119,13 +119,21 @@
       seatOffsetY: 1.46,            // 레이싱 버킷 시트 속에 착! 앉은 자연스러운 높이
       seatOffsetZ: -0.02,
       driverScale: 2.92,            // 탑승 꼬룡이 크기 (전방 도로를 가리지 않으면서 4형제 개성 또렷!)
-      driverOutlineEnabled: true,   // 배경과 깔끔히 분리되는 은은한 외곽선 ON/OFF
-      driverOutlineScale: 1.045,
-      driverOutlineOpacity: 0.54,
-      signatureBackParts: true,     // ★ 앞 보고 운전하는 뒷모습에서 4형제 식별 3D 파츠 (꼬룡이 황금 등가시 / 귀룡이 리본 / 나룡이 수면모자 방울 / 뚱룡이 도넛 백팩!)
+      driverOutlineEnabled: false,  // 100% 불투명 원본 캐릭터 단독 렌더 (검은 겹침·반투명 비침 0%!)
+      driverOutlineScale: 1.04,
+      driverOutlineOpacity: 1.0,
+      signatureBackParts: true,     // ★ 앞 보고 운전하는 뒷모습에서 4형제 식별 3D 파츠
       handlebarsEnabled: true,      // 앞쪽 레이싱 스티어링 휠 + 대시보드 표시
       leanEnabled: true,            // 코너/뒤뚱 시 꼬룡이 몸 기울임
       maxLeanDeg: 22.0,
+      // ★ [수정 1] 바퀴 접지 & 바운스 상한 Config (바퀴가 절대 도로 바닥을 뚫지 못하게!)
+      suspension: {
+        groundY: 0.04,              // 도로 위 바퀴 접지 최소 높이
+        bounceScale: 0.72,          // 바운스/통통 세기 배율
+        maxBounceHeight: 1.15,      // 바운스·점프 높이 상한
+        maxRollDeg: 24.0,           // 주행 중 차체 롤 최대 각도
+        maxPitchDeg: 10.0,          // 주행 중 차체 피치 최대 각도
+      },
       // ★ 카트 재질·마감 정돈 (마리오카트급 입체 토이 레이싱 카트 + 둥글고 부드러운 3D 튜브 바퀴!)
       finish: {
         chassisRoughness: 0.24,     // 광택감 있는 프리미엄 레이싱 도장
@@ -168,6 +176,20 @@
       fallCallouts: ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵", "앗! 꽈당~ 통통! 🤪"],
       panicCallouts: ["어어어~ 너무 꺾었다! 기우뚱! 💦", "위태위태~ 중심 잡아! 🌀"],
       recoverCallouts: ["영차! 벌떡! 다시 탑승! 뿅! ✨", "벌떡! 계속 달려! 💪", "으쌰으쌰 올라탔다! 뿅! 🎈"],
+      // ★ [수정 3] 카트끼리 부딪치면 둘 다 넘어졌다 벌떡! (짧고 웃긴 개그 충돌 Config)
+      kartCollision: {
+        enabled: true,
+        minImpactSpeed: 4.5,        // 충돌 넘어짐 판정 세기 (이 속도 이상 부딪치면 둘 다 우당탕!)
+        bumpRadiusMult: 1.08,       // 카트 충돌 감지 반경 배율
+        knockbackDist: 2.35,        // 부딪칠 때 양쪽 튕김(넉백) 거리
+        knockbackVel: 8.5,          // 튕겨나가는 넉백 초기 속도
+        knockbackSpeedMult: 0.62,   // 충돌 직후 감속 비율
+        downDurationSec: 0.85,      // 카트 충돌 전용 짧고 웃긴 다운 시간
+        climbDurationSec: 0.62,     // 충돌 후 빠른 "벌떡!" 자동 복귀 시간
+        pairCooldownSec: 4.2,       // 같은 카트끼리 연속 넘어짐 방지 쿨타임
+        startGraceSec: 1.6,         // 출발 직후 2x2 밀착 그리드 보호 시간
+        callouts: ["💥 꽈당! 둘 다 우당탕! 🤪", "💥 아이쿠! 박치기 데굴! 💫", "💥 부딪쳤다! 같이 벌떡! 😂"],
+      },
     },
 
     // ===== 1. ★ 모양 → 이동 성격 매핑 (draw_race 모양분류 재활용 · 속도/안정/뒤뚱/통통/넘어짐!) =====
@@ -448,16 +470,18 @@
       fovSmooth: 7.5,
     },
 
-    // ===== 5. 레이스 · AI · 난이도별 속도(쉬움 모드 더 느리게!) · 아이템 박스 =====
+    // ===== 5. 레이스 · 경쟁력 있는 AI (약/중/강 · 최고속도 배율 · 양방향 러버밴딩 Config 노출!) =====
     race: {
       laps: 3,
       aiCount: 3,
       countdownSec: 3,
-      aiDifficulty: "easy",         // 기본: 🐣 쉬움 (6세+ 아이들도 바로 즐겁게 조종!)
+      aiDifficulty: "normal",       // 기본: 🐥 보통(중) — 잘하면 이기고 실수하면 지는 진짜 레이스!
+      aiSpeedGlobalMult: 1.00,      // AI 최고속도 전역 배율 (직접 조절!)
+      rubberBandStrength: 1.00,     // 양방향 러버밴딩 전역 강도 (0.0=OFF, 1.0=기본, 1.5=강함)
       aiDifficulties: {
-        easy:   { label: "🐣 쉬움",   playerSpeedMult: 0.84, speedMult: 0.88, itemUseChance: 0.42, rubberBehind: 0.06, rubberAhead: 0.12, offroadMistake: 0.18 },
-        normal: { label: "🐥 보통",   playerSpeedMult: 1.00, speedMult: 0.96, itemUseChance: 0.72, rubberBehind: 0.09, rubberAhead: 0.09, offroadMistake: 0.10 },
-        hard:   { label: "🦖 어려움", playerSpeedMult: 1.12, speedMult: 1.04, itemUseChance: 0.88, rubberBehind: 0.12, rubberAhead: 0.05, offroadMistake: 0.04 },
+        easy:   { label: "🐣 쉬움(약)", playerSpeedMult: 0.88, speedMult: 0.94, itemUseChance: 0.65, rubberBehind: 0.10, rubberAhead: 0.08, cornerSkill: 0.82, boostPadSeek: 0.60, offroadMistake: 0.05 },
+        normal: { label: "🐥 보통(중)", playerSpeedMult: 0.96, speedMult: 1.01, itemUseChance: 0.84, rubberBehind: 0.14, rubberAhead: 0.05, cornerSkill: 0.94, boostPadSeek: 0.85, offroadMistake: 0.015 },
+        hard:   { label: "🦖 어려움(강)", playerSpeedMult: 1.05, speedMult: 1.07, itemUseChance: 0.95, rubberBehind: 0.17, rubberAhead: 0.03, cornerSkill: 1.00, boostPadSeek: 0.96, offroadMistake: 0.00 },
       },
       aiShapePool: ["wheel", "legs", "spring", "star", "square", "triangle", "chaos"],
       aiItemUse: {

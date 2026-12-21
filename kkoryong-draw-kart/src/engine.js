@@ -55,6 +55,7 @@
       this.aiGlobalItemCd = 0;
       this.calloutText = "";
       this.calloutTimer = 0;
+      this.pairBumpCd = new Map();
 
       this.input = { left: false, right: false, drift: false };
       this._lastAt = performance.now();
@@ -219,9 +220,13 @@
         fallDir: 1,
         climbTimer: 0,
         climbMax: 1.15,
+        customClimbDur: null,
         climbStartX: 0,
         climbStartY: 0.3,
         climbStartZ: 0,
+        knockVx: 0,
+        knockVz: 0,
+        aiSkillOffset: isPlayer ? 0 : (gridIdx === 1 ? 0.032 : (gridIdx === 2 ? 0.008 : -0.015)),
         landSquashTimer: 0,
         oversteerRiskSec: 0,
         ragOffX: 0,
@@ -315,6 +320,7 @@
       this.aiGlobalItemCd = 1.5;
       this.calloutText = "";
       this.calloutTimer = 0;
+      this.pairBumpCd = new Map();
       this.mode = "countdown";
       this._emitHud();
     }
@@ -335,25 +341,28 @@
       return this._activateItem(this.player);
     }
 
-    // 🤪 코믹 래그돌 떨어짐 트리거 (뒤집힘 / 큰 충돌 시 — 게임오버 절대 금지, 곧바로 기어올라 재탑승!)
-    triggerRagdollFall(racer, reason = "", forceBypassCd = false) {
+    // 🤪 코믹 래그돌 떨어짐 트리거 (뒤집힘 / 아이템 / 카트끼리 충돌 시 — 게임오버 절대 금지, 곧바로 기어올라 재탑승!)
+    triggerRagdollFall(racer, reason = "", forceBypassCd = false, opts = {}) {
       const cCfg = this.cfg.comedy || {};
       if (cCfg.enabled === false || racer.finished) return false;
       if (racer.fallState !== "riding") return false;
       if (!forceBypassCd && racer.fallCd > 0) return false;
 
-      const fallDur = Math.max(0.65, Number(cCfg.fallDurationSec) || 1.65);
+      const fallDur = Math.max(0.45, typeof opts.fallDurationSec === "number" ? opts.fallDurationSec : (Number(cCfg.fallDurationSec) || 1.65));
+      const climbDur = typeof opts.climbDurationSec === "number" ? Math.max(0.35, opts.climbDurationSec) : null;
       const exag = Math.max(0.6, Number(cCfg.ragdollExaggeration) || 1.45);
       const str = (Number(cCfg.ragdollStrength) || 1.16) * (0.72 + exag * 0.24);
-      const dir = Math.random() < 0.5 ? 1 : -1;
+      const dir = (opts.fallDir === 1 || opts.fallDir === -1) ? opts.fallDir : (Math.random() < 0.5 ? 1 : -1);
 
       racer.fallState = "falling";
       racer.fallTimer = fallDur;
       racer.fallMax = fallDur;
       racer.fallDir = dir;
-      racer.fallCd = Number(cCfg.cooldownSec) || 5.5;
+      racer.customClimbDur = climbDur;
+      racer.fallCd = typeof opts.cooldownSec === "number" ? opts.cooldownSec : (Number(cCfg.cooldownSec) || 5.5);
       racer.tumbleCount += 1;
-      racer.dizzyTimer = Math.max(racer.dizzyTimer, fallDur + (Number(cCfg.climbBackDurationSec) || 1.15) + (Number(cCfg.dizzyDurationSec) || 2.1));
+      const effClimb = climbDur || Number(cCfg.climbBackDurationSec) || 1.15;
+      racer.dizzyTimer = Math.max(racer.dizzyTimer, fallDur + effClimb + (typeof opts.dizzyExtra === "number" ? opts.dizzyExtra : (Number(cCfg.dizzyDurationSec) || 2.1)));
       racer.drifting = false;
       racer.driftGauge = 0;
 
@@ -364,13 +373,14 @@
       racer.ragOffY = seatY + 0.35;
       racer.ragOffZ = -0.1;
       racer.ragVx = dir * throwSpd * 0.52 * str;
-      racer.ragVy = (Number(cCfg.ragdollUpVel) || 10.6) * (0.78 + exag * 0.20);
+      racer.ragVy = (Number(cCfg.ragdollUpVel) || 10.6) * (0.78 + exag * 0.20) * (fallDur < 1.1 ? 0.80 : 1.0);
       racer.ragVz = -throwSpd * 0.34 * str;
       racer.ragRotZ = 0;
       racer.ragRotVel = dir * (8.5 + Math.random() * 2.5) * (0.75 + exag * 0.25);
 
-      // 작은 시간 손실만 (완전 정지 ❌ → 42% 속도로 부드럽게 굴러가며 카메라가 낙상을 또렷하게 추적!)
-      racer.speed = Math.max(racer.speed * (Number(cCfg.keepSpeedRatio) || 0.42), 9.0);
+      // 작은 시간 손실만 (완전 정지 ❌ → 부드럽게 굴러가며 카메라가 낙상을 또렷하게 추적!)
+      const keepRatio = typeof opts.speedMult === "number" ? opts.speedMult : (Number(cCfg.keepSpeedRatio) || 0.42);
+      racer.speed = Math.max(racer.speed * keepRatio, 8.5);
 
       if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
         this.renderer3d.spawnDustBurst(racer.x, 1.3, racer.z, "#fde68a", 6);
@@ -379,7 +389,7 @@
       if (racer.isPlayer) {
         this.sfx.crashTumble();
         const lines = cCfg.fallCallouts || ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵"];
-        this.showCallout(reason || lines[Math.floor(Math.random() * lines.length)], Math.min(2.2, fallDur + 0.25));
+        this.showCallout(reason || lines[Math.floor(Math.random() * lines.length)], Math.min(2.0, fallDur + 0.30));
       }
       return true;
     }
@@ -594,7 +604,8 @@
 
         if (r.fallTimer <= 0) {
           // 자동으로 기어올라 "벌떡!" 다시 탑승 시작!
-          const climbDur = Math.max(0.55, Number(cCfg.climbBackDurationSec) || 1.15);
+          const climbDur = Math.max(0.35, r.customClimbDur || Number(cCfg.climbBackDurationSec) || 1.15);
+          r.customClimbDur = null;
           r.fallState = "climbing";
           r.climbTimer = climbDur;
           r.climbMax = climbDur;
@@ -638,30 +649,84 @@
         if (this.input.right) rawSteer -= 1;
         wantDrift = !!this.input.drift && driftCfg.enabled !== false && r.fallState === "riding";
       } else {
+        // ★ [수정 4] 경쟁력 있는 스마트 레이싱 AI (코스 에이펙스 공략 + 부스트패드/아이템 탐색 + 코너 드리프트!)
         const diffCfg = (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[this.aiDifficulty]) || {
-          speedMult: 0.95, itemUseChance: 0.72, rubberBehind: 0.09, rubberAhead: 0.09, offroadMistake: 0.10,
+          speedMult: 1.04, itemUseChance: 0.82, rubberBehind: 0.14, rubberAhead: 0.06, cornerSkill: 0.94, boostPadSeek: 0.82, offroadMistake: 0.02,
         };
+        const cornerSkill = typeof diffCfg.cornerSkill === "number" ? diffCfg.cornerSkill : 0.90;
+        const seekChance = typeof diffCfg.boostPadSeek === "number" ? diffCfg.boostPadSeek : 0.78;
+
         r.aiLatChangeCd -= dtSec;
         if (r.aiLatChangeCd <= 0) {
-          r.aiLatChangeCd = 1.6 + Math.random() * 2.2;
-          const mistake = Math.random() < (diffCfg.offroadMistake || 0.10) ? 1.22 : 0.72;
-          r.aiTargetLat = (Math.random() * 2 - 1) * (this.track.halfWidth - 2.5) * mistake;
+          r.aiLatChangeCd = 1.4 + Math.random() * 1.6;
+          const mistake = Math.random() < (diffCfg.offroadMistake || 0.02) ? 1.08 : 0.56;
+          r.aiTargetLat = (Math.random() * 2 - 1) * (this.track.halfWidth - 3.0) * mistake;
         }
-        const lookP = this.track.sampleAtT(r.trackT + 0.036);
-        const tx = lookP.x + lookP.rx * r.aiTargetLat;
-        const tz = lookP.z + lookP.rz * r.aiTargetLat;
+
+        // 다가오는 커브 방향을 미리 읽고 인코스(에이펙스) 라인으로 공략! (도로 안쪽 안전 여유 유지)
+        const nearP = this.track.sampleAtT(r.trackT + 0.028);
+        const farP = this.track.sampleAtT(r.trackT + 0.064);
+        const curveYaw = normalizeAngle(farP.yaw - nearP.yaw);
+        const safeHalf = Math.max(3.5, this.track.halfWidth - 4.2);
+        let desiredLat = clamp(r.aiTargetLat, -safeHalf, safeHalf);
+        if (Math.abs(curveYaw) > 0.14) {
+          const apexSide = curveYaw > 0 ? -1 : 1; // 좌회전(-rx), 우회전(+rx) 안쪽 공략
+          desiredLat = clamp(apexSide * safeHalf * cornerSkill, -safeHalf, safeHalf);
+        }
+
+        // 전방 부스트 패드 / 아이템 박스 탐색 (실력 있는 AI가 적극 활용!)
+        let tx = nearP.x + nearP.rx * desiredLat;
+        let tz = nearP.z + nearP.rz * desiredLat;
+        const fwdX0 = Math.sin(r.yaw);
+        const fwdZ0 = Math.cos(r.yaw);
+        let foundTarget = false;
+        if (seekChance > 0.3) {
+          let bestDist = 32;
+          for (const pad of this.track.boostPads) {
+            const ddx = pad.x - r.x;
+            const ddz = pad.z - r.z;
+            const dist = Math.hypot(ddx, ddz);
+            const dot = (ddx * fwdX0 + ddz * fwdZ0) / Math.max(0.1, dist);
+            if (dist > 3.5 && dist < bestDist && dot > 0.78) {
+              bestDist = dist;
+              tx = pad.x;
+              tz = pad.z;
+              foundTarget = true;
+            }
+          }
+          if (!foundTarget && !r.heldItem) {
+            let boxDist = 26;
+            for (const box of this.track.itemBoxes) {
+              if (!box.active) continue;
+              const ddx = box.x - r.x;
+              const ddz = box.z - r.z;
+              const dist = Math.hypot(ddx, ddz);
+              const dot = (ddx * fwdX0 + ddz * fwdZ0) / Math.max(0.1, dist);
+              if (dist > 3.5 && dist < boxDist && dot > 0.82) {
+                boxDist = dist;
+                tx = box.x;
+                tz = box.z;
+              }
+            }
+          }
+        }
+
         const desiredYaw = Math.atan2(tx - r.x, tz - r.z);
         const dYaw = normalizeAngle(desiredYaw - r.yaw);
-        rawSteer = clamp(dYaw * 1.9, -1, 1);
+        rawSteer = clamp(dYaw * (2.6 + cornerSkill * 0.65), -1, 1);
+
+        // 급커브에서만 안전하게 AI 드리프트 (도로 밖 이탈 방지 + 확실한 미니부스트!)
+        wantDrift = driftCfg.enabled !== false && r.fallState === "riding" && absLat < safeHalf - 1.2
+          && cornerSkill >= 0.90 && Math.abs(curveYaw) > 0.38 && Math.abs(dYaw) > 0.24 && r.speed > 18;
 
         if (!r.finished && r.heldItem && r.itemRollingTimer <= 0 && this.cfg.race.aiItemUse.enabled) {
           r.aiItemCd -= dtSec;
           if (r.aiItemCd <= 0 && this.aiGlobalItemCd <= 0) {
-            if (Math.random() < (diffCfg.itemUseChance || 0.7)) {
+            if (Math.random() < (diffCfg.itemUseChance || 0.80)) {
               this._activateItem(r);
-              this.aiGlobalItemCd = this.cfg.race.aiItemUse.globalCooldownSec || 2.6;
+              this.aiGlobalItemCd = this.cfg.race.aiItemUse.globalCooldownSec || 2.4;
             }
-            r.aiItemCd = 2.0 + Math.random() * 2.0;
+            r.aiItemCd = 1.6 + Math.random() * 1.8;
           }
         }
       }
@@ -852,14 +917,28 @@
       r.yaw = normalizeAngle(r.yaw + yawDelta);
       r.visualSlipYaw += (targetSlip - r.visualSlipYaw) * (1 - Math.exp(-8.5 * dtSec));
 
-      // 6) ★ 자동 전진 목표 속도 & 벽 없는 코스 이탈 부드러운 감속
+      // 6) ★ 자동 전진 목표 속도 & 경쟁력 있는 AI + 자연스러운 양방향 러버밴딩 + 벽 없는 이탈 감속
       let targetSpeed = baseMax;
       if (!r.isPlayer) {
-        targetSpeed = baseMaxRaw * (Number(activeDiff.playerSpeedMult) || 1.0) * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus) * (activeDiff.speedMult || 0.94);
+        // AI가 느린 모양(다리·네모·카오스)을 뽑아도 플레이어(바퀴)와 동등한 실력 기준 속도가 되도록 공정 보정!
+        const playerWheelBase = (this.cfg.shapes && this.cfg.shapes.wheel && this.cfg.shapes.wheel.speedMult) || 1.07;
+        const aiShapeMult = Math.max(playerWheelBase, sc.speedMult || 1.0);
+        const aiQualParity = Math.max(r.qualSpeedBonus || 0, this.player ? (this.player.qualSpeedBonus || 0) * 0.85 : 0.025);
+        const aiGlobalMult = typeof this.cfg.race.aiSpeedGlobalMult === "number" ? this.cfg.race.aiSpeedGlobalMult : 1.0;
+        const skillMult = 1 + (r.aiSkillOffset || 0);
+        targetSpeed = baseMaxRaw * (Number(activeDiff.playerSpeedMult) || 0.96) * aiShapeMult * (1 + aiQualParity) * (activeDiff.speedMult || 1.01) * aiGlobalMult * skillMult;
+
+        // 양방향 러버밴딩 (비례 보간 — 티나지 않으면서 긴장감 있는 진짜 승부!)
         if (this.player && !this.player.finished) {
-          const gap = r.progress - this.player.progress;
-          if (gap < -0.06) targetSpeed *= (1 + (activeDiff.rubberBehind || 0.08));
-          else if (gap > 0.08) targetSpeed *= (1 - (activeDiff.rubberAhead || 0.10));
+          const rbStr = typeof this.cfg.race.rubberBandStrength === "number" ? this.cfg.race.rubberBandStrength : 1.0;
+          const gap = r.progress - this.player.progress; // 음수=AI 뒤처짐, 양수=AI 앞섬
+          if (gap < -0.02 && rbStr > 0) {
+            const behindRatio = clamp((-gap - 0.02) / 0.16, 0, 1);
+            targetSpeed *= (1 + (activeDiff.rubberBehind || 0.14) * behindRatio * rbStr);
+          } else if (gap > 0.03 && rbStr > 0) {
+            const aheadRatio = clamp((gap - 0.03) / 0.20, 0, 1);
+            targetSpeed *= (1 - (activeDiff.rubberAhead || 0.06) * aheadRatio * rbStr);
+          }
         }
       }
 
@@ -885,6 +964,17 @@
 
       const fwdX = Math.sin(r.yaw);
       const fwdZ = Math.cos(r.yaw);
+      // 넉백 속도 자연 감쇠 적용 (카트 충돌 시 톡! 튕겨나가는 손맛!)
+      if (Math.abs(r.knockVx) > 0.05 || Math.abs(r.knockVz) > 0.05) {
+        r.x += r.knockVx * dtSec;
+        r.z += r.knockVz * dtSec;
+        const kDecay = Math.exp(-6.5 * dtSec);
+        r.knockVx *= kDecay;
+        r.knockVz *= kDecay;
+      } else {
+        r.knockVx = 0;
+        r.knockVz = 0;
+      }
       r.x += (fwdX * r.speed - fwdZ * lateralSlideVel) * dtSec;
       r.z += (fwdZ * r.speed + fwdX * lateralSlideVel) * dtSec;
       r.wheelSpin += r.speed * dtSec * 0.65;
@@ -1223,26 +1313,69 @@
 
         for (const r of this.racers) this._updateRacer(r, dtSec);
 
-        // 레이서 간 충돌: 부드럽게 튕겨내되, 빠른 충돌이면 코믹 래그돌 떨어짐도 가끔 발동!
-        const minD = (this.cfg.driving.racerBumpRadius || 2.05) * 2;
+        // ★ [수정 3] 카트끼리 부딪치면 둘 다 넘어졌다 "벌떡!" (짧고 웃긴 상호 개그 충돌 + 넉백!)
+        const kcCfg = (this.cfg.comedy && this.cfg.comedy.kartCollision) || {};
+        const kcEnabled = kcCfg.enabled !== false && (!this.cfg.comedy || this.cfg.comedy.enabled !== false);
+        const minD = (this.cfg.driving.racerBumpRadius || 2.05) * 2 * (Number(kcCfg.bumpRadiusMult) || 1.08);
+        const startGrace = typeof kcCfg.startGraceSec === "number" ? kcCfg.startGraceSec : 1.6;
+        const minImpactSpd = typeof kcCfg.minImpactSpeed === "number" ? kcCfg.minImpactSpeed : 4.5;
+        const kbDist = typeof kcCfg.knockbackDist === "number" ? kcCfg.knockbackDist : 2.35;
+        const kbVel = typeof kcCfg.knockbackVel === "number" ? kcCfg.knockbackVel : 8.5;
+        const kbSpdMult = typeof kcCfg.knockbackSpeedMult === "number" ? kcCfg.knockbackSpeedMult : 0.62;
+        const kcDown = typeof kcCfg.downDurationSec === "number" ? kcCfg.downDurationSec : 0.85;
+        const kcClimb = typeof kcCfg.climbDurationSec === "number" ? kcCfg.climbDurationSec : 0.62;
+        const pairCdSec = typeof kcCfg.pairCooldownSec === "number" ? kcCfg.pairCooldownSec : 4.2;
+
         for (let i = 0; i < this.racers.length; i += 1) {
           for (let j = i + 1; j < this.racers.length; j += 1) {
             const a = this.racers[i];
             const b = this.racers[j];
+            if (a.finished || b.finished) continue;
             const dx = b.x - a.x;
             const dz = b.z - a.z;
             const d = Math.hypot(dx, dz);
-            if (d > 0.01 && d < minD) {
-              const push = (minD - d) * 0.45;
+            if (d > 0.001 && d < minD) {
               const nx = dx / d;
               const nz = dz / d;
+              const push = (minD - d) * 0.55;
               a.x -= nx * push; a.z -= nz * push;
               b.x += nx * push; b.z += nz * push;
-              const relSpd = Math.abs(a.speed - b.speed);
-              const crashThresh = (this.cfg.comedy && Number(this.cfg.comedy.rivalCrashRelSpeed)) || 13.5;
-              if (relSpd > crashThresh && (this.cfg.comedy && this.cfg.comedy.enabled !== false)) {
-                const weaker = a.speed < b.speed ? a : b;
-                this.triggerRagdollFall(weaker, "💥 라이벌과 세게 쿵! 데굴!", false);
+
+              const pairKey = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+              const lastBumpAt = this.pairBumpCd.get(pairKey) || -999;
+              const maxSpd = Math.max(a.speed, b.speed);
+
+              if (
+                kcEnabled
+                && this.raceTime >= startGrace
+                && (this.raceTime - lastBumpAt) >= pairCdSec
+                && maxSpd >= minImpactSpd
+                && a.fallState === "riding"
+                && b.fallState === "riding"
+              ) {
+                this.pairBumpCd.set(pairKey, this.raceTime);
+                // 양쪽 다 통! 튕겨나가는 넉백 (위치 분리 + 부드러운 넉백 속도!)
+                const halfKb = kbDist * 0.5;
+                a.x -= nx * halfKb; a.z -= nz * halfKb;
+                b.x += nx * halfKb; b.z += nz * halfKb;
+                a.knockVx -= nx * kbVel; a.knockVz -= nz * kbVel;
+                b.knockVx += nx * kbVel; b.knockVz += nz * kbVel;
+
+                const kcLines = kcCfg.callouts || ["💥 꽈당! 둘 다 우당탕! 🤪"];
+                const msg = kcLines[Math.floor(Math.random() * kcLines.length)];
+                const commonOpts = {
+                  fallDurationSec: kcDown,
+                  climbDurationSec: kcClimb,
+                  cooldownSec: Math.max(2.0, pairCdSec * 0.65),
+                  speedMult: kbSpdMult,
+                  dizzyExtra: 0.75,
+                };
+                this.triggerRagdollFall(a, msg, true, { ...commonOpts, fallDir: -1 });
+                this.triggerRagdollFall(b, msg, true, { ...commonOpts, fallDir: 1 });
+
+                if (this.renderer3d && typeof this.renderer3d.spawnDustBurst === "function") {
+                  this.renderer3d.spawnDustBurst((a.x + b.x) * 0.5, 1.35, (a.z + b.z) * 0.5, "#fde047", 9);
+                }
               }
             }
           }
