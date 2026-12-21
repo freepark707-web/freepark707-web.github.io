@@ -815,17 +815,19 @@
       },
     ],
 
-    // ===== 9. ★ [V14] 트랙 양옆 관객(군중) + 순위별 변덕 반응 + 환호/야유 효과음 =====
+    // ===== 9. ★ [V15] 트랙 양옆 서바이벌 악당·보스 관객(군중) + 순위별 변덕 반응 + 환호/야유 효과음 =====
     crowd: {
       enabled: true,
       density: 1.0,              // 관객 밀집도 배율 (0.3 ~ 1.8 조절 가능)
-      lowSpecDensityMult: 0.45,  // ⚡ 저사양 모드 시 관객 수·효과 자동 절감 배율
-      baseClusters: 34,          // 트랙 둘레 관중 무리 수 (양옆 인도 배치)
-      perClusterMin: 2,          // 무리당 최소 관객 수
-      perClusterMax: 3,          // 무리당 최대 관객 수
-      baseSize: 2.55,            // 관객 기본 높이(월드 단위)
+      lowSpecDensityMult: 0.42,  // ⚡ 저사양 모드 시 관객 수·효과 자동 절감 배율
+      baseClusters: 48,          // 트랙 둘레 관중 무리 수 (양옆 보도 풍성 배치!)
+      perClusterMin: 3,          // 무리당 최소 관객 수
+      perClusterMax: 4,          // 무리당 최대 관객 수
+      baseSize: 2.55,            // 악당 졸개 기본 높이(월드 단위)
+      bossRatio: 0.24,           // 관중 중 대형 보스 비율 (무리마다 듬직한 보스 등장!)
+      bossSizeMult: 1.58,        // 보스 관객 크기 배율 (졸개보다 우뚝 솟은 존재감!)
       animateRange: 74.0,        // 카메라/플레이어 반경(m) 내 관객만 애니메이션 (모바일 60fps 최적화!)
-      bubbleRange: 48.0,         // 말풍선 표시 반경(m)
+      bubbleRange: 50.0,         // 말풍선 표시 반경(m)
       maxBubblesHigh: 4,         // ✨ 고화질 동시 말풍선 상한 (풀 재사용)
       maxBubblesLow: 2,          // ⚡ 저사양 동시 말풍선 상한
       bubbleMinSpacing: 7.5,     // 말풍선끼리 겹침 방지 최소 간격(m)
@@ -838,18 +840,30 @@
       sfxVolume: 0.85,           // 0.0 ~ 1.5
       sfxCooldownSec: 2.8,       // 효과음 연속 스팸 방지 쿨다운(초)
 
-      // 관객 캐릭터 스프라이트 풀 (꼬룡이 4형제 + kkoryong_survival 복사 귀여운 친구들 3종 = 총 7종)
+      // 😈 서바이벌 악당 졸개 8종 (꼬룡이 4형제는 레이서라 관객에서 100% 제외!)
       sprites: [
-        "assets/kkoryong/kkoryong.png",
-        "assets/kkoryong/gwiryeong.png",
-        "assets/kkoryong/naryong.png",
-        "assets/kkoryong/ttungryong.png",
-        "assets/crowd/fan_duck.png",
-        "assets/crowd/fan_dalat.png",
-        "assets/crowd/fan_hanoi.png",
+        "assets/crowd/enemy_snow_duck.png",
+        "assets/crowd/enemy_sapa_mob.png",
+        "assets/crowd/enemy_dalat_mob.png",
+        "assets/crowd/enemy_goldmark_mob.png",
+        "assets/crowd/enemy_hotungmau_mob.png",
+        "assets/crowd/enemy_nhatrang_mob.png",
+        "assets/crowd/enemy_hochiminh_mob.png",
+        "assets/crowd/enemy_phuquoc_mob.png",
       ],
-      // 색감 바리에이션 (원본 캐릭터를 해치지 않는 은은한 파스텔 틴트)
-      colorTints: ["#ffffff", "#fff7ed", "#fef9c3", "#e0f2fe", "#fce7f3", "#dcfce7"],
+      // 👑 서바이벌 대형 보스 8종 (관객석 뒷줄에 우뚝 서서 환호/야유 주도!)
+      bossSprites: [
+        "assets/crowd/boss_dalat.png",
+        "assets/crowd/boss_goldmark.png",
+        "assets/crowd/boss_hochiminh.png",
+        "assets/crowd/boss_hotungmau.png",
+        "assets/crowd/boss_nhatrang.png",
+        "assets/crowd/boss_phuquoc.png",
+        "assets/crowd/boss_sapa.png",
+        "assets/crowd/enemy_frost_boss.png",
+      ],
+      // 원본 픽사 3D 색감 100% 보존
+      colorTints: ["#ffffff"],
 
       // 💬 순위별 변덕 반응 문자열 테이블 (나중 다국어 번역 쉽게 분리! 아이들도 웃는 귀여운 놀림 톤)
       messages: {

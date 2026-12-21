@@ -841,7 +841,10 @@
       this.fountainSprays = [];
       this.textures = {};
       this.crowdTextures = [];
+      this.crowdBossTextures = [];
       this.crowdFans = [];
+      this.crowdBossCount = 0;
+      this.crowdMobCount = 0;
       this.crowdBubblePool = [];
       this.bubbleTexCache = new Map();
       this._lastBubbleMood = null;
@@ -1020,12 +1023,18 @@
           this.textures[`side_r_${r.id}`] = sideRight;
         }
       }
-      // 🎭 [V14] 관객(군중) 스프라이트 프리로드 (중복 경로는 동일 텍스처 공유!)
+      // 🎭 [V15] 서바이벌 악당 졸개 + 대형 보스 관객 스프라이트 프리로드 (중복 경로는 동일 텍스처 공유!)
       const crowdSprites = (this.cfg.crowd && this.cfg.crowd.sprites) || [];
       this.crowdTextures = [];
       for (const spPath of crowdSprites) {
         const tex = loadPath(spPath);
         if (tex) this.crowdTextures.push(tex);
+      }
+      const bossSprites = (this.cfg.crowd && this.cfg.crowd.bossSprites) || [];
+      this.crowdBossTextures = [];
+      for (const bpPath of bossSprites) {
+        const tex = loadPath(bpPath);
+        if (tex) this.crowdBossTextures.push(tex);
       }
     }
 
@@ -1573,48 +1582,49 @@
       this.crowdBubblePool = [];
       this._activeBubblesInfo = [];
       this._animatedFanCount = 0;
+      this.crowdBossCount = 0;
+      this.crowdMobCount = 0;
 
       const crowdCfg = (this.cfg && this.cfg.crowd) || {};
-      if (crowdCfg.enabled === false || !this.crowdTextures || !this.crowdTextures.length) return;
+      const hasMobs = this.crowdTextures && this.crowdTextures.length > 0;
+      const hasBosses = this.crowdBossTextures && this.crowdBossTextures.length > 0;
+      if (crowdCfg.enabled === false || (!hasMobs && !hasBosses)) return;
 
       const density = Math.max(0.15, Number(crowdCfg.density) || 1.0);
-      const lowMult = low ? Math.max(0.2, Math.min(1.0, Number(crowdCfg.lowSpecDensityMult) || 0.45)) : 1.0;
+      const lowMult = low ? Math.max(0.2, Math.min(1.0, Number(crowdCfg.lowSpecDensityMult) || 0.42)) : 1.0;
       const effDensity = density * lowMult;
-      const clusters = Math.max(10, Math.round((Number(crowdCfg.baseClusters) || 34) * effDensity));
-      const perMin = Math.max(1, Math.round(Number(crowdCfg.perClusterMin) || 2));
-      const perMax = Math.max(perMin, Math.round(Number(crowdCfg.perClusterMax) || 3));
+      const clusters = Math.max(12, Math.round((Number(crowdCfg.baseClusters) || 48) * effDensity));
+      const perMin = Math.max(1, Math.round(Number(crowdCfg.perClusterMin) || 3));
+      const perMax = Math.max(perMin, Math.round(Number(crowdCfg.perClusterMax) || 4));
       const baseSize = Number(crowdCfg.baseSize) || 2.55;
+      const bossRatio = Math.max(0, Math.min(0.6, typeof crowdCfg.bossRatio === "number" ? crowdCfg.bossRatio : 0.24));
+      const bossSizeMult = Math.max(1.15, Number(crowdCfg.bossSizeMult) || 1.58);
       const hw = this.track.halfWidth || 10.5;
       const tints = (crowdCfg.colorTints && crowdCfg.colorTints.length) ? crowdCfg.colorTints : ["#ffffff"];
 
-      // ★ 초저비용 공유 지오메트리(Plane 1개) + 불투명 공유 재질(캐릭터별 최대 2틴트 = ~14개만!)
+      // ★ 초저비용 공유 지오메트리(Plane 1개) + 불투명 공유 재질(악당 8종 + 보스 8종 = 16개만!)
       const fanGeo = new THREE.PlaneGeometry(1, 1);
       const fanShGeo = new THREE.PlaneGeometry(2.15, 2.15);
       fanShGeo.rotateX(-Math.PI * 0.5);
       const fanShMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
 
-      const matPalette = [];
-      for (let ti = 0; ti < this.crowdTextures.length; ti += 1) {
-        const tex = this.crowdTextures[ti];
-        const variantCount = low ? 1 : 2;
-        for (let vi = 0; vi < variantCount; vi += 1) {
-          const tintHex = vi === 0 ? "#ffffff" : tints[(ti + 1) % tints.length];
-          matPalette.push(new THREE.MeshBasicMaterial({
-            map: tex,
-            color: tintHex,
-            alphaTest: 0.45,
-            transparent: false,
-            opacity: 1.0,
-            side: THREE.DoubleSide,
-            depthWrite: true,
-            depthTest: true,
-            toneMapped: false,
-          }));
-        }
-      }
+      const makeSharedMat = (tex, tintHex) => new THREE.MeshBasicMaterial({
+        map: tex,
+        color: tintHex || "#ffffff",
+        alphaTest: 0.45,
+        transparent: false,
+        opacity: 1.0,
+        side: THREE.DoubleSide,
+        depthWrite: true,
+        depthTest: true,
+        toneMapped: false,
+      });
+
+      const mobMats = (this.crowdTextures || []).map((tex, idx) => makeSharedMat(tex, tints[idx % tints.length]));
+      const bossMats = (this.crowdBossTextures || []).map((tex) => makeSharedMat(tex, "#ffffff"));
 
       // 결정론적 해시(리빌드 시에도 자연스럽고 안정적!)
-      let seed = 1337;
+      let seed = 2026;
       const nextRand = () => {
         seed = (seed * 1664525 + 1013904223) >>> 0;
         return seed / 4294967296;
@@ -1624,26 +1634,41 @@
       this.envGroup.add(crowdGroup);
 
       for (let ci = 0; ci < clusters; ci += 1) {
-        const baseT = (ci + 0.35 + nextRand() * 0.3) / clusters;
+        const baseT = (ci + 0.30 + nextRand() * 0.40) / clusters;
         if (baseT < 0.015 || baseT > 0.985) continue;
-        // 양옆 보도 모두 골고루 배치 (오른쪽 구시가지 보도 + 왼쪽 호수 공원 산책로)
-        const sides = (ci % 3 === 0) ? [-1, 1] : [(ci % 2 === 0 ? 1 : -1)];
+        // 고화질에선 양옆 보도 대부분 2면 동시 배치해 축제 분위기 UP! 저사양은 1~2면 혼합
+        const sides = (!low && ci % 3 !== 2) || (low && ci % 3 === 0)
+          ? [-1, 1]
+          : [(ci % 2 === 0 ? 1 : -1)];
+
         for (const side of sides) {
           const countInCluster = low
-            ? Math.max(1, perMin)
+            ? Math.max(2, perMin - 1)
             : (perMin + Math.floor(nextRand() * (perMax - perMin + 1)));
+
           for (let k = 0; k < countInCluster; k += 1) {
-            const tOff = (k - (countInCluster - 1) * 0.5) * 0.0036 + (nextRand() - 0.5) * 0.0018;
+            const isBossSlot = hasBosses && ((k === countInCluster - 1 && (ci + (side > 0 ? 1 : 0)) % 2 === 0) || nextRand() < bossRatio);
+            const tOff = (k - (countInCluster - 1) * 0.5) * 0.0038 + (nextRand() - 0.5) * 0.0018;
             const sampleT = (baseT + tOff + 1) % 1;
             const sp = this.track.sampleAtT(sampleT);
-            // 도로 밖 보도·관중석 안전 구역 (오른쪽 +12.9..+16.9, 왼쪽 -12.9..-16.2)
-            const latMag = hw + (side > 0 ? (2.5 + nextRand() * 3.8) : (2.4 + nextRand() * 3.2));
+
+            // 앞줄은 악당 졸개(보도 앞쪽), 뒷줄은 대형 보스(우뚝 솟아 졸개 뒤를 지휘!)
+            let latMag;
+            if (isBossSlot) {
+              latMag = hw + (side > 0 ? (4.4 + nextRand() * 2.8) : (3.6 + nextRand() * 2.2));
+            } else {
+              latMag = hw + (side > 0 ? (2.2 + nextRand() * 2.6) : (2.1 + nextRand() * 2.3));
+            }
             const fx = sp.x + sp.rx * side * latMag;
             const fz = sp.z + sp.rz * side * latMag;
             if (!this._isSafeCrowdSpot(fx, fz)) continue;
 
-            const size = baseSize * (0.86 + nextRand() * 0.28);
-            const mat = matPalette[(ci * 5 + k * 3 + (side > 0 ? 1 : 0)) % matPalette.length];
+            const size = isBossSlot
+              ? baseSize * bossSizeMult * (0.92 + nextRand() * 0.16)
+              : baseSize * (0.88 + nextRand() * 0.24);
+            const mat = isBossSlot
+              ? bossMats[(ci * 3 + k + (side > 0 ? 2 : 0)) % bossMats.length]
+              : mobMats[(ci * 5 + k * 3 + (side > 0 ? 1 : 0)) % mobMats.length];
             const homeYaw = Math.atan2(-side * sp.rx, -side * sp.rz);
 
             const grp = new THREE.Group();
@@ -1663,12 +1688,15 @@
             }
 
             crowdGroup.add(grp);
+            if (isBossSlot) this.crowdBossCount += 1;
+            else this.crowdMobCount += 1;
             this.crowdFans.push({
               group: grp,
               card,
               baseX: fx,
               baseZ: fz,
               size,
+              isBoss: isBossSlot,
               side,
               homeYaw,
               phase: nextRand() * Math.PI * 2,
@@ -1868,6 +1896,8 @@
     getCrowdStats() {
       return {
         totalFans: this.crowdFans ? this.crowdFans.length : 0,
+        mobCount: this.crowdMobCount || 0,
+        bossCount: this.crowdBossCount || 0,
         animatedFans: this._animatedFanCount || 0,
         bubblePoolSize: this.crowdBubblePool ? this.crowdBubblePool.length : 0,
         activeBubbles: this._activeBubblesInfo ? [...this._activeBubblesInfo] : [],
