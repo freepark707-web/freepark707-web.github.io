@@ -100,6 +100,15 @@
   const questList = document.getElementById("quest-list");
   const btnCloseQuests = document.getElementById("btn-close-quests");
 
+  const btnOpenPets = document.getElementById("btn-open-pets");
+  const petEquippedBadge = document.getElementById("pet-equipped-badge");
+  const petModal = document.getElementById("pet-modal");
+  const petSlotInfo = document.getElementById("pet-slot-info");
+  const btnExpandPetSlot = document.getElementById("btn-expand-pet-slot");
+  const petGoldInfo = document.getElementById("pet-gold-info");
+  const petList = document.getElementById("pet-list");
+  const btnClosePets = document.getElementById("btn-close-pets");
+
   const relicModal = document.getElementById("relic-modal");
   const relicChoices = document.getElementById("relic-choices");
   const btnRelicAuto = document.getElementById("btn-relic-auto");
@@ -868,6 +877,211 @@
     if (questModal) questModal.hidden = false;
   }
 
+  // ===== 🐾 동물 친구 펫 도감 (돼지·박쥐·벌) · 영입 · 강화 · 슬롯 확장 · 장착 UI =====
+  function makePetAvatarSvg(species) {
+    if (species === "pig") {
+      return `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <ellipse cx="16" cy="18" rx="8" ry="10" transform="rotate(-24 16 18)" fill="#f472b6" stroke="#be185d" stroke-width="2"/>
+        <ellipse cx="48" cy="18" rx="8" ry="10" transform="rotate(24 48 18)" fill="#f472b6" stroke="#be185d" stroke-width="2"/>
+        <circle cx="32" cy="35" r="22" fill="#f9a8d4" stroke="#db2777" stroke-width="2.2"/>
+        <circle cx="22" cy="31" r="4.2" fill="#1e293b"/><circle cx="20.8" cy="29.5" r="1.5" fill="#fff"/>
+        <circle cx="42" cy="31" r="4.2" fill="#1e293b"/><circle cx="40.8" cy="29.5" r="1.5" fill="#fff"/>
+        <ellipse cx="15" cy="38" rx="4.2" ry="2.6" fill="#fb7185" opacity="0.65"/>
+        <ellipse cx="49" cy="38" rx="4.2" ry="2.6" fill="#fb7185" opacity="0.65"/>
+        <ellipse cx="32" cy="40" rx="10" ry="7.2" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.8"/>
+        <ellipse cx="28.5" cy="40" rx="2.1" ry="3.1" fill="#be185d"/>
+        <ellipse cx="35.5" cy="40" rx="2.1" ry="3.1" fill="#be185d"/>
+        <path d="M26 50 Q32 54 38 50" fill="none" stroke="#be185d" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>`;
+    }
+    if (species === "bat") {
+      return `<svg viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M4 33 Q12 18 22 28 Q16 38 14 43 Q10 38 4 33 Z" fill="#9333ea" stroke="#581c87" stroke-width="1.8"/>
+        <path d="M60 33 Q52 18 42 28 Q48 38 50 43 Q54 38 60 33 Z" fill="#9333ea" stroke="#581c87" stroke-width="1.8"/>
+        <polygon points="18,22 22,9 29,20" fill="#a855f7" stroke="#581c87" stroke-width="1.8"/>
+        <polygon points="46,22 42,9 35,20" fill="#a855f7" stroke="#581c87" stroke-width="1.8"/>
+        <polygon points="20,20 22.5,13 27,20" fill="#f0abfc"/>
+        <polygon points="44,20 41.5,13 37,20" fill="#f0abfc"/>
+        <circle cx="32" cy="35" r="19" fill="#a855f7" stroke="#581c87" stroke-width="2.2"/>
+        <ellipse cx="32" cy="42" rx="11" ry="8" fill="#d8b4fe" opacity="0.72"/>
+        <circle cx="24" cy="32" r="4.8" fill="#fef08a"/><circle cx="24" cy="32" r="2.6" fill="#1e1b4b"/><circle cx="22.8" cy="30.6" r="1.2" fill="#fff"/>
+        <circle cx="40" cy="32" r="4.8" fill="#fef08a"/><circle cx="40" cy="32" r="2.6" fill="#1e1b4b"/><circle cx="38.8" cy="30.6" r="1.2" fill="#fff"/>
+        <ellipse cx="18" cy="38" rx="3.2" ry="2" fill="#f472b6" opacity="0.65"/>
+        <ellipse cx="46" cy="38" rx="3.2" ry="2" fill="#f472b6" opacity="0.65"/>
+        <path d="M26 42 Q32 46 38 42" fill="none" stroke="#3b0764" stroke-width="2" stroke-linecap="round"/>
+        <polygon points="28,43 29.5,46.5 31,43.5" fill="#fff"/>
+        <polygon points="36,43 34.5,46.5 33,43.5" fill="#fff"/>
+      </svg>`;
+    }
+    // bee
+    return `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <ellipse cx="22" cy="18" rx="10" ry="7" transform="rotate(-22 22 18)" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.8" opacity="0.92"/>
+      <ellipse cx="42" cy="18" rx="10" ry="7" transform="rotate(22 42 18)" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.8" opacity="0.92"/>
+      <path d="M26 16 Q23 8 19 10" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+      <path d="M38 16 Q41 8 45 10" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="19" cy="10" r="2.2" fill="#f59e0b"/>
+      <circle cx="45" cy="10" r="2.2" fill="#f59e0b"/>
+      <ellipse cx="32" cy="37" rx="21" ry="18" fill="#facc15" stroke="#a16207" stroke-width="2.2"/>
+      <path d="M13 38 Q32 42 51 38" fill="none" stroke="#1e293b" stroke-width="4.6" stroke-linecap="round"/>
+      <path d="M16 46 Q32 50 48 46" fill="none" stroke="#1e293b" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="24" cy="31" r="4" fill="#1e293b"/><circle cx="22.8" cy="29.6" r="1.4" fill="#fff"/>
+      <circle cx="40" cy="31" r="4" fill="#1e293b"/><circle cx="38.8" cy="29.6" r="1.4" fill="#fff"/>
+      <ellipse cx="18" cy="34.5" rx="3.4" ry="2.1" fill="#fb7185" opacity="0.72"/>
+      <ellipse cx="46" cy="34.5" rx="3.4" ry="2.1" fill="#fb7185" opacity="0.72"/>
+      <path d="M28 34.5 Q32 37.5 36 34.5" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function renderPetBadge() {
+    const petsRoot = (CFG && CFG.pets) || {};
+    const defaultSlots = Math.max(1, Number(petsRoot.defaultEquipSlots) || 1);
+    const curSlots = (saveState && saveState.pets && Number(saveState.pets.equipSlots)) || defaultSlots;
+    const eqCnt = (saveState && saveState.pets && Array.isArray(saveState.pets.equipped))
+      ? saveState.pets.equipped.length
+      : 0;
+    if (petEquippedBadge) {
+      petEquippedBadge.textContent = `${eqCnt}/${curSlots}`;
+    }
+  }
+
+  function renderPetModal() {
+    if (!petList) return;
+    const petsRoot = (CFG && CFG.pets) || {};
+    const list = Array.isArray(petsRoot.list) ? petsRoot.list : [];
+    const defaultSlots = Math.max(1, Number(petsRoot.defaultEquipSlots) || 1);
+    const maxSlots = Math.max(defaultSlots, Number(petsRoot.maxEquipSlots) || 2);
+    const expandCost = Math.max(0, Number(petsRoot.slotExpandCost) || 220);
+    const stPets = (saveState && saveState.pets) || { unlocked: [], levels: {}, equipped: [], equipSlots: defaultSlots };
+    const curSlots = Math.max(1, Math.min(maxSlots, Number(stPets.equipSlots) || defaultSlots));
+
+    if (petSlotInfo) {
+      petSlotInfo.textContent = `🐾 장착: ${stPets.equipped.length} / ${curSlots}마리 (도감 ${stPets.unlocked.length}/${list.length})`;
+    }
+    if (petGoldInfo) {
+      petGoldInfo.textContent = `🪙 ${saveState.gold || 0}G`;
+    }
+    if (btnExpandPetSlot) {
+      if (curSlots < maxSlots) {
+        btnExpandPetSlot.hidden = false;
+        btnExpandPetSlot.textContent = `🔓 ${curSlots + 1}번 슬롯 확장 (🪙 ${expandCost}G)`;
+        btnExpandPetSlot.disabled = (saveState.gold || 0) < expandCost;
+      } else {
+        btnExpandPetSlot.hidden = true;
+      }
+    }
+
+    petList.innerHTML = "";
+    list.forEach((p) => {
+      const unlocked = stPets.unlocked.includes(p.id);
+      const equipped = stPets.equipped.includes(p.id);
+      const lv = unlocked ? Math.max(1, Number(stPets.levels[p.id]) || 1) : 1;
+      const maxLv = Math.max(1, Number(p.maxLv) || 5);
+      const stats = engine.getPetEffectiveStats ? engine.getPetEffectiveStats(p, lv) : null;
+
+      let statText = "";
+      if (stats) {
+        if (p.role === "collector") {
+          statText = `🐷 탐색 ${stats.collectRadius}px · 자석 ${stats.magnetPullRadius}px · 골드+${Math.round(stats.goldBonus * 100)}%`;
+        } else if (p.role === "vampire") {
+          statText = `🦇 데미지 ${stats.damage} · 명중 회복 +${stats.healOnHit}HP · 공속 ${stats.attackInterval}s`;
+        } else {
+          statText = `🐝 연사 ${stats.attackInterval}s · 데미지 ${stats.damage} · 사거리 ${stats.attackRange}px`;
+        }
+      }
+
+      const card = document.createElement("div");
+      card.className = `pet-item${equipped ? " is-equipped" : ""}${!unlocked ? " is-locked" : ""}`;
+      card.innerHTML = `
+        <div class="pet-item-head">
+          <div class="pet-svg-avatar" style="border-color:${p.auraColor || "#facc15"}">${makePetAvatarSvg(p.species)}</div>
+          <div class="pet-meta">
+            <div class="pet-name-row">
+              <span>${p.icon || "🐾"} ${p.name}</span>
+              <span class="pet-lv-tag">${unlocked ? `Lv.${lv}/${maxLv}` : "🔒 미보유"}</span>
+            </div>
+            <div class="pet-role-title">${p.title || ""}</div>
+          </div>
+        </div>
+        <div class="pet-desc">${p.desc || ""}</div>
+        <div class="pet-stats-box">${statText}</div>
+        <div class="pet-actions"></div>
+      `;
+
+      const actWrap = card.querySelector(".pet-actions");
+      if (!unlocked) {
+        const unlockCost = Math.max(0, Number(p.unlockCost) || 0);
+        const btnBuy = document.createElement("button");
+        btnBuy.type = "button";
+        btnBuy.className = "pet-act-btn is-gold";
+        btnBuy.textContent = `🪙 ${unlockCost}G 영입하기`;
+        btnBuy.disabled = (saveState.gold || 0) < unlockCost;
+        btnBuy.addEventListener("click", () => {
+          SFX.unlock();
+          const res = STORAGE.unlockPet(saveState, p.id);
+          if (res.ok) {
+            SFX.levelUp();
+            engine.saveState = saveState;
+            refreshLobby();
+            renderPetModal();
+          }
+        });
+        actWrap.appendChild(btnBuy);
+      } else {
+        const btnEq = document.createElement("button");
+        btnEq.type = "button";
+        btnEq.className = `pet-act-btn ${equipped ? "is-equipped" : "is-equip"}`;
+        const isFull = !equipped && stPets.equipped.length >= curSlots;
+        btnEq.textContent = equipped ? "✅ 장착 중" : isFull ? "🔄 교체 장착" : "➕ 장착하기";
+        btnEq.addEventListener("click", () => {
+          SFX.unlock();
+          const res = STORAGE.toggleEquipPet(saveState, p.id);
+          if (res.ok) {
+            SFX.gem();
+            engine.saveState = saveState;
+            refreshLobby();
+            renderPetModal();
+          }
+        });
+        actWrap.appendChild(btnEq);
+
+        const upCost = STORAGE.getPetUpgradeCost(p, lv);
+        const btnUp = document.createElement("button");
+        btnUp.type = "button";
+        btnUp.className = "pet-act-btn is-gold";
+        if (lv >= maxLv) {
+          btnUp.textContent = "🌟 MAX";
+          btnUp.disabled = true;
+        } else {
+          btnUp.textContent = `⬆️ 강화 (${upCost}G)`;
+          btnUp.disabled = (saveState.gold || 0) < upCost;
+          btnUp.addEventListener("click", () => {
+            SFX.unlock();
+            const res = STORAGE.upgradePet(saveState, p.id);
+            if (res.ok) {
+              SFX.levelUp();
+              engine.saveState = saveState;
+              refreshLobby();
+              renderPetModal();
+            }
+          });
+        }
+        actWrap.appendChild(btnUp);
+      }
+
+      petList.appendChild(card);
+    });
+  }
+
+  function openPetModal() {
+    const fresh = STORAGE.load();
+    if (fresh && fresh.savedAt >= (saveState.savedAt || 0)) {
+      saveState = fresh;
+      engine.saveState = saveState;
+    }
+    renderPetModal();
+    if (petModal) petModal.hidden = false;
+  }
+
   function refreshLobby() {
     applyLanguage();
     recKills.textContent = saveState.bestKills;
@@ -910,6 +1124,7 @@
     renderResumeBox();
     updateSaveTimeLabel();
     renderQuestBadge();
+    renderPetBadge();
   }
 
   let userChosePortrait = false;
@@ -1143,6 +1358,7 @@
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
     if (questModal) questModal.hidden = true;
+    if (petModal) petModal.hidden = true;
     if (relicModal) relicModal.hidden = true;
     hudLayer.hidden = false;
     engine.startGame(saveState);
@@ -1213,6 +1429,7 @@
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
     if (questModal) questModal.hidden = true;
+    if (petModal) petModal.hidden = true;
     if (relicModal) relicModal.hidden = true;
     hudLayer.hidden = false;
     engine.resumeGame(saveState);
@@ -1234,6 +1451,7 @@
     if (stageclearModal) stageclearModal.hidden = true;
     if (saveModal) saveModal.hidden = true;
     if (questModal) questModal.hidden = true;
+    if (petModal) petModal.hidden = true;
     if (relicModal) relicModal.hidden = true;
     lobbyModal.hidden = false;
     refreshLobby();
@@ -1374,6 +1592,24 @@
   if (btnCloseQuests) {
     btnCloseQuests.addEventListener("click", () => {
       if (questModal) questModal.hidden = true;
+    });
+  }
+  if (btnOpenPets) btnOpenPets.addEventListener("click", openPetModal);
+  if (btnExpandPetSlot) {
+    btnExpandPetSlot.addEventListener("click", () => {
+      SFX.unlock();
+      const res = STORAGE.expandPetSlot(saveState);
+      if (res.ok) {
+        SFX.levelUp();
+        engine.saveState = saveState;
+        refreshLobby();
+        renderPetModal();
+      }
+    });
+  }
+  if (btnClosePets) {
+    btnClosePets.addEventListener("click", () => {
+      if (petModal) petModal.hidden = true;
     });
   }
   if (btnOpenSave) btnOpenSave.addEventListener("click", openSaveModal);
@@ -1689,6 +1925,7 @@
     openLobby,
     openSaveModal,
     openQuestModal,
+    openPetModal,
     toggleFullscreen,
     toggleRotateLandscape,
     getViewportInfo: () => ({

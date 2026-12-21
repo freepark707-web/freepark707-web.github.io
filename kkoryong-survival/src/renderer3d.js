@@ -2376,6 +2376,140 @@
           trail2Mat,
         });
       }
+
+      // 12) 🐾 3D 펫(동료) 풀 — 통통·동글동글 3D 🐷돼지 · 🦇박쥐 · 🐝벌 모델 (Zero-GC 풀링, 최대 4마리!)
+      this.petPool = [];
+      const petRingGeo = new THREE.RingGeometry(0.68, 0.90, 24);
+      petRingGeo.rotateX(-Math.PI / 2);
+      const petShGeo = new THREE.CircleGeometry(0.66, 16);
+      petShGeo.rotateX(-Math.PI / 2);
+
+      // 공용 3D 펫 재질 & 지오메트리
+      const pigBodyMat = new THREE.MeshLambertMaterial({ color: 0xf9a8d4 });
+      const pigSnoutMat = new THREE.MeshLambertMaterial({ color: 0xfbcfe8 });
+      const pigAccentMat = new THREE.MeshLambertMaterial({ color: 0xec4899 });
+      const batBodyMat = new THREE.MeshLambertMaterial({ color: 0xa855f7 });
+      const batWingMat = new THREE.MeshLambertMaterial({ color: 0x7e22ce, side: THREE.DoubleSide });
+      const batEyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const beeBodyMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+      const beeStripeMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const beeWingMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+      const darkEyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const whiteGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+      const pigSphereGeo = new THREE.SphereGeometry(0.62, 12, 10);
+      const pigSnoutGeo = new THREE.CylinderGeometry(0.24, 0.27, 0.24, 10);
+      pigSnoutGeo.rotateX(Math.PI / 2);
+      const earConeGeo = new THREE.ConeGeometry(0.20, 0.34, 6);
+      const eyeDotGeo = new THREE.SphereGeometry(0.085, 8, 6);
+      const smallDotGeo = new THREE.SphereGeometry(0.045, 6, 6);
+      const legGeo = new THREE.CylinderGeometry(0.10, 0.10, 0.28, 6);
+      const batSphereGeo = new THREE.SphereGeometry(0.52, 12, 10);
+      const batWingGeo = new THREE.PlaneGeometry(0.88, 0.44);
+      const beeSphereGeo = new THREE.SphereGeometry(0.52, 12, 10);
+      const beeStripeGeo = new THREE.TorusGeometry(0.49, 0.075, 6, 16);
+      const beeWingGeo = new THREE.CircleGeometry(0.36, 10);
+
+      for (let i = 0; i < 4; i += 1) {
+        const g = new THREE.Group();
+        g.visible = false;
+        const shMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.32, depthWrite: false });
+        const sh = new THREE.Mesh(petShGeo, shMat);
+        sh.position.y = 0.03;
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+        const ring = new THREE.Mesh(petRingGeo, ringMat);
+        ring.position.y = 0.055;
+        g.add(sh, ring);
+
+        const bodyWrap = new THREE.Group();
+        g.add(bodyWrap);
+
+        // A) 🐷 통통 핑크 아기 돼지
+        const pigGrp = new THREE.Group();
+        const pBody = new THREE.Mesh(pigSphereGeo, pigBodyMat);
+        pBody.scale.set(1.12, 0.96, 1.18);
+        const pSnout = new THREE.Mesh(pigSnoutGeo, pigSnoutMat);
+        pSnout.position.set(0, -0.04, 0.68);
+        const pNosL = new THREE.Mesh(smallDotGeo, pigAccentMat); pNosL.position.set(-0.08, -0.02, 0.80);
+        const pNosR = new THREE.Mesh(smallDotGeo, pigAccentMat); pNosR.position.set(0.08, -0.02, 0.80);
+        const pEarL = new THREE.Mesh(earConeGeo, pigAccentMat); pEarL.position.set(-0.42, 0.50, 0.14); pEarL.rotation.z = 0.42;
+        const pEarR = new THREE.Mesh(earConeGeo, pigAccentMat); pEarR.position.set(0.42, 0.50, 0.14); pEarR.rotation.z = -0.42;
+        const pEyeL = new THREE.Mesh(eyeDotGeo, darkEyeMat); pEyeL.position.set(-0.24, 0.18, 0.58);
+        const pEyeR = new THREE.Mesh(eyeDotGeo, darkEyeMat); pEyeR.position.set(0.24, 0.18, 0.58);
+        const pTail = new THREE.Mesh(smallDotGeo, pigAccentMat); pTail.position.set(0, 0.05, -0.74); pTail.scale.set(1.6, 1.6, 1.6);
+        const pL1 = new THREE.Mesh(legGeo, pigAccentMat); pL1.position.set(-0.30, -0.56, 0.28);
+        const pL2 = new THREE.Mesh(legGeo, pigAccentMat); pL2.position.set(0.30, -0.56, 0.28);
+        const pL3 = new THREE.Mesh(legGeo, pigAccentMat); pL3.position.set(-0.30, -0.56, -0.28);
+        const pL4 = new THREE.Mesh(legGeo, pigAccentMat); pL4.position.set(0.30, -0.56, -0.28);
+        pigGrp.add(pBody, pSnout, pNosL, pNosR, pEarL, pEarR, pEyeL, pEyeR, pTail, pL1, pL2, pL3, pL4);
+        bodyWrap.add(pigGrp);
+
+        // B) 🦇 동글동글 안 무서운 귀여운 보라 아기 박쥐
+        const batGrp = new THREE.Group();
+        batGrp.visible = false;
+        const bBody = new THREE.Mesh(batSphereGeo, batBodyMat);
+        bBody.scale.set(1.06, 0.98, 1.0);
+        const bEarL = new THREE.Mesh(earConeGeo, batBodyMat); bEarL.position.set(-0.30, 0.52, 0.05); bEarL.rotation.z = 0.28;
+        const bEarR = new THREE.Mesh(earConeGeo, batBodyMat); bEarR.position.set(0.30, 0.52, 0.05); bEarR.rotation.z = -0.28;
+        const bEyeL = new THREE.Mesh(eyeDotGeo, batEyeMat); bEyeL.position.set(-0.20, 0.10, 0.48); bEyeL.scale.setScalar(1.35);
+        const bEyeR = new THREE.Mesh(eyeDotGeo, batEyeMat); bEyeR.position.set(0.20, 0.10, 0.48); bEyeR.scale.setScalar(1.35);
+        const bPupL = new THREE.Mesh(smallDotGeo, darkEyeMat); bPupL.position.set(-0.20, 0.10, 0.57);
+        const bPupR = new THREE.Mesh(smallDotGeo, darkEyeMat); bPupR.position.set(0.20, 0.10, 0.57);
+        const bWingLPivot = new THREE.Group(); bWingLPivot.position.set(-0.44, 0.08, -0.05);
+        const bWingL = new THREE.Mesh(batWingGeo, batWingMat); bWingL.position.set(-0.42, 0, 0);
+        bWingLPivot.add(bWingL);
+        const bWingRPivot = new THREE.Group(); bWingRPivot.position.set(0.44, 0.08, -0.05);
+        const bWingR = new THREE.Mesh(batWingGeo, batWingMat); bWingR.position.set(0.42, 0, 0);
+        bWingRPivot.add(bWingR);
+        batGrp.add(bBody, bEarL, bEarR, bEyeL, bEyeR, bPupL, bPupR, bWingLPivot, bWingRPivot);
+        bodyWrap.add(batGrp);
+
+        // C) 🐝 통통 노랑-검정 아기 꿀벌
+        const beeGrp = new THREE.Group();
+        beeGrp.visible = false;
+        const eBody = new THREE.Mesh(beeSphereGeo, beeBodyMat);
+        eBody.scale.set(0.98, 0.94, 1.24);
+        const eSt1 = new THREE.Mesh(beeStripeGeo, beeStripeMat); eSt1.position.z = 0.06; eSt1.scale.set(0.98, 0.94, 1);
+        const eSt2 = new THREE.Mesh(beeStripeGeo, beeStripeMat); eSt2.position.z = -0.22; eSt2.scale.set(0.88, 0.84, 1);
+        const eEyeL = new THREE.Mesh(eyeDotGeo, darkEyeMat); eEyeL.position.set(-0.22, 0.12, 0.56);
+        const eEyeR = new THREE.Mesh(eyeDotGeo, darkEyeMat); eEyeR.position.set(0.22, 0.12, 0.56);
+        const eGlL = new THREE.Mesh(smallDotGeo, whiteGlintMat); eGlL.position.set(-0.20, 0.16, 0.63); eGlL.scale.setScalar(0.6);
+        const eGlR = new THREE.Mesh(smallDotGeo, whiteGlintMat); eGlR.position.set(0.24, 0.16, 0.63); eGlR.scale.setScalar(0.6);
+        const eWingLPivot = new THREE.Group(); eWingLPivot.position.set(-0.26, 0.48, -0.05);
+        const eWingL = new THREE.Mesh(beeWingGeo, beeWingMat); eWingL.position.set(-0.22, 0.18, 0); eWingL.rotation.x = -0.5;
+        eWingLPivot.add(eWingL);
+        const eWingRPivot = new THREE.Group(); eWingRPivot.position.set(0.26, 0.48, -0.05);
+        const eWingR = new THREE.Mesh(beeWingGeo, beeWingMat); eWingR.position.set(0.22, 0.18, 0); eWingR.rotation.x = -0.5;
+        eWingRPivot.add(eWingR);
+        beeGrp.add(eBody, eSt1, eSt2, eEyeL, eEyeR, eGlL, eGlR, eWingLPivot, eWingRPivot);
+        bodyWrap.add(beeGrp);
+
+        this.scene.add(g);
+
+        // 수집 펫 자석 빔 라인
+        const bPts = [new THREE.Vector3(), new THREE.Vector3()];
+        const bGeo = new THREE.BufferGeometry().setFromPoints(bPts);
+        const bMat = new THREE.LineBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.72 });
+        const beam = new THREE.Line(bGeo, bMat);
+        beam.visible = false;
+        this.scene.add(beam);
+
+        this.petPool.push({
+          g,
+          bodyWrap,
+          pigGrp,
+          batGrp,
+          beeGrp,
+          bWingLPivot,
+          bWingRPivot,
+          eWingLPivot,
+          eWingRPivot,
+          ringMat,
+          beam,
+          bGeo,
+          bMat,
+        });
+      }
     }
 
     buildSnowfall() {
@@ -2887,7 +3021,7 @@
         slot.mat.color.set(hexColor);
       };
       for (const b of engine.bullets) {
-        const col = b.kind === "ice" ? 0x38bdf8 : b.kind === "donut" ? 0xf472b6 : 0xfacc15;
+        const col = b.kind === "ice" ? 0x38bdf8 : b.kind === "donut" ? 0xf472b6 : b.kind === "pet_vamp" ? 0xc084fc : b.kind === "pet_sting" ? 0xfde047 : 0xfacc15;
         pushOrb(b.x, b.y, 1.35, b.r, col);
       }
       for (const eb of engine.enemyBullets) {
@@ -2965,6 +3099,59 @@
             slot.root.visible = false;
             slot.trail1.visible = false;
             slot.trail2.visible = false;
+          }
+        }
+      }
+
+      // 7.6) 🐾 장착된 3D 펫(동료) 렌더링 (통통 🐷돼지 · 🦇박쥐 · 🐝벌 + 날갯짓·점프 보빙 + 수집 빔!)
+      if (this.petPool) {
+        const pets = (engine.activePets && engine.mode === "playing") ? engine.activePets : [];
+        for (let i = 0; i < this.petPool.length; i += 1) {
+          const slot = this.petPool[i];
+          if (i < pets.length) {
+            const pet = pets[i];
+            const px3 = pet.x * S;
+            const pz3 = pet.y * S;
+            const isFly = pet.species === "bat" || pet.species === "bee";
+            const baseY = isFly ? 1.35 : 0.78;
+            const bob = isFly
+              ? Math.sin(pet.bobPhase || 0) * 0.24
+              : Math.abs(Math.sin(pet.bobPhase || 0)) * 0.34;
+
+            slot.g.visible = true;
+            slot.g.position.set(px3, 0, pz3);
+            slot.bodyWrap.position.y = baseY + bob;
+            slot.bodyWrap.rotation.y = pet.faceLeft ? -Math.PI * 0.38 : Math.PI * 0.38;
+
+            slot.pigGrp.visible = pet.species === "pig";
+            slot.batGrp.visible = pet.species === "bat";
+            slot.beeGrp.visible = pet.species === "bee";
+
+            if (pet.species === "bat") {
+              const flap = Math.sin(now * 16 + i) * 0.62;
+              slot.bWingLPivot.rotation.z = flap;
+              slot.bWingRPivot.rotation.z = -flap;
+            } else if (pet.species === "bee") {
+              const flap = Math.sin(now * 32 + i) * 0.72;
+              slot.eWingLPivot.rotation.z = flap;
+              slot.eWingRPivot.rotation.z = -flap;
+            }
+
+            slot.ringMat.color.set(pet.cfg.auraColor || "#f472b6");
+
+            if (pet.role === "collector" && pet.targetGem) {
+              const posAttr = slot.bGeo.attributes.position;
+              posAttr.setXYZ(0, px3, baseY + bob, pz3);
+              posAttr.setXYZ(1, pet.targetGem.x * S, 0.45, pet.targetGem.y * S);
+              posAttr.needsUpdate = true;
+              slot.bMat.color.set(pet.cfg.auraColor || "#f472b6");
+              slot.beam.visible = true;
+            } else {
+              slot.beam.visible = false;
+            }
+          } else {
+            slot.g.visible = false;
+            slot.beam.visible = false;
           }
         }
       }

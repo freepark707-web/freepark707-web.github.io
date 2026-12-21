@@ -1753,3 +1753,157 @@ html.is-rotated-landscape .lvup-choice { flex-direction: column; align-items: ce
 html.is-rotated-landscape .edu-intro-card { width: min(680px, 95%); padding: 8px 11px; gap: 5px; }
 html.is-rotated-landscape .edu-thumb-wrap { width: 88px; height: 88px; }
 html.is-rotated-landscape .ctrl-tip { display: none; }
+
+/* ===== 🐾 동물 친구 펫 도감 (돼지·박쥐·벌) · 영입 · 강화 · 슬롯 확장 · 장착 UI ===== */
+.btn-pet-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #facc15;
+  background: linear-gradient(135deg, #ca8a04, #92400e);
+  color: #fef9c3;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 2px 10px rgba(250, 204, 21, 0.35);
+}
+.pet-badge {
+  background: rgba(15, 23, 42, 0.85);
+  color: #fde047;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+}
+.pet-card-modal { width: min(720px, 96%); }
+.pet-summary-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(250, 204, 21, 0.35);
+  font-size: 12px;
+  font-weight: 900;
+  color: #fef08a;
+}
+.pet-expand-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #fde047;
+  background: linear-gradient(135deg, #f59e0b, #b45309);
+  color: #fffbeb;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35);
+}
+.pet-expand-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pet-list {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  max-height: 56vh;
+  overflow-y: auto;
+}
+.pet-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 2px solid rgba(148, 163, 184, 0.4);
+  text-align: left;
+}
+.pet-item.is-equipped {
+  border-color: #facc15;
+  background: linear-gradient(160deg, rgba(161, 98, 7, 0.34), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.28);
+}
+.pet-item.is-locked { opacity: 0.9; }
+.pet-item-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pet-avatar,
+.pet-svg-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.18), rgba(15, 23, 42, 0.92));
+  border: 2px solid #facc15;
+  padding: 3px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pet-svg-avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pet-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pet-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 900; color: #f8fafc; }
+.pet-lv-tag {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #334155;
+  color: #fde047;
+}
+.pet-role-title { font-size: 10.5px; font-weight: 800; color: #38bdf8; }
+.pet-desc { font-size: 11px; color: #cbd5e1; line-height: 1.35; }
+.pet-stats-box {
+  font-size: 10.8px;
+  font-weight: 800;
+  color: #86efac;
+  background: rgba(2, 6, 23, 0.58);
+  border-radius: 8px;
+  padding: 5px 8px;
+  line-height: 1.35;
+}
+.pet-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+.pet-act-btn {
+  flex: 1;
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1.5px solid #64748b;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.pet-act-btn.is-equip { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #38bdf8; }
+.pet-act-btn.is-equipped { background: linear-gradient(135deg, #16a34a, #15803d); border-color: #86efac; }
+.pet-act-btn.is-gold { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fef08a; color: #451a03; }
+.pet-act-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-height: 520px) {
+  .pet-card-modal { width: min(740px, 96vw); }
+  .pet-list { grid-template-columns: repeat(3, 1fr); gap: 7px; max-height: 52vh; }
+  .pet-item { padding: 7px; gap: 4px; }
+  .pet-avatar, .pet-svg-avatar { width: 42px; height: 42px; }
+  .pet-name-row { font-size: 12px; }
+  .pet-desc, .pet-stats-box { font-size: 9.8px; }
+  .pet-act-btn { padding: 5px 4px; font-size: 10px; }
+}
+html.is-rotated-landscape .pet-card-modal { width: min(740px, 96%); }
+html.is-rotated-landscape .pet-list { grid-template-columns: repeat(3, 1fr); gap: 7px; }

@@ -220,6 +220,77 @@
       showArcBarInGame: false,       // 상단 2층 "기·탐색/난이도/미니보스" 바 숨김 → 시야 넓게 개방!
     },
 
+    // ===== 🐾 펫(동료) 시스템 — 🐷 돼지(수집) · 🦇 박쥐(흡혈) · 🐝 벌(연사) 3종 (전부 Config 노출 · Lv.1~5 성장 · 기본 1슬롯→확장 2슬롯!) =====
+    pets: {
+      enabled: true,
+      defaultEquipSlots: 1,           // 기본 장착 슬롯 수 (1마리)
+      maxEquipSlots: 2,               // 확장 시 최대 동시 장착 슬롯 수 (2마리 — 선택 전략!)
+      slotExpandCost: 220,            // 2번째 펫 슬롯 확장 비용 (골드)
+      followRadiusPx: 64,             // 플레이어 주위 기본 추종 거리 (px)
+      followSpeed: 6.6,               // 기본 추종 이동 속도
+      dpsCapRatio: 0.28,              // ★ 밸런스 안전장치: 전투 펫 보조 DPS가 플레이어 기본 화력의 28%를 넘지 않게 제한!
+      maxHealPerSecRatio: 0.025,      // ★ 밸런스 안전장치: 박쥐 흡혈 회복 상한 (초당 최대 HP의 2.5% 이내)
+      list: [
+        {
+          id: "pet_pig",
+          species: "pig",             // 3D/2D 귀여운 통통 핑크 아기 돼지 모델
+          role: "collector",          // 수집 펫
+          name: "꿀꿀 돼지",
+          title: "🐷 코인·보석 수집 펫",
+          desc: "통통 따라다니며 코인과 경험치 보석을 넓은 범위에서 자동 수집해요!",
+          icon: "🐷",
+          auraColor: "#f472b6",
+          unlockMethod: "free",       // "free" (기본 지급) | "gold" (골드 영입)
+          unlockCost: 0,
+          maxLv: 5,
+          upgradeCosts: [90, 150, 230, 340],         // Lv.1→2, 2→3, 3→4, 4→5 강화 비용 (골드)
+          collectRadiusByLv: [350, 410, 470, 540, 620], // Lv.1~5 자동 수집 탐색 반경 (px)
+          collectSpeedByLv:  [8.4, 9.2, 10.0, 11.0, 12.2], // Lv.1~5 회수 이동 속도
+          magnetPullByLv:    [160, 185, 210, 240, 275], // Lv.1~5 펫 미니 자석 반경 (px)
+          goldBonusByLv:     [0.0, 0.04, 0.08, 0.12, 0.18], // Lv.1~5 수집 코인 보너스
+        },
+        {
+          id: "pet_bat",
+          species: "bat",             // 3D/2D 동글동글 귀여운 보라 아기 박쥐 모델 (안 무섭게!)
+          role: "vampire",            // 흡혈 펫 (자동 공격 + 명중 시 플레이어 체력 소량 회복!)
+          name: "반짝 박쥐",
+          title: "🦇 흡혈·회복 펫",
+          desc: "가까운 적을 자동 공격하고, 명중 시 꼬룡이 체력을 소량 회복시켜요!",
+          icon: "🦇",
+          auraColor: "#c084fc",
+          unlockMethod: "gold",
+          unlockCost: 120,            // 120G로 도감 영입
+          maxLv: 5,
+          upgradeCosts: [110, 175, 260, 380],
+          damageByLv:         [26, 35, 46, 58, 72],       // Lv.1~5 흡혈탄 데미지 (보조 화력)
+          healOnHitByLv:      [18, 25, 34, 44, 56],       // Lv.1~5 명중당 플레이어 체력 회복량 (라이프스틸!)
+          attackIntervalByLv: [1.15, 1.05, 0.95, 0.86, 0.78], // Lv.1~5 공격 간격 (초)
+          attackRangeByLv:    [310, 335, 360, 385, 415],  // Lv.1~5 자동 조준 사거리 (px)
+          bulletSpeed: 9.6,
+          bulletColor: "#c084fc",
+        },
+        {
+          id: "pet_bee",
+          species: "bee",             // 3D/2D 통통 노랑-검정 아기 꿀벌 모델
+          role: "rapid",              // 연사 펫 (낮은 데미지 · 빠른 연사 DPS 보조!)
+          name: "윙윙 꿀벌",
+          title: "🐝 고속 연사 펫",
+          desc: "가까운 적에게 작은 침을 빠르게 연사해 전투 DPS를 보조해요!",
+          icon: "🐝",
+          auraColor: "#facc15",
+          unlockMethod: "gold",
+          unlockCost: 160,            // 160G로 도감 영입
+          maxLv: 5,
+          upgradeCosts: [120, 190, 280, 400],
+          damageByLv:         [14, 19, 25, 32, 40],       // Lv.1~5 낮은 단발 데미지
+          attackIntervalByLv: [0.46, 0.40, 0.35, 0.30, 0.26], // Lv.1~5 빠른 연사 간격 (초!)
+          attackRangeByLv:    [330, 355, 380, 405, 435],  // Lv.1~5 사거리 (px)
+          bulletSpeed: 12.6,
+          bulletColor: "#fde047",
+        },
+      ],
+    },
+
     // ===== 📱 모바일 가로화면 시야/전체화면 & 영웅 가시성 설정 (100% Config 주도!) =====
     viewport: {
       compactLandscapeMaxHeight: 520,   // 모바일 가로화면 판정 최대 세로 픽셀

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.json" />
   <title>꼬룡이 서바이벌! (Kkoryong Survival)</title>
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
 </head>
 <body>
 <div id="app-stage" class="app-stage">
@@ -202,6 +202,7 @@
       <div class="save-bar">
         <span id="lobby-save-time" class="save-time-txt">💾 자동저장 ON</span>
         <div class="save-bar-btns">
+          <button id="btn-open-pets" class="btn-pet-pill" type="button">🐾 펫 도감 <span id="pet-equipped-badge" class="pet-badge">1/1</span></button>
           <button id="btn-lobby-rotate" class="btn-rot-pill" type="button">🔄 가로회전</button>
           <button id="btn-lobby-fullscreen" class="btn-fs-pill" type="button">⛶ 전체화면</button>
           <button id="btn-open-quests" class="btn-quest-pill" type="button"><span id="btn-open-quests-txt">🎯 퀘스트</span> <span id="quest-badge" class="quest-badge" hidden>0</span></button>
@@ -220,6 +221,21 @@
       <h2 class="go-title">도전 퀘스트</h2>
       <div id="quest-list" class="quest-list"></div>
       <button id="btn-close-quests" class="btn-sec" type="button">닫기</button>
+    </div>
+  </div>
+
+  <!-- ===== 🐾 동물 친구 펫 도감 (돼지·박쥐·벌) · 영입 · 강화 · 슬롯 확장 · 장착 모달 ===== -->
+  <div id="pet-modal" class="modal-backdrop" hidden>
+    <div class="modal-card pet-card-modal">
+      <div class="lvup-badge">🐾 CUTE PETS · 돼지·박쥐·벌 동료 보조 시스템</div>
+      <h2 class="go-title">동물 친구 펫 도감</h2>
+      <div id="pet-summary-bar" class="pet-summary-bar">
+        <span id="pet-slot-info">장착: 1 / 1마리</span>
+        <button id="btn-expand-pet-slot" class="pet-expand-btn" type="button" hidden>🔓 2번 슬롯 확장 (🪙 220G)</button>
+        <span id="pet-gold-info">🪙 0G</span>
+      </div>
+      <div id="pet-list" class="pet-list"></div>
+      <button id="btn-close-pets" class="btn-sec" type="button">닫기</button>
     </div>
   </div>
 
@@ -349,11 +365,11 @@
 
 </div>
   <script src="vendor/three.min.js"></script>
-  <script src="src/config.js?v=25"></script>
-  <script src="src/storage.js?v=25"></script>
-  <script src="src/sfx.js?v=25"></script>
-  <script src="src/renderer3d.js?v=25"></script>
-  <script src="src/engine.js?v=25"></script>
-  <script src="src/ui.js?v=25"></script>
+  <script src="src/config.js?v=26"></script>
+  <script src="src/storage.js?v=26"></script>
+  <script src="src/sfx.js?v=26"></script>
+  <script src="src/renderer3d.js?v=26"></script>
+  <script src="src/engine.js?v=26"></script>
+  <script src="src/ui.js?v=26"></script>
 </body>
 </html>

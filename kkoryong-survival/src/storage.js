@@ -16,6 +16,70 @@
     };
   }
 
+  function createDefaultPets() {
+    const petsRoot = (CFG && CFG.pets) || {};
+    const list = Array.isArray(petsRoot.list) ? petsRoot.list : [];
+    const defSlots = Math.max(1, Math.floor(Number(petsRoot.defaultEquipSlots) || 1));
+    const maxSlots = Math.max(defSlots, Math.floor(Number(petsRoot.maxEquipSlots) || 2));
+    const unlocked = [];
+    const levels = {};
+    const equipped = [];
+    for (const p of list) {
+      if ((Number(p.unlockCost) || 0) <= 0 || p.unlockMethod === "free") {
+        unlocked.push(p.id);
+        levels[p.id] = 1;
+        if (equipped.length < defSlots) equipped.push(p.id);
+      }
+    }
+    return { unlocked, levels, equipped, equipSlots: Math.min(maxSlots, defSlots) };
+  }
+
+  function sanitizePets(rawPets) {
+    const petsRoot = (CFG && CFG.pets) || {};
+    const list = Array.isArray(petsRoot.list) ? petsRoot.list : [];
+    const defSlots = Math.max(1, Math.floor(Number(petsRoot.defaultEquipSlots) || 1));
+    const maxSlots = Math.max(defSlots, Math.floor(Number(petsRoot.maxEquipSlots) || 2));
+    const validMap = {};
+    for (const p of list) validMap[p.id] = p;
+    const legacyMap = { pet_collector: "pet_pig", pet_combat: "pet_bee" };
+    const mapId = (id) => (validMap[id] ? id : (legacyMap[id] && validMap[legacyMap[id]] ? legacyMap[id] : null));
+    const def = createDefaultPets();
+    if (!rawPets || typeof rawPets !== "object") return def;
+
+    const equipSlots = Math.max(defSlots, Math.min(maxSlots, Math.floor(Number(rawPets.equipSlots) || defSlots)));
+    const unlockedSet = new Set(def.unlocked);
+    if (Array.isArray(rawPets.unlocked)) {
+      for (const rawId of rawPets.unlocked) {
+        const id = mapId(rawId);
+        if (id) unlockedSet.add(id);
+      }
+    }
+    const unlocked = [...unlockedSet];
+    const levels = {};
+    for (const id of unlocked) {
+      const cfg = validMap[id];
+      const maxLv = Math.max(1, Number(cfg && cfg.maxLv) || 5);
+      let rawLv = rawPets.levels && rawPets.levels[id];
+      if (!rawLv && rawPets.levels) {
+        if (id === "pet_pig") rawLv = rawPets.levels.pet_collector;
+        else if (id === "pet_bee") rawLv = rawPets.levels.pet_combat;
+      }
+      levels[id] = Math.max(1, Math.min(maxLv, Math.floor(Number(rawLv) || 1)));
+    }
+    const equipped = [];
+    if (Array.isArray(rawPets.equipped)) {
+      for (const rawId of rawPets.equipped) {
+        const id = mapId(rawId);
+        if (id && unlockedSet.has(id) && !equipped.includes(id) && equipped.length < equipSlots) {
+          equipped.push(id);
+        }
+      }
+    } else if (def.equipped.length) {
+      equipped.push(...def.equipped.slice(0, equipSlots));
+    }
+    return { unlocked, levels, equipped, equipSlots };
+  }
+
   function createDefault() {
     return {
       version: 13,
@@ -33,6 +97,7 @@
       clearedStages: {},
       unlockedStages: { goldmark: true },
       permUpgrades: { atk: 0, hp: 0, crit: 0, magnet: 0, fever: 0, greed: 0 },
+      pets: createDefaultPets(),
       stats: createDefaultStats(),
       claimedQuests: {},
       activeRun: null,
@@ -254,6 +319,7 @@
         fever: Math.max(0, Math.min(8, Math.floor(Number(pu.fever) || 0))),
         greed: Math.max(0, Math.min(8, Math.floor(Number(pu.greed) || 0))),
       },
+      pets: sanitizePets(raw.pets),
       stats,
       claimedQuests: cq,
       activeRun: sanitizeRun(raw.activeRun),
@@ -478,6 +544,95 @@
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
+  function getPetCfg(petId) {
+    const list = (CFG && CFG.pets && Array.isArray(CFG.pets.list)) ? CFG.pets.list : [];
+    return list.find((p) => p.id === petId) || null;
+  }
+
+  function getPetUpgradeCost(petOrId, curLv = 1) {
+    const p = typeof petOrId === "string" ? getPetCfg(petOrId) : petOrId;
+    if (!p) return 99999;
+    const lv = Math.max(1, Math.floor(Number(curLv) || 1));
+    if (Array.isArray(p.upgradeCosts) && p.upgradeCosts.length > 0) {
+      const idx = Math.min(p.upgradeCosts.length - 1, lv - 1);
+      return Math.max(10, Math.round(Number(p.upgradeCosts[idx]) || 100));
+    }
+    return Math.round((Number(p.upgradeBaseCost) || 90) + (lv - 1) * (Number(p.upgradeStepCost) || 75));
+  }
+
+  function expandPetSlot(st) {
+    if (!st) return { ok: false, reason: "invalid" };
+    const petsRoot = (CFG && CFG.pets) || {};
+    const maxSlots = Math.max(1, Math.floor(Number(petsRoot.maxEquipSlots) || 2));
+    const cost = Math.max(0, Math.floor(Number(petsRoot.slotExpandCost) || 220));
+    st.pets = sanitizePets(st.pets);
+    if (st.pets.equipSlots >= maxSlots) return { ok: false, reason: "max" };
+    if (st.gold < cost) return { ok: false, reason: "gold", cost };
+    st.gold -= cost;
+    st.pets.equipSlots += 1;
+    save(st);
+    return { ok: true, equipSlots: st.pets.equipSlots, cost };
+  }
+
+  function unlockPet(st, petId) {
+    if (!st) return { ok: false, reason: "invalid" };
+    const p = getPetCfg(petId);
+    if (!p) return { ok: false, reason: "not_found" };
+    st.pets = sanitizePets(st.pets);
+    if (st.pets.unlocked.includes(petId)) return { ok: false, reason: "already" };
+    const cost = Math.max(0, Math.floor(Number(p.unlockCost) || 0));
+    if (st.gold < cost) return { ok: false, reason: "gold", cost };
+    st.gold -= cost;
+    st.pets.unlocked.push(petId);
+    st.pets.levels[petId] = 1;
+    const curCap = Math.max(1, Number(st.pets.equipSlots) || 1);
+    if (st.pets.equipped.length < curCap && !st.pets.equipped.includes(petId)) {
+      st.pets.equipped.push(petId);
+    }
+    save(st);
+    return { ok: true, pet: p, cost, lv: 1 };
+  }
+
+  function upgradePet(st, petId) {
+    if (!st) return { ok: false, reason: "invalid" };
+    const p = getPetCfg(petId);
+    if (!p) return { ok: false, reason: "not_found" };
+    st.pets = sanitizePets(st.pets);
+    if (!st.pets.unlocked.includes(petId)) return { ok: false, reason: "locked" };
+    const curLv = Math.max(1, Math.floor(Number(st.pets.levels[petId]) || 1));
+    const maxLv = Math.max(1, Number(p.maxLv) || 5);
+    if (curLv >= maxLv) return { ok: false, reason: "max" };
+    const cost = getPetUpgradeCost(p, curLv);
+    if (st.gold < cost) return { ok: false, reason: "gold", cost };
+    st.gold -= cost;
+    st.pets.levels[petId] = curLv + 1;
+    save(st);
+    return { ok: true, pet: p, cost, lv: curLv + 1 };
+  }
+
+  function toggleEquipPet(st, petId) {
+    if (!st) return { ok: false, reason: "invalid" };
+    const p = getPetCfg(petId);
+    if (!p) return { ok: false, reason: "not_found" };
+    st.pets = sanitizePets(st.pets);
+    if (!st.pets.unlocked.includes(petId)) return { ok: false, reason: "locked" };
+    const idx = st.pets.equipped.indexOf(petId);
+    let equipped = false;
+    if (idx >= 0) {
+      st.pets.equipped.splice(idx, 1);
+      equipped = false;
+    } else {
+      const curCap = Math.max(1, Number(st.pets.equipSlots) || 1);
+      if (st.pets.equipped.length >= curCap) {
+        st.pets.equipped.shift();
+      }
+      st.pets.equipped.push(petId);
+      equipped = true;
+    }
+    save(st);
+    return { ok: true, pet: p, equipped, equippedList: [...st.pets.equipped] };
+  }
+
   window.SURV_STORAGE = {
     load,
     save,
@@ -496,6 +651,12 @@
     claimQuest,
     getUpgradeCost,
     buyPermUpgrade,
+    getPetCfg,
+    getPetUpgradeCost,
+    expandPetSlot,
+    unlockPet,
+    upgradePet,
+    toggleEquipPet,
     recordResult,
     recordStageClear,
     encodeSaveCode,

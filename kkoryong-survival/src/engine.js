@@ -178,6 +178,7 @@
       this.buddyTimer = 0;
       this.buddyTickCd = 0;
       this.buddyHero = null;
+      this.activePets = [];
       this.flameMines = [];
       this.iceRingCd = 1.4;
       this.iceWaves = [];
@@ -1241,6 +1242,7 @@
       this.buddyTimer = 0;
       this.buddyTickCd = 0;
       this.buddyHero = null;
+      this.activePets = [];
       this.flameMines = [];
       this.iceRingCd = 1.4;
       this.iceWaves = [];
@@ -1330,6 +1332,7 @@
       this.autoSaveCd = 8.0;
       this.saveCurrentRun(false);
       this.showBanner(`${this.hero.icon} ${this.hero.name} · ${stCfg.startBanner}`, 2.4, "start");
+      this.initActivePets();
       this.emitHud();
     }
 
@@ -1639,6 +1642,7 @@
 
       const doneCnt = this.missions.filter((m) => m.done).length;
       if (SFX.saveOk) SFX.saveOk();
+      this.initActivePets();
       this.showBanner(`▶️ 이어하기 복귀! ${stCfg.shortName || stCfg.name} · Lv.${this.level} · 미션 ${doneCnt}/${this.missions.length}`, 3.0);
       this.emitHud();
       return true;
@@ -2008,6 +2012,216 @@
         trackOpacity: typeof ow.trackOpacity === "number" ? ow.trackOpacity : 0.30,
         colors,
       };
+    }
+
+    // ===== 🐾 펫(동료) 시스템 — 🐷 돼지(수집) · 🦇 박쥐(흡혈) · 🐝 벌(연사) 3종 AI & 밸런스 보조 계산 =====
+    getPetEffectiveStats(petCfg, lv = 1) {
+      if (!petCfg) return null;
+      const petsRoot = (CFG && CFG.pets) || {};
+      const maxLv = Math.max(1, Number(petCfg.maxLv) || 5);
+      const level = Math.max(1, Math.min(maxLv, Math.floor(Number(lv) || 1)));
+      const idx = level - 1;
+      const pickArr = (arr, fallback) => (Array.isArray(arr) && arr.length > 0 ? Number(arr[Math.min(idx, arr.length - 1)]) : fallback);
+
+      const attackInterval = Math.max(0.18, pickArr(petCfg.attackIntervalByLv, 0.95));
+      let rawDmg = Math.round(pickArr(petCfg.damageByLv, 20));
+      let rawHeal = Math.round(pickArr(petCfg.healOnHitByLv, 0));
+
+      // ★ 밸런스 안전장치: 전투/흡혈 펫은 "보조"이지 "대신 플레이"가 아니게 DPS & 회복량 상한 유지!
+      if (petCfg.role === "vampire" || petCfg.role === "rapid") {
+        const capRatio = typeof petsRoot.dpsCapRatio === "number" ? Math.max(0.05, Math.min(0.6, petsRoot.dpsCapRatio)) : 0.28;
+        const ps = this.getPermStats ? this.getPermStats() : { atkMult: 1 };
+        const bs = this.getBuildStats ? this.getBuildStats() : { dmgMult: 1, fireRateMult: 1 };
+        const mainLv = (this.skillLevels && this.skillLevels.main_up) || 1;
+        const approxHeroDps = (170 + (mainLv - 1) * 52) * (ps.atkMult || 1) * (bs.dmgMult || 1) * (bs.fireRateMult || 1);
+        const maxPetDmgPerShot = Math.max(10, Math.round(approxHeroDps * capRatio * attackInterval));
+        rawDmg = Math.min(rawDmg, maxPetDmgPerShot);
+      }
+      if (petCfg.role === "vampire" && rawHeal > 0) {
+        const healCapRatio = typeof petsRoot.maxHealPerSecRatio === "number" ? Math.max(0.005, Math.min(0.1, petsRoot.maxHealPerSecRatio)) : 0.025;
+        const maxHealPerShot = Math.max(12, Math.round((this.maxHp || 4800) * healCapRatio * attackInterval));
+        rawHeal = Math.min(rawHeal, maxHealPerShot);
+      }
+
+      return {
+        lv: level,
+        collectRadius: Math.round(pickArr(petCfg.collectRadiusByLv, 350)),
+        collectSpeed: Number(pickArr(petCfg.collectSpeedByLv, 8.4).toFixed(2)),
+        magnetPullRadius: Math.round(pickArr(petCfg.magnetPullByLv, 160)),
+        goldBonus: Number(pickArr(petCfg.goldBonusByLv, 0).toFixed(3)),
+        damage: rawDmg,
+        healOnHit: rawHeal,
+        attackInterval: Number(attackInterval.toFixed(3)),
+        attackRange: Math.round(pickArr(petCfg.attackRangeByLv, 320)),
+        bulletSpeed: Number(petCfg.bulletSpeed) || 10.5,
+      };
+    }
+
+    initActivePets() {
+      this.activePets = [];
+      const petsRoot = (CFG && CFG.pets) || {};
+      if (petsRoot.enabled === false) return;
+      const list = Array.isArray(petsRoot.list) ? petsRoot.list : [];
+      const stPets = (this.saveState && this.saveState.pets) || { unlocked: [], levels: {}, equipped: [], equipSlots: 1 };
+      const eq = Array.isArray(stPets.equipped) ? stPets.equipped : [];
+      const slotCap = Math.max(1, Math.min(Number(petsRoot.maxEquipSlots) || 2, Number(stPets.equipSlots) || 1));
+      const followR = Number(petsRoot.followRadiusPx) || 64;
+
+      let slot = 0;
+      for (const id of eq) {
+        if (slot >= slotCap) break;
+        const cfg = list.find((p) => p.id === id);
+        if (!cfg) continue;
+        const lv = Math.max(1, Math.floor(Number((stPets.levels && stPets.levels[id]) || 1)));
+        const side = slot % 2 === 0 ? -1 : 1;
+        this.activePets.push({
+          id: cfg.id,
+          species: cfg.species || "pig",
+          role: cfg.role,
+          cfg,
+          lv,
+          slotIdx: slot,
+          x: this.px + side * followR,
+          y: this.py + 22,
+          vx: 0,
+          vy: 0,
+          faceLeft: side < 0,
+          bobPhase: slot * 1.9,
+          atkCd: 0.25 + slot * 0.15,
+          targetGem: null,
+          collectedCount: 0,
+          shotsFired: 0,
+          totalHealed: 0,
+        });
+        slot += 1;
+      }
+    }
+
+    updatePets(dtSec, dt60) {
+      if (!this.activePets || this.activePets.length === 0) return;
+      const petsRoot = (CFG && CFG.pets) || {};
+      if (petsRoot.enabled === false) return;
+      const followR = Number(petsRoot.followRadiusPx) || 64;
+      const followSpd = Number(petsRoot.followSpeed) || 6.6;
+
+      for (const pet of this.activePets) {
+        const stats = this.getPetEffectiveStats(pet.cfg, pet.lv);
+        if (!stats) continue;
+        pet.bobPhase += dtSec * (pet.species === "bee" ? 15.0 : pet.species === "bat" ? 11.5 : 8.5);
+
+        // 기본 추종 앵커 (좌/우 뒤편으로 통통 따라다님)
+        const side = pet.slotIdx % 2 === 0 ? -1 : 1;
+        let goalX = this.px + side * followR + Math.cos(this.elapsed * 2.2 + pet.slotIdx * 2.4) * 14;
+        let goalY = this.py + 20 + Math.sin(this.elapsed * 2.5 + pet.slotIdx * 1.7) * 12;
+        let moveSpd = followSpd;
+        pet.targetGem = null;
+
+        if (pet.role === "collector") {
+          // 1) 🐷 돼지 (수집 펫): 넓은 반경의 코인·보석·음식을 직접 잽싸게 주워옴!
+          let bestGem = null;
+          let bestD = stats.collectRadius;
+          for (const g of this.gems) {
+            if ((g.popTimer || 0) > 0) continue;
+            if (g.kind !== "coin" && g.kind !== "exp" && g.kind !== "medkit" && g.kind !== "magnet") continue;
+            const dFromHero = Math.hypot(g.x - this.px, g.y - this.py);
+            if (dFromHero > stats.collectRadius) continue;
+            const dFromPet = Math.hypot(g.x - pet.x, g.y - pet.y);
+            if (dFromPet < bestD) {
+              bestD = dFromPet;
+              bestGem = g;
+            }
+          }
+          if (bestGem) {
+            pet.targetGem = bestGem;
+            goalX = bestGem.x;
+            goalY = bestGem.y;
+            moveSpd = stats.collectSpeed;
+          }
+        }
+
+        const dx = goalX - pet.x;
+        const dy = goalY - pet.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4) {
+          const step = Math.min(dist, moveSpd * dt60);
+          pet.vx = (dx / dist) * step;
+          pet.vy = (dy / dist) * step;
+          pet.x += pet.vx;
+          pet.y += pet.vy;
+          if (Math.abs(pet.vx) > 0.25) pet.faceLeft = pet.vx < 0;
+        }
+        if (Math.hypot(pet.x - this.px, pet.y - this.py) > Math.max(480, stats.collectRadius + 150)) {
+          pet.x = this.px + side * followR;
+          pet.y = this.py + 20;
+        }
+
+        if (pet.role === "collector") {
+          for (let gi = this.gems.length - 1; gi >= 0; gi -= 1) {
+            const g = this.gems[gi];
+            if ((g.popTimer || 0) > 0) continue;
+            const gd = Math.hypot(g.x - pet.x, g.y - pet.y);
+            if (gd < stats.magnetPullRadius && (g.kind === "coin" || g.kind === "exp")) {
+              g.magnetPull = true;
+            }
+            if (gd < 34 && (g.kind === "coin" || g.kind === "exp" || g.kind === "medkit" || g.kind === "magnet")) {
+              if (g.kind === "coin") {
+                const bonusVal = Math.max(1, Math.round(g.val * (1 + stats.goldBonus)));
+                this.runGold += bonusVal;
+                SFX.gem();
+              } else if (g.kind === "exp") {
+                SFX.gem();
+                this.grantExp(g.val);
+              } else if (g.kind === "medkit") {
+                this.hp = Math.min(this.maxHp, this.hp + g.val);
+                SFX.heal();
+              } else if (g.kind === "magnet") {
+                SFX.levelUp();
+                this.gems.forEach((x) => { if (x.kind === "exp" || x.kind === "coin") x.magnetPull = true; });
+              }
+              pet.collectedCount += 1;
+              this.spawnHitSparks(pet.x, pet.y, 0, 2, pet.cfg.auraColor || "#f472b6", 8);
+              this.gems.splice(gi, 1);
+            }
+          }
+        } else if (pet.role === "vampire" || pet.role === "rapid") {
+          // 2) 🦇 박쥐 (흡혈 펫: 공격 + 명중 시 플레이어 체력 회복!) / 3) 🐝 벌 (연사 펫: 빠른 침 연사!)
+          pet.atkCd = Math.max(0, (pet.atkCd || 0) - dtSec);
+          if (pet.atkCd <= 0) {
+            let bestE = null;
+            let bestD = stats.attackRange;
+            for (const e of this.enemies) {
+              if (e.hp <= 0) continue;
+              const ed = Math.hypot(e.x - pet.x, e.y - pet.y);
+              if (ed < bestD) {
+                bestD = ed;
+                bestE = e;
+              }
+            }
+            if (bestE) {
+              const ang = Math.atan2(bestE.y - pet.y, bestE.x - pet.x);
+              pet.faceLeft = Math.cos(ang) < 0;
+              pet.atkCd = stats.attackInterval;
+              pet.shotsFired += 1;
+              const isVamp = pet.role === "vampire";
+              this.bullets.push({
+                kind: isVamp ? "pet_vamp" : "pet_sting",
+                x: pet.x,
+                y: pet.y - 6,
+                vx: Math.cos(ang) * stats.bulletSpeed,
+                vy: Math.sin(ang) * stats.bulletSpeed,
+                r: isVamp ? 7.5 : 5.5,
+                dmg: stats.damage,
+                healOnHit: isVamp ? stats.healOnHit : 0,
+                petRef: pet,
+                pierce: 0,
+                life: Math.max(0.65, stats.attackRange / Math.max(4, stats.bulletSpeed * 50)),
+                isPetBullet: true,
+              });
+              this.spawnHitSparks(pet.x, pet.y - 6, ang, 2, pet.cfg.bulletColor || (isVamp ? "#c084fc" : "#fde047"), 7.5);
+            }
+          }
+        }
+      }
     }
 
     triggerJuice(opts = {}) {
@@ -2955,6 +3169,9 @@
         }
       }
 
+      // 🐾 장착된 펫(수집 펫 / 전투 펫) AI 업데이트!
+      this.updatePets(dtSec, dt60);
+
       // 🔥 불꽃 질주 부츠 유물 화염 지뢰 업데이트!
       for (let i = this.flameMines.length - 1; i >= 0; i -= 1) {
         const fm = this.flameMines[i];
@@ -3370,6 +3587,17 @@
                 hit = true;
               } else {
                 this.damageEnemy(e, b.dmg, b.vx * 0.4, b.vy * 0.4, !!b.chill);
+                // 🦇 박쥐 흡혈 펫: 명중 시 플레이어 체력 소량 회복 (라이프스틸!)
+                if (b.healOnHit && b.healOnHit > 0 && this.hp > 0 && this.hp < this.maxHp) {
+                  const beforeHp = this.hp;
+                  this.hp = Math.min(this.maxHp, this.hp + b.healOnHit);
+                  const healed = Math.round(this.hp - beforeHp);
+                  if (healed > 0) {
+                    if (b.petRef) b.petRef.totalHealed = (b.petRef.totalHealed || 0) + healed;
+                    this.spawnHitSparks(this.px, this.py - 18, -Math.PI * 0.5, 2, "#86efac", 7.5);
+                    this.pushFloatText(this.px + (Math.random() - 0.5) * 18, this.py - 46, `+${healed}`, "#86efac", { life: 0.65 });
+                  }
+                }
                 if (b.pierce && b.pierce > 0) {
                   b.pierce -= 1;
                   if (!b.hitSet) b.hitSet = new Set();
@@ -4348,6 +4576,68 @@
         });
       }
 
+      // 8.5) 🐾 장착된 펫(동료) 2D 렌더링 (귀여운 통통 돼지·박쥐·벌 벡터 모델 + 오라 링 + 수집 빔!)
+      if (this.activePets && this.activePets.length > 0 && this.mode === "playing") {
+        for (const pet of this.activePets) {
+          const bob = Math.abs(Math.sin(pet.bobPhase || 0)) * 5;
+          const flap = Math.sin((pet.bobPhase || 0) * 1.4) * 5;
+          ctx.save();
+          if (pet.role === "collector" && pet.targetGem) {
+            ctx.strokeStyle = pet.cfg.auraColor || "#f472b6";
+            ctx.globalAlpha = 0.55;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(pet.x, pet.y - 6);
+            ctx.lineTo(pet.targetGem.x, pet.targetGem.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 1;
+          }
+          ctx.strokeStyle = pet.cfg.auraColor || "#f472b6";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(pet.x, pet.y + 9, 16, 7.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.translate(pet.x, pet.y - 6 - bob);
+          if (pet.faceLeft) ctx.scale(-1, 1);
+
+          if (pet.species === "pig") {
+            // 🐷 통통 핑크 아기 돼지
+            ctx.fillStyle = "#f9a8d4"; ctx.strokeStyle = "#be185d"; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(0, 0, 14, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(-9, -9, 4.5, 0, Math.PI * 2); ctx.arc(6, -9, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#fbcfe8";
+            ctx.beginPath(); ctx.ellipse(10, 2, 6, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#1e293b";
+            ctx.beginPath(); ctx.arc(4, -3, 2, 0, Math.PI * 2); ctx.arc(9, 1, 1.1, 0, Math.PI * 2); ctx.arc(12, 1, 1.1, 0, Math.PI * 2); ctx.fill();
+          } else if (pet.species === "bat") {
+            // 🦇 동글동글 귀여운 보라 아기 박쥐
+            ctx.fillStyle = "#9333ea"; ctx.strokeStyle = "#f5d0fe"; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.ellipse(-12, -2 + flap * 0.6, 9, 5, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(12, -2 - flap * 0.6, 9, 5, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#a855f7";
+            ctx.beginPath(); ctx.arc(0, 0, 11.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath(); ctx.arc(-4, -2, 2.6, 0, Math.PI * 2); ctx.arc(4, -2, 2.6, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath(); ctx.arc(-3.5, -2, 1.3, 0, Math.PI * 2); ctx.arc(4.5, -2, 1.3, 0, Math.PI * 2); ctx.fill();
+          } else {
+            // 🐝 통통 노랑-검정 아기 꿀벌
+            ctx.fillStyle = "rgba(224, 242, 254, 0.92)";
+            ctx.beginPath(); ctx.ellipse(-4, -11 + flap * 0.5, 7, 4.5, -0.4, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(4, -11 - flap * 0.5, 7, 4.5, 0.4, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#facc15"; ctx.strokeStyle = "#422006"; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(0, 0, 13, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(-5, -9, 3.5, 18); ctx.fillRect(1, -9, 3.5, 18);
+            ctx.beginPath(); ctx.arc(8, -2, 2, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
       // 9) 회전 무기(Orbit Weapon — 궤도 + 4날 빛나는 회전 블레이드/글로우/미니꼬룡이 + 잔상 꼬리!) / 탄환 / 번개
       const orbSt2d = this.getOrbitState();
       if (orbSt2d.active && this.mode === "playing") {
@@ -4415,7 +4705,7 @@
       }
       for (const b of this.bullets) {
         ctx.save();
-        ctx.fillStyle = b.kind === "ice" ? "#38bdf8" : b.kind === "donut" ? "#f472b6" : "#facc15";
+        ctx.fillStyle = b.kind === "ice" ? "#38bdf8" : b.kind === "donut" ? "#f472b6" : b.kind === "pet_vamp" ? "#c084fc" : b.kind === "pet_sting" ? "#fde047" : "#facc15";
         ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.stroke();
         ctx.restore();
