@@ -104,19 +104,35 @@
       maxDprLow: 1.25,
     },
 
-    // ===== 0-B. ★ 캐릭터 탑승 자세 · 탈것 스케일 · 폰 시인성 =====
+    // ===== 0-B. ★ 꼬룡이 라이더 · 캐릭터 탑승 · 둥글고 깔끔한 3D 탈것 마감 Config =====
     vehicle: {
-      overallScale: 1.10,           // 탈것 + 캐릭터 전체 스케일 (폰 화면에서 또렷하게!)
-      drawnPartScale: 1.26,         // 그린 바퀴/다리/스프링 3D 크기
+      defaultRacerId: "kkoryong",   // 기본 선택 캐릭터 ("kkoryong" | "gwiryeong" | "naryong" | "ttungryong")
+      riderViewMode: "cute_face",   // "cute_face" (꼬룡이 얼굴·표정 또렷 + 코너 측면 전환!) | "back" (뒷모습)
+      overallScale: 1.06,           // 탈것 + 캐릭터 전체 스케일 (전방 시야 방해 없이 또렷하게!)
+      drawnPartScale: 1.24,         // 그린 바퀴/다리/스프링 3D 크기
+      wheelTrackWidth: 1.50,        // 좌/우 차축 폭 (깔끔한 비율)
       seatOffsetX: 0.0,
-      seatOffsetY: 1.48,            // 쿠션 안장 속에 착! 앉은 자연스러운 높이
-      seatOffsetZ: -0.08,
-      driverScale: 3.18,            // 탑승 꼬룡이 크기 (폰에서도 표정·모습 또렷!)
-      driverOutlineEnabled: true,   // 배경(하늘/건물)과 분리되는 고대비 다크 외곽선 ON/OFF
-      driverOutlineScale: 1.09,
-      handlebarsEnabled: true,      // 앞쪽 조향 핸들바 + 등받이 쿠션 표시
+      seatOffsetY: 1.42,            // 푹신한 둥근 안장 속에 착! 앉은 자연스러운 높이
+      seatOffsetZ: -0.04,
+      driverScale: 2.86,            // 탑승 꼬룡이 크기 (전방 도로를 가리지 않으면서 표정·모습 또렷!)
+      driverOutlineEnabled: true,   // 배경과 깔끔히 분리되는 은은한 외곽선 ON/OFF
+      driverOutlineScale: 1.045,    // 슬림한 외곽선 두께 (흰 블롭·두꺼운 테두리 방지!)
+      driverOutlineOpacity: 0.56,
+      handlebarsEnabled: true,      // 앞쪽 둥근 조향 핸들바 표시
       leanEnabled: true,            // 코너/뒤뚱 시 꼬룡이 몸 기울임
-      maxLeanDeg: 22.0,
+      maxLeanDeg: 20.0,
+      // ★ 탈것 재질·둥근 마감 정돈 (그린 모양을 둥글고 부드러운 토이 재질로 깔끔하게!)
+      finish: {
+        chassisRoughness: 0.28,     // 매끈하고 귀여운 토이 광택 (0.15=유광 ~ 0.8=무광)
+        chassisMetalness: 0.10,
+        partRoughness: 0.24,        // 그린 3D 튜브 바퀴/다리 부드러운 광택
+        partMetalness: 0.12,
+        partTubeRadius: 0.19,       // 3D 튜브 굵기 (통통하고 귀엽게!)
+        strokeSmoothingPasses: 2,   // Chaikin 곡선 다듬기 횟수 (그린 형태 유지 + 삐뚤빼뚤 깔끔 정돈!)
+        glossyHubcaps: true,        // 중앙 동글 귀여운 허브캡 표시
+        headlightsEnabled: true,    // 앞범퍼 동글 헤드라이트 표시
+        spoilerEnabled: true,       // 뒤쪽 아기자기한 둥근 리어 윙 표시
+      },
     },
 
     // ===== 0-C. ★ 코믹 실패 (느리고 또렷하게 보이는 래그돌 데굴 + "벌떡!" 자동 복귀!) =====
@@ -407,17 +423,18 @@
       racerBumpRadius: 2.05,
     },
 
-    // ===== 4. ★ 몰입형 체이스 카메라 (눈앞에서 크게 + 앞 커브·아이템 박스·하노이 명소 시원하게!) =====
+    // ===== 4. ★ 전방 도로·커브 가시성 최우선 체이스 카메라 (거리/높이/각도/FOV Config 노출!) =====
     camera: {
-      followDistance: 7.4,          // 폰에서 탈것·꼬룡이·래그돌 낙상 또렷하고 크게!
-      height: 3.68,                 // 지상에 붙은 몰입감 + 하노이 건물·호수·앞 커브 한눈에!
-      lookAheadDist: 15.5,          // 앞 도로·커브·아이템 박스 충분히 보임
-      lookHeight: 2.18,
-      fov: 66,
-      driftDistAdd: 0.65,
+      followDistance: 9.4,          // 카트 뒤 거리 (기존 7.4 → 9.4: 몰입감 유지 + 앞 도로·커브 시원하게!)
+      height: 5.55,                 // 카메라 높이 (기존 3.68 → 5.55: 꼬룡이 머리 위로 앞 코스가 쭉 보임!)
+      lookAheadDist: 22.0,          // 전방 주시 거리 (다가오는 커브·아이템 박스·라이벌 미리 파악!)
+      lookHeight: 1.40,             // 주시 높이 (살짝 내려다보는 마리오카트 구도로 카트가 하단 1/3에 안착!)
+      pitchOffsetDeg: -2.0,         // 카메라 각도(피치) 미세 보정 (음수=앞 도로 더 넓게 / 양수=하늘 더 많이)
+      fov: 64,                      // 시야각 (왜곡 없이 전방 커브 또렷!)
+      driftDistAdd: 0.70,
       driftFovAdd: 3.5,
-      boostDistAdd: 1.25,
-      boostFovAdd: 7.5,
+      boostDistAdd: 1.30,
+      boostFovAdd: 7.0,
       followSmooth: 10.5,
       lookSmooth: 13.0,
       fovSmooth: 7.5,

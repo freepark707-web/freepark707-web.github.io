@@ -589,55 +589,87 @@
     return new THREE.CanvasTexture(c);
   }
 
-  // 그린 정규화 스트로크를 3D 튜브 바퀴/다리/스프링 메시로 변환!
-  function buildDrawnPartMesh(normalizedStrokes, colorHex, partScale = 1.26, castShadow = true) {
+  // Chaikin 곡선 다듬기: 플레이어가 그린 형태는 그대로 살리면서 삐뚤빼뚤 떨림만 둥글고 깔끔하게 정돈!
+  function smoothStrokeChaikin(pts, passes = 2) {
+    if (!Array.isArray(pts) || pts.length < 3 || passes <= 0) return pts || [];
+    const closed = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.24;
+    let cur = pts;
+    for (let k = 0; k < passes; k += 1) {
+      const next = [];
+      if (!closed) next.push(cur[0]);
+      const last = closed ? cur.length : cur.length - 1;
+      for (let i = 0; i < last; i += 1) {
+        const a = cur[i];
+        const b = cur[(i + 1) % cur.length];
+        if (!closed && i === cur.length - 1) break;
+        next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+        next.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+      }
+      if (!closed) next.push(cur[cur.length - 1]);
+      else if (next.length > 1) next.push({ ...next[0] });
+      cur = next;
+    }
+    return cur;
+  }
+
+  // 그린 정규화 스트로크를 둥글고 부드러운 토이 재질 3D 튜브 바퀴/다리/스프링으로 깔끔 정돈!
+  function buildDrawnPartMesh(normalizedStrokes, colorHex, partScale = 1.24, castShadow = true, finishCfg = {}) {
     const group = new THREE.Group();
+    const tubeR = Math.max(0.11, Math.min(0.28, Number(finishCfg.partTubeRadius) || 0.19));
+    const smoothPasses = typeof finishCfg.strokeSmoothingPasses === "number" ? Math.max(0, Math.min(3, finishCfg.strokeSmoothingPasses)) : 2;
     const mat = new THREE.MeshStandardMaterial({
       color: colorHex || "#0ea5e9",
       emissive: colorHex || "#0ea5e9",
-      emissiveIntensity: 0.16,
-      roughness: 0.34,
-      metalness: 0.14,
+      emissiveIntensity: 0.14,
+      roughness: typeof finishCfg.partRoughness === "number" ? finishCfg.partRoughness : 0.24,
+      metalness: typeof finishCfg.partMetalness === "number" ? finishCfg.partMetalness : 0.12,
     });
-    const jointMat = new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.25, metalness: 0.35 });
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.44, 12), jointMat);
-    hub.rotation.z = Math.PI * 0.5;
-    hub.castShadow = castShadow;
-    group.add(hub);
+
+    // 중앙 동글 귀여운 광택 허브캡 + 흰색 림 장식
+    if (finishCfg.glossyHubcaps !== false) {
+      const hubMat = new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.22, metalness: 0.30 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.25, metalness: 0.12 });
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.44, 16), hubMat);
+      hub.rotation.z = Math.PI * 0.5;
+      hub.castShadow = castShadow;
+      const hubCap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), rimMat);
+      hubCap.scale.set(0.55, 1, 1);
+      const hubCapL = hubCap.clone(); hubCapL.position.x = -0.22;
+      const hubCapR = hubCap.clone(); hubCapR.position.x = 0.22;
+      group.add(hub, hubCapL, hubCapR);
+    }
 
     const strokes = Array.isArray(normalizedStrokes) && normalizedStrokes.length
       ? normalizedStrokes
       : [[{ x: -1, y: 0 }, { x: 1, y: 0 }]];
-    const segGeo = new THREE.CylinderGeometry(0.16, 0.16, 1.0, 8);
-    const dotGeo = new THREE.SphereGeometry(0.17, 8, 6);
-    const upVec = new THREE.Vector3(0, 1, 0);
+    const capGeo = new THREE.SphereGeometry(tubeR * 1.04, 12, 10);
 
-    for (const stroke of strokes) {
-      if (!stroke || stroke.length < 2) continue;
-      for (let i = 0; i < stroke.length; i += 1) {
-        const p = stroke[i];
-        const pz = p.x * partScale;
-        const py = -p.y * partScale;
-        if (i === 0 || i === stroke.length - 1 || i % 3 === 0) {
-          const cap = new THREE.Mesh(dotGeo, mat);
-          cap.position.set(0, py, pz);
-          cap.castShadow = castShadow;
-          group.add(cap);
+    for (const rawStroke of strokes) {
+      if (!rawStroke || rawStroke.length < 2) continue;
+      const smoothed = smoothStrokeChaikin(rawStroke, smoothPasses);
+      const pts3 = [];
+      for (const p of smoothed) {
+        const v = new THREE.Vector3(0, -p.y * partScale, p.x * partScale);
+        if (!pts3.length || pts3[pts3.length - 1].distanceTo(v) > 0.03) {
+          pts3.push(v);
         }
-        if (i > 0) {
-          const prev = stroke[i - 1];
-          const p1 = new THREE.Vector3(0, -prev.y * partScale, prev.x * partScale);
-          const p2 = new THREE.Vector3(0, py, pz);
-          const dir = new THREE.Vector3().subVectors(p2, p1);
-          const len = dir.length();
-          if (len < 0.02) continue;
-          const seg = new THREE.Mesh(segGeo, mat);
-          seg.position.copy(p1).addScaledVector(dir, 0.5);
-          seg.scale.set(1, len, 1);
-          seg.quaternion.setFromUnitVectors(upVec, dir.clone().normalize());
-          seg.castShadow = castShadow;
-          group.add(seg);
-        }
+      }
+      if (pts3.length < 2) continue;
+      const isClosed = pts3.length >= 6 && pts3[0].distanceTo(pts3[pts3.length - 1]) < 0.28 * partScale;
+      if (isClosed) pts3.pop();
+
+      if (THREE.CatmullRomCurve3 && THREE.TubeGeometry && pts3.length >= 2) {
+        const curve = new THREE.CatmullRomCurve3(pts3, isClosed, "centripetal", 0.5);
+        const segs = Math.max(14, Math.min(44, pts3.length * 2));
+        const tubeGeo = new THREE.TubeGeometry(curve, segs, tubeR, 10, isClosed);
+        const tubeMesh = new THREE.Mesh(tubeGeo, mat);
+        tubeMesh.castShadow = castShadow;
+        group.add(tubeMesh);
+      }
+      if (!isClosed) {
+        const cStart = new THREE.Mesh(capGeo, mat); cStart.position.copy(pts3[0]); cStart.castShadow = castShadow;
+        const cEnd = new THREE.Mesh(capGeo, mat); cEnd.position.copy(pts3[pts3.length - 1]); cEnd.castShadow = castShadow;
+        group.add(cStart, cEnd);
       }
     }
     return group;
@@ -793,10 +825,30 @@
         const loadKey = (k, path) => {
           if (!path) return;
           const tex = loader.load(path);
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
           this.textures[k] = tex;
         };
         loadKey(`front_${r.id}`, r.imagePath);
         loadKey(`back_${r.id}`, r.backImagePath || r.imagePath);
+        if (r.sideImagePath) {
+          const sideLeft = new THREE.Texture();
+          sideLeft.minFilter = THREE.LinearFilter;
+          sideLeft.magFilter = THREE.LinearFilter;
+          sideLeft.wrapS = THREE.RepeatWrapping;
+          sideLeft.wrapT = THREE.ClampToEdgeWrapping;
+          sideLeft.repeat.set(-1, 1);
+          sideLeft.offset.set(1, 0);
+          this.textures[`side_l_${r.id}`] = sideLeft;
+
+          const sideRight = loader.load(r.sideImagePath, (loaded) => {
+            sideLeft.image = loaded.image;
+            sideLeft.needsUpdate = true;
+          });
+          sideRight.minFilter = THREE.LinearFilter;
+          sideRight.magFilter = THREE.LinearFilter;
+          this.textures[`side_r_${r.id}`] = sideRight;
+        }
       }
     }
 
@@ -1537,8 +1589,10 @@
       }
 
       const vCfg = this.cfg.vehicle || {};
-      const overallScale = Number(vCfg.overallScale) || 1.10;
-      const partScale = Number(vCfg.drawnPartScale) || 1.26;
+      const fin = vCfg.finish || {};
+      const overallScale = Number(vCfg.overallScale) || 1.06;
+      const partScale = Number(vCfg.drawnPartScale) || 1.24;
+      const trackHalf = Number(vCfg.wheelTrackWidth) || 1.50;
       const castSh = this.shadowsActive;
 
       const root = new THREE.Group();
@@ -1546,89 +1600,136 @@
 
       // 지면 소프트 그림자 (실시간 그림자 OFF 시에도 접지감 유지!)
       const sh = new THREE.Mesh(
-        new THREE.PlaneGeometry(4.8, 4.8),
+        new THREE.PlaneGeometry(4.6, 4.6),
         new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, opacity: 0.72, depthWrite: false })
       );
       sh.rotation.x = -Math.PI * 0.5;
       sh.position.y = 0.08;
       root.add(sh);
 
-      // 탈것 본체 + 그린 바퀴/다리 그룹
+      // 탈것 본체 + 둥글고 귀여운 토이 카트 섀시 + 그린 바퀴/다리 그룹
       const bodyGroup = new THREE.Group();
       root.add(bodyGroup);
 
-      const mainMat = new THREE.MeshStandardMaterial({ color: racer.racerCfg.chassisColor || "#22c55e", roughness: 0.35, metalness: 0.16 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: racer.racerCfg.trimColor || "#facc15", roughness: 0.28, metalness: 0.28 });
-      const darkMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.52, metalness: 0.35 });
+      const cRough = typeof fin.chassisRoughness === "number" ? fin.chassisRoughness : 0.28;
+      const cMetal = typeof fin.chassisMetalness === "number" ? fin.chassisMetalness : 0.10;
+      const mainMat = new THREE.MeshStandardMaterial({ color: racer.racerCfg.chassisColor || "#22c55e", roughness: cRough, metalness: cMetal });
+      const trimMat = new THREE.MeshStandardMaterial({ color: racer.racerCfg.trimColor || "#facc15", roughness: Math.max(0.18, cRough - 0.04), metalness: cMetal + 0.12 });
+      const creamMat = new THREE.MeshStandardMaterial({ color: "#fffbeb", roughness: 0.34, metalness: 0.04 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.45, metalness: 0.35 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: "#e2e8f0", roughness: 0.18, metalness: 0.72 });
 
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.56, 2.88), mainMat);
-      deck.position.set(0, 1.25, 0); deck.castShadow = castSh;
-      const frontNose = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.44, 0.94), trimMat);
-      frontNose.position.set(0, 1.22, 1.64); frontNose.castShadow = castSh;
-      const seatPad = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 1.04, 0.30, 14), new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.52 }));
-      seatPad.position.set(0, 1.56, -0.10);
-      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.78, 0.26), darkMat);
-      seatBack.position.set(0, 1.92, -0.92);
-      seatBack.rotation.x = -0.22;
-      bodyGroup.add(deck, frontNose, seatPad, seatBack);
+      // 둥글고 귀여운 캡슐형 토이 카트 본체 (각진 박스 제거!)
+      const hullCore = new THREE.Mesh(new THREE.SphereGeometry(1.18, 18, 12), mainMat);
+      hullCore.scale.set(0.95, 0.38, 1.48);
+      hullCore.position.set(0, 1.18, 0.08);
+      hullCore.castShadow = castSh;
 
+      // 매끄러운 하단 섀시 림 & 앞 범퍼
+      const sidePodL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 2.05, 12), trimMat);
+      sidePodL.rotation.x = Math.PI * 0.5; sidePodL.position.set(-1.02, 1.06, 0.05); sidePodL.castShadow = castSh;
+      const sidePodR = sidePodL.clone(); sidePodR.position.x = 1.02;
+
+      const frontBumper = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.72, 12), creamMat);
+      frontBumper.rotation.z = Math.PI * 0.5; frontBumper.position.set(0, 1.04, 1.74);
+
+      // 푹신한 둥근 쿠션 안장 + 낮고 귀여운 등받이 (꼬룡이 몸통·얼굴을 절대 가리지 않음!)
+      const seatPad = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.94, 0.26, 16), new THREE.MeshStandardMaterial({ color: "#fef08a", roughness: 0.48 }));
+      seatPad.position.set(0, 1.48, -0.06);
+      const seatBack = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.36, 14, 1, false, Math.PI * 0.65, Math.PI * 0.70), creamMat);
+      seatBack.position.set(0, 1.64, -0.22);
+
+      // 귀여운 트윈 크롬 배기관
+      const pipeGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.68, 10);
+      const pipeL = new THREE.Mesh(pipeGeo, chromeMat);
+      pipeL.rotation.x = Math.PI * 0.42; pipeL.position.set(-0.44, 1.18, -1.68);
+      const pipeR = pipeL.clone(); pipeR.position.x = 0.44;
+      bodyGroup.add(hullCore, sidePodL, sidePodR, frontBumper, seatPad, seatBack, pipeL, pipeR);
+
+      // 앞범퍼 동글 귀여운 헤드라이트
+      if (fin.headlightsEnabled !== false) {
+        const hlMat = new THREE.MeshStandardMaterial({ color: "#fef9c3", emissive: "#fde047", emissiveIntensity: 0.75, roughness: 0.15 });
+        const hlGeo = new THREE.SphereGeometry(0.22, 10, 8);
+        const hlL = new THREE.Mesh(hlGeo, hlMat); hlL.position.set(-0.56, 1.24, 1.62);
+        const hlR = hlL.clone(); hlR.position.x = 0.56;
+        bodyGroup.add(hlL, hlR);
+      }
+
+      // 뒤쪽 아기자기한 둥근 리어 스포일러 (낮게 배치해 꼬룡이·전방 시야 방해 0%)
+      if (fin.spoilerEnabled !== false) {
+        const stGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.56, 8);
+        const stL = new THREE.Mesh(stGeo, darkMat); stL.position.set(-0.55, 1.48, -1.36); stL.rotation.x = -0.28;
+        const stR = stL.clone(); stR.position.x = 0.55;
+        const wing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.66, 12), trimMat);
+        wing.rotation.z = Math.PI * 0.5;
+        wing.scale.set(1.0, 1.0, 1.65);
+        wing.position.set(0, 1.72, -1.48);
+        bodyGroup.add(stL, stR, wing);
+      }
+
+      // 앞쪽 둥근 조향 핸들바
       const handlePivot = new THREE.Group();
-      handlePivot.position.set(0, 1.62, 0.92);
+      handlePivot.position.set(0, 1.54, 0.96);
       if (vCfg.handlebarsEnabled !== false) {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.95, 8), darkMat);
-        stem.position.set(0, 0.38, -0.05);
-        stem.rotation.x = -0.35;
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.55, 8), new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.25, metalness: 0.45 }));
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.84, 10), chromeMat);
+        stem.position.set(0, 0.34, -0.05);
+        stem.rotation.x = -0.34;
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1.46, 10), chromeMat);
         bar.rotation.z = Math.PI * 0.5;
-        bar.position.set(0, 0.80, -0.24);
-        const gripL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.34, 8), trimMat);
-        gripL.rotation.z = Math.PI * 0.5; gripL.position.set(-0.78, 0.80, -0.24);
-        const gripR = gripL.clone(); gripR.position.x = 0.78;
+        bar.position.set(0, 0.72, -0.22);
+        const gripL = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), trimMat);
+        gripL.scale.set(1.4, 0.95, 0.95); gripL.position.set(-0.74, 0.72, -0.22);
+        const gripR = gripL.clone(); gripR.position.x = 0.74;
         handlePivot.add(stem, bar, gripL, gripR);
       }
       bodyGroup.add(handlePivot);
 
       const shapeColor = (racer.shapeCfg && racer.shapeCfg.color) || racer.racerCfg.strokeColor || "#0ea5e9";
-      const axleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3.25, 8), darkMat);
+      const axleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, trackHalf * 2 + 0.1, 10), chromeMat);
       axleBar.rotation.z = Math.PI * 0.5;
-      axleBar.position.set(0, 1.10, 0);
+      axleBar.position.set(0, 1.08, 0);
       bodyGroup.add(axleBar);
 
-      const wheelGroupL = buildDrawnPartMesh(racer.normalizedStrokes, shapeColor, partScale, castSh);
-      wheelGroupL.position.set(-1.62, 1.10, 0);
-      const wheelGroupR = buildDrawnPartMesh(racer.normalizedStrokes, shapeColor, partScale, castSh);
-      wheelGroupR.position.set(1.62, 1.10, 0);
+      const wheelGroupL = buildDrawnPartMesh(racer.normalizedStrokes, shapeColor, partScale, castSh, fin);
+      wheelGroupL.position.set(-trackHalf, 1.08, 0);
+      const wheelGroupR = buildDrawnPartMesh(racer.normalizedStrokes, shapeColor, partScale, castSh, fin);
+      wheelGroupR.position.set(trackHalf, 1.08, 0);
       bodyGroup.add(wheelGroupL, wheelGroupR);
 
       const flameMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(0.70, 2.8, 8),
+        new THREE.ConeGeometry(0.62, 2.4, 10),
         new THREE.MeshBasicMaterial({ color: "#fb923c", transparent: true, opacity: 0.92 })
       );
       flameMesh.rotation.x = -Math.PI * 0.5;
-      flameMesh.position.set(0, 1.28, -2.55);
+      flameMesh.position.set(0, 1.18, -2.55);
       flameMesh.visible = false;
       bodyGroup.add(flameMesh);
 
-      // ★ 독립 래그돌/탑승 드라이버 그룹
+      // ★ 독립 래그돌/탑승 꼬룡이 라이더 그룹 (kkoryong_survival 원본 에셋 · toneMapped:false로 선명한 원색 유지!)
       const driverGroup = new THREE.Group();
       root.add(driverGroup);
 
-      const drvTex = this.textures[`back_${racer.id}`] || this.textures[`front_${racer.id}`];
-      const drvScale = Number(vCfg.driverScale) || 3.18;
-      const outScale = Number(vCfg.driverOutlineScale) || 1.09;
+      const viewMode = vCfg.riderViewMode || "cute_face";
+      const drvTex = viewMode === "back"
+        ? (this.textures[`back_${racer.id}`] || this.textures[`front_${racer.id}`])
+        : (this.textures[`front_${racer.id}`] || this.textures[`back_${racer.id}`]);
+      const drvScale = Number(vCfg.driverScale) || 2.86;
+      const outScale = Number(vCfg.driverOutlineScale) || 1.045;
+      const outOp = typeof vCfg.driverOutlineOpacity === "number" ? vCfg.driverOutlineOpacity : 0.56;
 
       const drvOutMat = new THREE.SpriteMaterial({
         map: drvTex || null,
-        color: "#090d16",
+        color: "#0f172a",
         transparent: true,
-        opacity: 0.84,
+        opacity: outOp,
         alphaTest: 0.08,
         depthWrite: false,
+        toneMapped: false,
       });
       const drvOutlineSprite = new THREE.Sprite(drvOutMat);
       drvOutlineSprite.center.set(0.5, 0.14);
-      drvOutlineSprite.scale.set(drvScale * outScale, drvScale * 1.06 * outScale, 1);
-      drvOutlineSprite.position.set(0, -drvScale * (outScale - 1) * 0.36, 0);
+      drvOutlineSprite.scale.set(drvScale * outScale, drvScale * 1.05 * outScale, 1);
+      drvOutlineSprite.position.set(0, -drvScale * (outScale - 1) * 0.34, 0);
       drvOutlineSprite.renderOrder = 8;
       drvOutlineSprite.visible = vCfg.driverOutlineEnabled !== false;
       driverGroup.add(drvOutlineSprite);
@@ -1637,10 +1738,11 @@
         map: drvTex || null,
         transparent: true,
         alphaTest: 0.08,
+        toneMapped: false,
       });
       const drvSprite = new THREE.Sprite(drvMat);
       drvSprite.center.set(0.5, 0.14);
-      drvSprite.scale.set(drvScale, drvScale * 1.06, 1);
+      drvSprite.scale.set(drvScale, drvScale * 1.05, 1);
       drvSprite.renderOrder = 9;
       driverGroup.add(drvSprite);
 
@@ -1764,10 +1866,11 @@
       }
 
       const seatX = Number(vCfg.seatOffsetX) || 0;
-      const seatY = Number(vCfg.seatOffsetY) || 1.48;
-      const seatZ = Number(vCfg.seatOffsetZ) || -0.08;
-      const drvS = Number(vCfg.driverScale) || 3.18;
-      const oS = Number(vCfg.driverOutlineScale) || 1.09;
+      const seatY = Number(vCfg.seatOffsetY) || 1.42;
+      const seatZ = Number(vCfg.seatOffsetZ) || -0.04;
+      const drvS = Number(vCfg.driverScale) || 2.86;
+      const oS = Number(vCfg.driverOutlineScale) || 1.045;
+      const riderViewMode = vCfg.riderViewMode || "cute_face";
 
       for (const r of engine.racers) {
         const rig = this.ensureRacerRig(r);
@@ -1831,10 +1934,23 @@
           rig.wheelGroupR.scale.set(1, 1, 1);
         }
 
-        // ★ 꼬룡이 탑승 vs 느리고 과장된 래그돌 데굴 vs 2단계 "영차!→벌떡!" 재탑승!
+        // ★ 꼬룡이 라이더 스프라이트 선택 (기본 cute_face: 활짝 웃는 꼬룡이 정면 + 코너 좌/우 측면 표정 전환!)
         const frontTex = this.textures[`front_${r.id}`] || this.textures[`back_${r.id}`];
         const backTex = this.textures[`back_${r.id}`] || frontTex;
-        const desiredTex = (r.fallState === "falling") ? frontTex : backTex;
+        const sideLTex = this.textures[`side_l_${r.id}`] || frontTex;
+        const sideRTex = this.textures[`side_r_${r.id}`] || frontTex;
+        let desiredTex = frontTex;
+        if (r.fallState === "falling") {
+          desiredTex = frontTex;
+        } else if (riderViewMode === "back") {
+          desiredTex = backTex;
+        } else if (r.steerValue > 0.45 && sideLTex && sideLTex.image) {
+          desiredTex = sideLTex;
+        } else if (r.steerValue < -0.45 && sideRTex && sideRTex.image) {
+          desiredTex = sideRTex;
+        } else {
+          desiredTex = frontTex;
+        }
         if (desiredTex && rig.drvMat.map !== desiredTex) {
           rig.drvMat.map = desiredTex; rig.drvMat.needsUpdate = true;
           rig.drvOutMat.map = desiredTex; rig.drvOutMat.needsUpdate = true;
@@ -1962,20 +2078,23 @@
         const camCfg = this.cfg.camera || {};
         const boostOn = pl.boostTimer > 0 || pl.chaosSurgeTimer > 0;
         const driftOn = !!pl.drifting;
-        const fallZoomBack = (pl.fallState === "falling" || pl.fallState === "climbing") ? 1.15 : 0;
-        const dist = (camCfg.followDistance || 7.4)
-          + (boostOn ? (camCfg.boostDistAdd || 1.25) : 0)
-          + (driftOn ? (camCfg.driftDistAdd || 0.65) : 0)
+        const fallZoomBack = (pl.fallState === "falling" || pl.fallState === "climbing") ? 1.05 : 0;
+        const dist = (camCfg.followDistance || 9.4)
+          + (boostOn ? (camCfg.boostDistAdd || 1.30) : 0)
+          + (driftOn ? (camCfg.driftDistAdd || 0.70) : 0)
           + fallZoomBack;
-        const h = (camCfg.height || 3.68) + (fallZoomBack * 0.35);
+        const h = (camCfg.height || 5.55) + (fallZoomBack * 0.30);
         const fx = Math.sin(pl.yaw);
         const fz = Math.cos(pl.yaw);
         const tx = pl.x - fx * dist;
-        const ty = h + Math.max(0, pl.hopY) * 0.20;
+        const ty = h + Math.max(0, pl.hopY) * 0.16;
         const tz = pl.z - fz * dist;
-        const lx = pl.x + fx * (camCfg.lookAheadDist || 15.5);
-        const ly = camCfg.lookHeight || 2.18;
-        const lz = pl.z + fz * (camCfg.lookAheadDist || 15.5);
+        const lookDist = Number(camCfg.lookAheadDist) || 22.0;
+        const pitchRad = ((Number(camCfg.pitchOffsetDeg) || 0) * Math.PI) / 180;
+        const pitchY = Math.tan(pitchRad) * (dist + lookDist);
+        const lx = pl.x + fx * lookDist;
+        const ly = (typeof camCfg.lookHeight === "number" ? camCfg.lookHeight : 1.40) + pitchY;
+        const lz = pl.z + fz * lookDist;
 
         if (!this.camInit) {
           this.camPos.set(tx, ty, tz);
@@ -1992,8 +2111,8 @@
         this.camera.position.copy(this.camPos);
         this.camera.lookAt(this.camLook);
 
-        const targetFov = (camCfg.fov || 66)
-          + (boostOn ? (camCfg.boostFovAdd || 7.5) : 0)
+        const targetFov = (camCfg.fov || 64)
+          + (boostOn ? (camCfg.boostFovAdd || 7.0) : 0)
           + (driftOn ? (camCfg.driftFovAdd || 3.5) : 0);
         if (Math.abs(this.camera.fov - targetFov) > 0.1) {
           this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-(camCfg.fovSmooth || 7.5) * dtSec));

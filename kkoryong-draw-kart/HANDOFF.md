@@ -1,8 +1,21 @@
 # 🏁 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 인수인계 문서 (`HANDOFF.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 상태: **V3 완료 (조작 튜닝 + 프리미엄 하노이 그래픽 업그레이드 + 저사양 토글 · 미커밋)**
-> 사전 백업: `_backups\pre_v3_tuning_graphics_20261221`
+> 상태: **V4 완료 (전방 도로 가시성 카메라 + 꼬룡이 라이더 원색·표정 선명화 + 둥글고 부드러운 토이 3D 탈것 마감 · 미커밋)**
+> 사전 백업: `_backups\pre_v4_cam_rider_vehicle_20261221`
+
+---
+
+## 0-A. V4 카메라 + 꼬룡이 라이더 + 둥근 3D 탈것 업그레이드 (`2026-12-21`)
+1. **앞 도로·커브가 시원하게 보이는 카메라 (`config.camera`)**:
+   - `followDistance: 7.4 → 9.4`, `height: 3.68 → 5.55`, `lookAheadDist: 15.5 → 22.0`, `lookHeight: 2.18 → 1.40`, `pitchOffsetDeg: -2.0`, `fov: 64`.
+   - 꼬룡이 머리가 앞 도로를 가리지 않고 카트가 화면 하단 1/3에 안착하며 다가오는 코너·아이템 박스·라이벌이 한눈에 보임.
+2. **라이더 꼬룡이 선명화 (흰 블롭 현상 해결 · `config.vehicle`)**:
+   - `kkoryong_survival/assets/kkoryong/*.png` 12종 최신 복사 + `drvMat`/`drvOutMat`에 `toneMapped: false` 적용해 ACES 톤매핑 물빠짐 제거.
+   - `riderViewMode: "cute_face"` 기본 적용(활짝 웃는 꼬룡이 정면 + 코너 조향 시 좌/우 측면 표정 자동 전환) + 슬림 외곽선(`1.045`, `0.56`) + 낮고 둥근 등받이.
+3. **둥글고 귀여운 3D 탈것 & 그린 곡선 정돈 (`config.vehicle.finish`)**:
+   - 캡슐형 둥근 토이 카트 섀시 + 둥근 앞범퍼·동글 헤드라이트·낮은 둥근 스포일러·트윈 크롬 배기관·글로시 허브캡.
+   - 플레이어가 그린 스트로크에 Chaikin 곡선 다듬기(`strokeSmoothingPasses: 2`) + `CatmullRomCurve3` + `TubeGeometry` 적용해 그린 형태를 살리면서도 둥글고 깔끔하게 정돈.
 
 ---
 

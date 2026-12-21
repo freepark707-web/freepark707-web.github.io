@@ -68,7 +68,7 @@
 
     _loadPrefs() {
       const defaults = {
-        selectedRacerId: "kkoryong",
+        selectedRacerId: (this.cfg.vehicle && this.cfg.vehicle.defaultRacerId) || "kkoryong",
         aiDifficulty: (this.cfg.race && this.cfg.race.aiDifficulty) || "easy",
         envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
         lowSpecMode: !!(this.cfg.graphics && this.cfg.graphics.lowSpecMode),
