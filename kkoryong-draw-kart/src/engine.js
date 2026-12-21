@@ -2,10 +2,9 @@
   "use strict";
 
   /**
-   * 🏁 꼬룡이 그림레이스 엔진 (Kkoryong Draw Kart Engine)
-   * - 자동 전진 (액셀 없음!) + 좌/우 조향 + 아이템 + 선택 드리프트
-   * - 벽 없는 포용적 코스: 코스 이탈 시 하드 크래시/정지 0%, 부드러운 감속 + 자연 복귀
-   * - 그린 모양 성격(바퀴/다리/스프링/별/네모/세모/카오스)에 따른 웃긴 뒤뚱/통통/꽈당 물리!
+   * 🏁 꼬룡이 그림레이스 엔진 V2 (하노이 벽 없는 포용 코스 + 래그돌 떨어짐 & 자동 기어올라 복귀!)
+   * - ★ Forgiving 원칙: 뒤집히거나 크게 부딪혀도 게임오버 ❌!
+   *   꼬룡이가 귀엽게 데굴 떨어졌다가("어어어~ 우당탕!") → 스스로 기어올라 재탑승("영차! 뿅!")하며 계속 레이스!
    */
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -31,13 +30,12 @@
       this.selectedRacerId = "kkoryong";
       this.aiDifficulty = this.cfg.race.aiDifficulty || "normal";
 
-      // 플레이어가 그린 1회 탈것 데이터 (레이스 전 1회 완성 → 경기 중 고정!)
       const defaultPreset = window.DRAW_CLASSIFIER.getPresetDrawing("wheel");
       this.playerDrawing = {
         shapeId: defaultPreset.analysis.shapeId,
         quality: defaultPreset.analysis.quality,
         normalizedStrokes: defaultPreset.analysis.normalizedStrokes,
-        signature: `init_wheel`,
+        signature: "init_wheel",
       };
 
       this.racers = [];
@@ -50,9 +48,7 @@
       this.aiGlobalItemCd = 0;
       this.calloutText = "";
       this.calloutTimer = 0;
-      this.inkTimer = 0;
 
-      // 입력 상태 (자동 전진이라 액셀 입력 없음!)
       this.input = { left: false, right: false, drift: false };
       this._lastAt = performance.now();
       this._hudAccum = 0;
@@ -61,6 +57,13 @@
       this._setupPreviewRacers();
       this._loop = this._loop.bind(this);
       this._rafId = requestAnimationFrame(this._loop);
+    }
+
+    setEnvironmentPreset(presetId) {
+      if (!this.cfg.environment) this.cfg.environment = {};
+      this.cfg.environment.preset = presetId === "meadow_rainbow" ? "meadow_rainbow" : "hanoi_hoan_kiem";
+      this.renderer3d.rebuildEnvironment();
+      this._emitHud();
     }
 
     setSelectedRacer(id) {
@@ -114,7 +117,6 @@
         normalizedStrokes: drawingData.normalizedStrokes,
         drawSignature: drawingData.signature,
 
-        // 위치/속도
         x: sp.x + sp.rx * latOffset,
         z: sp.z + sp.rz * latOffset,
         yaw: sp.yaw,
@@ -124,27 +126,42 @@
         visualSlipYaw: 0,
         wheelSpin: 0,
 
-        // 뒤뚱 & 통통 & 꽈당 상태
+        // 뒤뚱 & 통통 & 코믹 래그돌 떨어짐/기어올라 복귀 상태!
         wobblePhase: gridIdx * 1.4,
         wobbleRoll: 0,
         wobblePitch: 0,
         hopY: 0,
-        tumbleTimer: 0,
-        tumbleMax: 0.72,
-        tumbleDir: 1,
-        tumbleCd: 2.5 + gridIdx * 0.7,
+        fallState: "riding", // "riding" | "falling" | "climbing"
+        fallTimer: 0,
+        fallMax: 0.78,
+        fallDir: 1,
+        climbTimer: 0,
+        climbMax: 0.54,
+        climbStartX: 0,
+        climbStartY: 0.3,
+        climbStartZ: 0,
+        ragOffX: 0,
+        ragOffY: 1.5,
+        ragOffZ: 0,
+        ragVx: 0,
+        ragVy: 0,
+        ragVz: 0,
+        ragRotZ: 0,
+        ragRotVel: 0,
+        fallCd: 2.5 + gridIdx * 0.7,
+        dizzyTimer: 0,
+        panicTimer: 0,
+        panicCd: 0,
         chaosSurgeTimer: 0,
         chaosSurgeCd: 3.5 + gridIdx * 1.1,
         tumbleCount: 0,
 
-        // 선택 드리프트 상태
         drifting: false,
         driftDir: 0,
         driftGauge: 0,
         driftHopY: 0,
         driftHopVel: 0,
 
-        // 부스트 & 아이템 상태
         boostTimer: 0,
         boostAddSpeed: 0,
         shieldTimer: 0,
@@ -158,7 +175,6 @@
         aiTargetLat: latOffset,
         aiLatChangeCd: 1.8 + Math.random() * 1.8,
 
-        // 트랙 진행/랩/순위
         trackIdx: 0,
         trackT: sp.t,
         lastT: sp.t,
@@ -184,7 +200,6 @@
       this.player = pl;
 
       others.forEach((rc, idx) => {
-        // AI 3마리가 서로 다른 재미있는 모양을 타도록 분배!
         const candidatePool = aiPool.filter((s) => s !== pl.shapeId);
         const shapeId = candidatePool[(idx * 2 + Math.floor(Math.random() * 2)) % candidatePool.length] || aiPool[idx % aiPool.length];
         const preset = window.DRAW_CLASSIFIER.getPresetDrawing(shapeId);
@@ -235,10 +250,52 @@
       return this._activateItem(this.player);
     }
 
+    // 🤪 코믹 래그돌 떨어짐 트리거 (뒤집힘 / 큰 충돌 시 — 게임오버 절대 금지, 곧바로 기어올라 재탑승!)
+    triggerRagdollFall(racer, reason = "", forceBypassCd = false) {
+      const cCfg = this.cfg.comedy || {};
+      if (cCfg.enabled === false || racer.finished) return false;
+      if (racer.fallState !== "riding") return false;
+      if (!forceBypassCd && racer.fallCd > 0) return false;
+
+      const fallDur = Math.max(0.45, Number(cCfg.fallDurationSec) || 0.78);
+      const str = Number(cCfg.ragdollStrength) || 1.0;
+      const dir = Math.random() < 0.5 ? 1 : -1;
+
+      racer.fallState = "falling";
+      racer.fallTimer = fallDur;
+      racer.fallMax = fallDur;
+      racer.fallDir = dir;
+      racer.fallCd = Number(cCfg.cooldownSec) || 5.2;
+      racer.tumbleCount += 1;
+      racer.dizzyTimer = Math.max(racer.dizzyTimer, fallDur + (Number(cCfg.dizzyDurationSec) || 1.6));
+      racer.drifting = false;
+      racer.driftGauge = 0;
+
+      // 래그돌 초기 포물선 탄도 (안장에서 옆·뒤로 뿅! 튕겨나가 바닥에 통통 데굴!)
+      const seatY = (this.cfg.vehicle && this.cfg.vehicle.seatOffsetY) || 1.48;
+      racer.ragOffX = 0;
+      racer.ragOffY = seatY + 0.3;
+      racer.ragOffZ = -0.1;
+      racer.ragVx = dir * (Number(cCfg.ragdollThrowSpeed) || 7.5) * 0.65 * str;
+      racer.ragVy = (Number(cCfg.ragdollUpVel) || 8.8) * str;
+      racer.ragVz = -(Number(cCfg.ragdollThrowSpeed) || 7.5) * 0.42 * str;
+      racer.ragRotZ = 0;
+      racer.ragRotVel = dir * (11.5 + Math.random() * 4.0) * str;
+
+      // 작은 시간 손실만 (완전 정지 ❌ → 54% 속도 유지!)
+      racer.speed = Math.max(racer.speed * (Number(cCfg.keepSpeedRatio) || 0.54), 14);
+
+      if (racer.isPlayer) {
+        this.sfx.crashTumble();
+        const lines = cCfg.fallCallouts || ["어어어~ 우당탕! 💫", "에구구~ 데굴데굴! 😵"];
+        this.showCallout(reason || lines[Math.floor(Math.random() * lines.length)], 1.4);
+      }
+      return true;
+    }
+
     _rollRandomItem(racer) {
       const enabled = (this.cfg.items || []).filter((it) => it.enabled !== false);
       if (!enabled.length) return null;
-      // 뒤처질수록 부스트/저격 확률 소폭 우대 (역전의 재미!)
       const weights = enabled.map((it) => {
         let w = Math.max(1, Number(it.weight) || 10);
         if (racer.rank >= 3 && (it.category === "boost" || it.id === "coconut_sniper" || it.id === "storm_lightning")) w *= 1.45;
@@ -313,18 +370,14 @@
           }
           o.slowTimer = Math.max(o.slowTimer, Number(item.durationSec) || 2.2);
           o.slowMult = Math.min(o.slowMult, Number(item.effectValue) || 0.65);
-          o.tumbleTimer = Math.max(o.tumbleTimer, p.stunSec || 0.5);
-          o.tumbleMax = Math.max(o.tumbleMax, 0.5);
-          if (o.isPlayer) { this.sfx.hitSpin(); this.showCallout("⛈️ 찌릿! 먹구름 번개!", 1.2); }
+          this.triggerRagdollFall(o, "⛈️ 찌릿! 우당탕!", true);
         }
       } else if (item.effectType === "throw_slow_zone") {
-        // 앞쪽에 진흙 웅덩이 배치
-        const dropDist = 16;
         this.hazards.push({
           ownerId: racer.id,
           kind: "slow_zone",
-          x: racer.x + fx * dropDist,
-          z: racer.z + fz * dropDist,
+          x: racer.x + fx * 16,
+          z: racer.z + fz * 16,
           radius: p.radius || 4.6,
           slowMult: Number(item.effectValue) || 0.60,
           slowDurationSec: p.slowDurationSec || 2.1,
@@ -376,40 +429,29 @@
         }
         return;
       }
+      target.invulnTimer = this.cfg.driving.hitInvulnSec || 2.3;
+      const cCfg = this.cfg.comedy || {};
+      // 큰 충돌(아이템 적중) 시 귀여운 래그돌 떨어짐 + 자동 복귀 발동!
+      if (cCfg.enabled !== false && (spinSec || 1.0) >= (Number(cCfg.bigCollisionThreshold) || 1.0) * 0.85) {
+        if (this.triggerRagdollFall(target, `${icon} 우당탕! 데굴데굴! 😵`, true)) return;
+      }
       target.spinTimer = Math.max(target.spinTimer, spinSec || 1.0);
-      target.invulnTimer = this.cfg.driving.hitInvulnSec || 2.2;
-      target.speed *= (this.cfg.driving.spinKeepSpeedRatio || 0.48);
+      target.dizzyTimer = Math.max(target.dizzyTimer, 1.5);
+      target.speed *= (this.cfg.driving.spinKeepSpeedRatio || 0.50);
       if (target.isPlayer) {
         this.sfx.hitSpin();
-        this.showCallout(`${icon} 어지러워~ 빙글빙글!`, 1.2);
-      }
-    }
-
-    _triggerCuteTumble(racer, reason = "") {
-      const wCfg = this.cfg.wobble || {};
-      if (wCfg.tumbleEnabled === false || racer.tumbleTimer > 0 || racer.tumbleCd > 0 || racer.spinTimer > 0) return;
-      const dur = Math.max(0.45, Number(wCfg.tumbleDurationSec) || 0.72);
-      racer.tumbleTimer = dur;
-      racer.tumbleMax = dur;
-      racer.tumbleDir = Math.random() < 0.5 ? 1 : -1;
-      racer.tumbleCd = Number(wCfg.tumbleCooldownSec) || 5.5;
-      racer.tumbleCount += 1;
-      racer.speed = Math.max(racer.speed * (wCfg.tumbleKeepSpeedRatio || 0.56), 12);
-      if (racer.isPlayer) {
-        this.sfx.tumble();
-        const lines = wCfg.funnyCallouts || ["앗! 꽈당~ 🤪", "우당탕! 💫", "어이쿠~ 😂"];
-        this.showCallout(reason || lines[Math.floor(Math.random() * lines.length)], 1.2);
+        this.showCallout(`${icon} 어지러워~ 뱅글뱅글!`, 1.2);
       }
     }
 
     _updateRacer(r, dtSec) {
       const drv = this.cfg.driving;
-      const wCfg = this.cfg.wobble;
+      const wCfg = this.cfg.wobble || {};
+      const cCfg = this.cfg.comedy || {};
       const offCfg = drv.offroad;
       const driftCfg = drv.drift;
       const sc = r.shapeCfg;
 
-      // 타이머 감소
       if (r.boostTimer > 0) r.boostTimer = Math.max(0, r.boostTimer - dtSec);
       if (r.chaosSurgeTimer > 0) r.chaosSurgeTimer = Math.max(0, r.chaosSurgeTimer - dtSec);
       if (r.chaosSurgeCd > 0) r.chaosSurgeCd = Math.max(0, r.chaosSurgeCd - dtSec);
@@ -420,16 +462,61 @@
       }
       if (r.spinTimer > 0) r.spinTimer = Math.max(0, r.spinTimer - dtSec);
       if (r.invulnTimer > 0) r.invulnTimer = Math.max(0, r.invulnTimer - dtSec);
-      if (r.tumbleCd > 0) r.tumbleCd = Math.max(0, r.tumbleCd - dtSec);
+      if (r.fallCd > 0) r.fallCd = Math.max(0, r.fallCd - dtSec);
+      if (r.dizzyTimer > 0) r.dizzyTimer = Math.max(0, r.dizzyTimer - dtSec);
+      if (r.panicTimer > 0) r.panicTimer = Math.max(0, r.panicTimer - dtSec);
+      if (r.panicCd > 0) r.panicCd = Math.max(0, r.panicCd - dtSec);
       if (r.itemRollingTimer > 0) r.itemRollingTimer = Math.max(0, r.itemRollingTimer - dtSec);
 
-      const wasTumbling = r.tumbleTimer > 0;
-      if (r.tumbleTimer > 0) {
-        r.tumbleTimer = Math.max(0, r.tumbleTimer - dtSec);
-        if (wasTumbling && r.tumbleTimer <= 0) {
-          // 벌떡 일어나며 통! 귀여운 회복 점프
-          r.driftHopVel = Math.max(r.driftHopVel, wCfg.tumbleRecoveryHop || 3.2);
-          if (r.isPlayer) this.sfx.recoverHop();
+      // ★ 래그돌 떨어짐 → 스스로 기어올라 재탑승 상태머신!
+      if (r.fallState === "falling") {
+        r.fallTimer -= dtSec;
+        const grav = Number(cCfg.ragdollGravity) || 24.0;
+        const bounce = Number(cCfg.ragdollBounce) || 0.44;
+        r.ragOffX += r.ragVx * dtSec;
+        r.ragOffY += r.ragVy * dtSec;
+        r.ragOffZ += r.ragVz * dtSec;
+        r.ragVy -= grav * dtSec;
+        r.ragRotZ += r.ragRotVel * dtSec;
+        if (r.ragOffY <= 0.30) {
+          r.ragOffY = 0.30;
+          if (r.ragVy < -1.8) {
+            r.ragVy = -r.ragVy * bounce;
+            r.ragVx *= 0.72;
+            r.ragVz *= 0.72;
+            r.ragRotVel *= 0.78;
+            if (r.isPlayer) this.sfx.aigu();
+          } else {
+            r.ragVy = 0;
+          }
+        }
+        // 너무 멀어지지 않게 탈것 옆 반경 3.6u 이내 유지
+        r.ragOffX = clamp(r.ragOffX, -3.4, 3.4);
+        r.ragOffZ = clamp(r.ragOffZ, -3.2, 2.2);
+
+        if (r.fallTimer <= 0) {
+          // 자동으로 기어올라 다시 탑승 시작!
+          const climbDur = Math.max(0.32, Number(cCfg.climbBackDurationSec) || 0.54);
+          r.fallState = "climbing";
+          r.climbTimer = climbDur;
+          r.climbMax = climbDur;
+          r.climbStartX = r.ragOffX;
+          r.climbStartY = r.ragOffY;
+          r.climbStartZ = r.ragOffZ;
+          if (r.isPlayer) {
+            const rLines = cCfg.recoverCallouts || ["영차! 다시 탑승! 뿅! ✨"];
+            this.showCallout(rLines[Math.floor(Math.random() * rLines.length)], 1.0);
+          }
+        }
+      } else if (r.fallState === "climbing") {
+        r.climbTimer -= dtSec;
+        if (r.climbTimer <= 0) {
+          r.fallState = "riding";
+          r.driftHopVel = Math.max(r.driftHopVel, 3.4);
+          if (r.isPlayer) {
+            this.sfx.pyongMount();
+            this.sfx.dizzyStars();
+          }
         }
       }
 
@@ -441,22 +528,21 @@
       const absLat = Math.abs(r.lateral);
       r.isOffroad = absLat > this.track.halfWidth + 0.5;
 
-      // 1) 조향 입력 결정 (플레이어 vs AI)
+      // 1) 조향 입력 결정
       let rawSteer = 0;
       let wantDrift = false;
       if (r.isPlayer && !r.finished) {
         if (this.input.left) rawSteer += 1;
         if (this.input.right) rawSteer -= 1;
-        wantDrift = !!this.input.drift && driftCfg.enabled !== false;
+        wantDrift = !!this.input.drift && driftCfg.enabled !== false && r.fallState === "riding";
       } else {
-        // AI 조향 + 약간의 인간미(가끔 코스 살짝 흔들림!)
         const diffCfg = (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[this.aiDifficulty]) || {
           speedMult: 0.95, itemUseChance: 0.72, rubberBehind: 0.09, rubberAhead: 0.09, offroadMistake: 0.10,
         };
         r.aiLatChangeCd -= dtSec;
         if (r.aiLatChangeCd <= 0) {
           r.aiLatChangeCd = 1.6 + Math.random() * 2.2;
-          const mistake = Math.random() < (diffCfg.offroadMistake || 0.10) ? 1.25 : 0.72;
+          const mistake = Math.random() < (diffCfg.offroadMistake || 0.10) ? 1.22 : 0.72;
           r.aiTargetLat = (Math.random() * 2 - 1) * (this.track.halfWidth - 2.5) * mistake;
         }
         const lookP = this.track.sampleAtT(r.trackT + 0.036);
@@ -466,7 +552,6 @@
         const dYaw = normalizeAngle(desiredYaw - r.yaw);
         rawSteer = clamp(dYaw * 1.9, -1, 1);
 
-        // AI 아이템 사용
         if (!r.finished && r.heldItem && r.itemRollingTimer <= 0 && this.cfg.race.aiItemUse.enabled) {
           r.aiItemCd -= dtSec;
           if (r.aiItemCd <= 0 && this.aiGlobalItemCd <= 0) {
@@ -479,26 +564,25 @@
         }
       }
 
-      // 2) 조향 보간 (부드럽고 직관적!)
+      // 2) 조향 보간
       const rate = rawSteer !== 0 ? (drv.steerInterpSpeed || 4.8) : (drv.steerReturnSpeed || 6.8);
       r.steerValue += (rawSteer - r.steerValue) * (1 - Math.exp(-rate * dtSec));
 
-      // 3) 선택 드리프트 처리 (플레이어 선택 사항 — 몰라도 완주/우승 OK!)
-      const baseMax = (drv.baseSpeed || 40) * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus);
-      if (wantDrift && !r.drifting && r.speed >= baseMax * (driftCfg.minSpeedRatio || 0.42) && Math.abs(r.steerValue) > 0.14 && r.tumbleTimer <= 0 && r.spinTimer <= 0) {
+      // 3) 선택 드리프트
+      const baseMax = (drv.baseSpeed || 42) * (sc.speedMult || 1.0) * (1 + r.qualSpeedBonus);
+      if (wantDrift && !r.drifting && r.speed >= baseMax * (driftCfg.minSpeedRatio || 0.42) && Math.abs(r.steerValue) > 0.14 && r.fallState === "riding" && r.spinTimer <= 0) {
         r.drifting = true;
         r.driftDir = r.steerValue > 0 ? 1 : -1;
         r.driftGauge = 0;
         r.driftHopVel = driftCfg.hopVel || 5.2;
         if (r.isPlayer) this.sfx.driftHop();
-      } else if (r.drifting && (!wantDrift || r.speed < 10 || r.tumbleTimer > 0 || r.spinTimer > 0)) {
-        // 드리프트 떼면 부스트 발동!
+      } else if (r.drifting && (!wantDrift || r.speed < 10 || r.fallState !== "riding" || r.spinTimer > 0)) {
         const levels = driftCfg.boostLevels || [];
         let best = null;
         for (const lv of levels) {
           if (r.driftGauge >= lv.minGauge) best = lv;
         }
-        if (best && r.tumbleTimer <= 0 && r.spinTimer <= 0) {
+        if (best && r.fallState === "riding" && r.spinTimer <= 0) {
           r.boostAddSpeed = Math.max(r.boostAddSpeed, best.addSpeed);
           r.boostTimer = Math.max(r.boostTimer, best.durationSec);
           if (r.isPlayer) {
@@ -510,46 +594,64 @@
         r.driftDir = 0;
         r.driftGauge = 0;
       }
-
       if (r.drifting) {
         const inner = (r.steerValue * r.driftDir) > 0 ? Math.abs(r.steerValue) : 0;
         r.driftGauge = clamp(r.driftGauge + ((driftCfg.chargeRate || 0.72) + inner * (driftCfg.steerBonusCharge || 0.38)) * dtSec, 0, 1.0);
       }
 
-      // 4) 뒤뚱·통통·카오스 물리 & 웃긴 꽈당 체크!
+      // 4) 뒤뚱·통통·당황("어어어~") & 뒤집힘 각도 체크!
       const gWob = Number(wCfg.globalScale) || 1.0;
       const stab = clamp((sc.stability || 0.75) + r.qualStabBonus, 0.25, 0.99);
       const speedNorm = clamp(r.speed / Math.max(1, baseMax), 0, 1.4);
-      const offWobMult = r.isOffroad ? (offCfg.offroadWobbleMult || 1.35) : 1.0;
+      const offWobMult = r.isOffroad ? (offCfg.offroadWobbleMult || 1.38) : 1.0;
       r.wobblePhase += dtSec * (sc.wobbleFreq || 5.5) * (0.45 + speedNorm * 0.85);
 
       const wobStrength = (sc.wobbleAmp || 0.35) * gWob * offWobMult * (0.35 + speedNorm * 0.85);
-      r.wobbleRoll = Math.sin(r.wobblePhase) * wobStrength * 0.42 - r.steerValue * 0.12;
+      const cornerTilt = -r.steerValue * (0.14 + (1 - stab) * 0.32) * speedNorm;
+      r.wobbleRoll = Math.sin(r.wobblePhase) * wobStrength * 0.48 + cornerTilt;
       r.wobblePitch = Math.cos(r.wobblePhase * 2) * ((sc.strideAmp || 0.1) * gWob * 0.22) * speedNorm;
 
-      // 스프링 통통 점프 / 다리 들썩임
-      if ((sc.hopHeight || 0) > 0.05 && speedNorm > 0.18 && r.tumbleTimer <= 0) {
+      // 당황("어어어~") & 뒤집힘 임계각 체크
+      if (cCfg.enabled !== false && r.fallState === "riding" && !r.finished && r.speed > 18) {
+        const flipRad = ((Number(cCfg.flipAngleThresholdDeg) || 44) * Math.PI) / 180;
+        const absTilt = Math.abs(r.wobbleRoll);
+        if (cCfg.panicWobbleEnabled !== false && absTilt >= flipRad * (Number(cCfg.panicAngleRatio) || 0.68) && r.panicCd <= 0) {
+          r.panicTimer = 0.65;
+          r.panicCd = 2.6;
+          if (r.isPlayer) {
+            this.sfx.uhOh();
+            const pLines = cCfg.panicCallouts || ["어어어~ 기우뚱! 💦"];
+            if (this.calloutTimer <= 0) this.showCallout(pLines[Math.floor(Math.random() * pLines.length)], 0.85);
+          }
+        }
+        // 임계각 초과 또는 뒤뚱 확률 당첨 → 래그돌 떨어짐!
+        const turnRisk = Math.abs(r.steerValue) > 0.65 ? 1.55 : 0.72;
+        const offRisk = r.isOffroad ? 1.65 : 1.0;
+        const pFall = (sc.tumbleChancePerSec || 0.02) * gWob * (1.35 - stab * 0.65) * turnRisk * offRisk * dtSec;
+        if (r.fallCd <= 0 && (absTilt >= flipRad || Math.random() < pFall)) {
+          this.triggerRagdollFall(r);
+        }
+      }
+
+      // 스프링 통통 점프
+      if ((sc.hopHeight || 0) > 0.05 && speedNorm > 0.18 && r.fallState === "riding") {
         const s = Math.sin(r.wobblePhase * ((sc.hopFreq || 2.6) / Math.max(1, sc.wobbleFreq || 5.0)) * 2.0);
         const nextHop = Math.max(0, s) * sc.hopHeight * gWob;
-        if (r.hopY <= 0.05 && nextHop > 0.22 && r.isPlayer && (sc.hopHeight || 0) >= 0.8) {
-          this.sfx.boing();
-        }
+        if (r.hopY <= 0.05 && nextHop > 0.22 && r.isPlayer && (sc.hopHeight || 0) >= 0.8) this.sfx.boing();
         r.hopY = nextHop;
       } else {
         r.hopY *= Math.exp(-12 * dtSec);
       }
 
-      // 드리프트/복귀 호프
       if (r.driftHopY > 0 || r.driftHopVel > 0) {
         r.driftHopY += r.driftHopVel * dtSec;
         r.driftHopVel -= (driftCfg.gravity || 25.0) * dtSec;
         if (r.driftHopY <= 0) { r.driftHopY = 0; r.driftHopVel = 0; }
       }
 
-      // 카오스 탈것 랜덤 "엉뚱 터보!"
-      if ((sc.chaosSurgeChance || 0) > 0 && r.chaosSurgeCd <= 0 && r.tumbleTimer <= 0 && !r.finished) {
+      if ((sc.chaosSurgeChance || 0) > 0 && r.chaosSurgeCd <= 0 && r.fallState === "riding" && !r.finished) {
         if (Math.random() < sc.chaosSurgeChance * dtSec) {
-          r.chaosSurgeTimer = wCfg.chaosSurgeDurSec || 1.15;
+          r.chaosSurgeTimer = wCfg.chaosSurgeDurSec || 1.2;
           r.chaosSurgeCd = wCfg.chaosSurgeCooldownSec || 6.0;
           if (r.isPlayer) {
             this.sfx.boost(1);
@@ -558,40 +660,26 @@
         }
       }
 
-      // 귀여운 꽈당 확률 (급조향/잔디이탈/낮은 안정성일수록 살짝 높음, 쿨다운으로 짜증 0%!)
-      if (wCfg.tumbleEnabled !== false && !r.finished && r.tumbleCd <= 0 && r.speed > 18) {
-        const turnRisk = Math.abs(r.steerValue) > 0.65 ? 1.55 : 0.75;
-        const offRisk = r.isOffroad ? 1.65 : 1.0;
-        const pTumble = (sc.tumbleChancePerSec || 0.02) * gWob * (1.35 - stab * 0.65) * turnRisk * offRisk * dtSec;
-        if (Math.random() < pTumble) {
-          this._triggerCuteTumble(r);
-        }
-      }
-
-      // 5) 회전 + 벽 없는 포용적 코스 이탈 복귀 보조 (절대 정지/크래시 없음!)
+      // 5) 회전 + 벽 없는 포용적 코스 소프트 복귀 안내
       const spdFactor = drv.lowSpeedSteerFactor - (drv.lowSpeedSteerFactor - drv.highSpeedSteerFactor) * clamp(speedNorm, 0, 1);
-      const maxTurn = (drv.maxTurnRate || 1.55) * (r.drifting ? (driftCfg.turnRateMult || 1.55) : 1.0);
+      const maxTurn = (drv.maxTurnRate || 1.58) * (r.drifting ? (driftCfg.turnRateMult || 1.55) : 1.0);
       const wiggleYaw = Math.sin(r.wobblePhase * 1.15) * (sc.lateralWiggle || 0.15) * gWob * 0.28 * speedNorm;
       let targetTurn = r.steerValue * maxTurn * spdFactor + wiggleYaw;
+      if (r.drifting) targetTurn += r.driftDir * 0.45;
 
-      if (r.drifting) {
-        targetTurn += r.driftDir * 0.45;
-      }
-
-      // 코스 진행 방향 부드러운 보조 (플레이어가 조작 안 할 때 살짝 길 따라가줌)
       const roadDiff = normalizeAngle(proj.point.yaw - r.yaw);
       if (r.isPlayer && Math.abs(rawSteer) < 0.05 && !r.drifting) {
-        targetTurn += clamp(roadDiff, -0.5, 0.5) * (drv.gentleRoadAlign || 0.24);
+        targetTurn += clamp(roadDiff, -0.5, 0.5) * (drv.gentleRoadAlign || 0.26);
       }
 
-      // ★ 벽 없는 코스: 도로에서 많이 벗어나면 길 쪽으로 아주 부드럽게 곡선 안내 (튕김·충돌 0%!)
-      const softStart = offCfg.softReturnStartOffset || 16.0;
+      // ★ 벽 없는 코스: 도로에서 멀어지면 부드럽게 곡선 안내 (하드 충돌/정지 0%!)
+      const softStart = offCfg.softReturnStartOffset || 13.0;
       if (absLat > softStart) {
-        const overRatio = clamp((absLat - softStart) / Math.max(4, (offCfg.maxRoamOffset || 30) - softStart), 0, 1);
+        const overRatio = clamp((absLat - softStart) / Math.max(3, (offCfg.maxRoamOffset || 22) - softStart), 0, 1);
         const inwardPt = this.track.sampleAtT(r.trackT + 0.025);
         const backYaw = Math.atan2(inwardPt.x - r.x, inwardPt.z - r.z);
         const backDiff = normalizeAngle(backYaw - r.yaw);
-        targetTurn += clamp(backDiff * 2.0, -1.6, 1.6) * (offCfg.softReturnTurnRate || 1.35) * overRatio;
+        targetTurn += clamp(backDiff * 2.1, -1.7, 1.7) * (offCfg.softReturnTurnRate || 1.50) * overRatio;
       }
 
       r.turnRate += (targetTurn - r.turnRate) * (1 - Math.exp(-9.0 * dtSec));
@@ -600,12 +688,11 @@
       const targetSlip = r.drifting ? (r.driftDir * ((driftCfg.slipAngleDeg || 28) * Math.PI) / 180) : 0;
       r.visualSlipYaw += (targetSlip - r.visualSlipYaw) * (1 - Math.exp(-8.5 * dtSec));
 
-      // 6) ★ 자동 전진 목표 속도 & 코스 이탈 부드러운 감속 (크래시/멈춤 절대 금지!)
+      // 6) ★ 자동 전진 목표 속도 & 벽 없는 코스 이탈 부드러운 감속
       let targetSpeed = baseMax;
       if (!r.isPlayer) {
         const diffCfg = (this.cfg.race.aiDifficulties && this.cfg.race.aiDifficulties[this.aiDifficulty]) || { speedMult: 0.95, rubberBehind: 0.09, rubberAhead: 0.09 };
         targetSpeed *= diffCfg.speedMult;
-        // 약한 러버밴딩 (항상 아슬아슬한 접전!)
         if (this.player && !this.player.finished) {
           const gap = r.progress - this.player.progress;
           if (gap < -0.06) targetSpeed *= (1 + (diffCfg.rubberBehind || 0.09));
@@ -614,8 +701,8 @@
       }
 
       if (r.isOffroad) {
-        const resist = clamp(sc.offroadResist || 0.05, 0, 0.25);
-        const baseGrass = absLat > this.track.halfWidth + 8.5
+        const resist = clamp(sc.offroadResist || 0.06, 0, 0.25);
+        const baseGrass = absLat > this.track.halfWidth + 6.5
           ? (offCfg.farGrassSpeedMult || 0.60)
           : (offCfg.grassSpeedMult || 0.72);
         targetSpeed *= Math.min(0.95, baseGrass + resist);
@@ -623,22 +710,22 @@
 
       if (r.drifting) targetSpeed *= (driftCfg.speedKeep || 0.93);
       if (r.slowTimer > 0) targetSpeed *= r.slowMult;
-      if (r.tumbleTimer > 0) targetSpeed *= (wCfg.tumbleKeepSpeedRatio || 0.56);
-      if (r.spinTimer > 0) targetSpeed *= (drv.spinKeepSpeedRatio || 0.48);
+      if (r.fallState === "falling") targetSpeed *= (Number(cCfg.keepSpeedRatio) || 0.54);
+      else if (r.fallState === "climbing") targetSpeed *= 0.78;
+      if (r.spinTimer > 0) targetSpeed *= (drv.spinKeepSpeedRatio || 0.50);
       if (r.boostTimer > 0) targetSpeed += r.boostAddSpeed;
-      if (r.chaosSurgeTimer > 0) targetSpeed += (wCfg.chaosSurgeAddSpeed || 14.0);
+      if (r.chaosSurgeTimer > 0) targetSpeed += (wCfg.chaosSurgeAddSpeed || 15.0);
 
-      const accel = (r.speed < targetSpeed) ? (drv.accelRate || 22.0) : 26.0;
+      const accel = (r.speed < targetSpeed) ? (drv.accelRate || 23.0) : 26.0;
       if (r.speed < targetSpeed) r.speed = Math.min(targetSpeed, r.speed + accel * dtSec);
       else r.speed = Math.max(targetSpeed, r.speed - accel * dtSec);
 
-      // 전진 이동
       r.x += Math.sin(r.yaw) * r.speed * dtSec;
       r.z += Math.cos(r.yaw) * r.speed * dtSec;
       r.wheelSpin += r.speed * dtSec * 0.55;
 
-      // 절대 벽 충돌은 없되, 맵 끝 무한 이탈만 소프트 클램프(속도 0 안 만듦!)
-      const maxRoam = offCfg.maxRoamOffset || 30.0;
+      // 건물·호수 진입만 막는 소프트 범위 제한 (속도 0 절대 금지!)
+      const maxRoam = offCfg.maxRoamOffset || 22.0;
       const postProj = this.track.projectPoint(r.x, r.z, r.trackIdx);
       if (Math.abs(postProj.lateral) > maxRoam) {
         const clampedLat = Math.sign(postProj.lateral) * maxRoam;
@@ -646,11 +733,10 @@
         r.z = postProj.point.z + postProj.point.rz * clampedLat;
       }
 
-      // 7) 랩 카운트 & 진행률 갱신
+      // 7) 랩 & 진행률
       const newT = postProj.t;
       const deltaT = newT - r.lastT;
       if (deltaT < -0.5) {
-        // 피니시 라인 정방향 통과!
         r.lap += 1;
         if (r.isPlayer && r.lap <= this.cfg.race.laps) {
           this.sfx.lap();
@@ -659,9 +745,7 @@
         if (r.lap > this.cfg.race.laps && !r.finished) {
           r.finished = true;
           r.finishTime = this.raceTime;
-          if (r.isPlayer) {
-            this._finishRace();
-          }
+          if (r.isPlayer) this._finishRace();
         }
       } else if (deltaT > 0.5) {
         r.lap = Math.max(1, r.lap - 1);
@@ -669,17 +753,17 @@
       r.lastT = newT;
       r.progress = (r.lap - 1) + newT;
 
-      // 8) 부스트 패드 체크
+      // 8) 부스트 패드
       for (const pad of this.track.boostPads) {
         if (Math.hypot(r.x - pad.x, r.z - pad.z) < 4.2) {
-          r.boostAddSpeed = Math.max(r.boostAddSpeed, drv.boostPadAddSpeed || 17.5);
-          r.boostTimer = Math.max(r.boostTimer, drv.boostPadDurationSec || 1.15);
+          r.boostAddSpeed = Math.max(r.boostAddSpeed, drv.boostPadAddSpeed || 18.5);
+          r.boostTimer = Math.max(r.boostTimer, drv.boostPadDurationSec || 1.20);
           if (r.isPlayer) this.sfx.boost(1);
         }
       }
 
-      // 9) 아이템 박스 획득 체크
-      const pickR = (this.cfg.race.itemBoxes && this.cfg.race.itemBoxes.pickupRadius) || 3.6;
+      // 9) 아이템 박스
+      const pickR = (this.cfg.race.itemBoxes && this.cfg.race.itemBoxes.pickupRadius) || 3.8;
       for (const box of this.track.itemBoxes) {
         if (!box.active) continue;
         if (Math.hypot(r.x - box.x, r.z - box.z) <= pickR) {
@@ -701,12 +785,9 @@
         if (p.homing && p.targetId) {
           const tgt = this.racers.find((r) => r.id === p.targetId);
           if (tgt) {
-            const dx = tgt.x - p.x;
-            const dz = tgt.z - p.z;
             const curYaw = Math.atan2(p.vx, p.vz);
-            const desYaw = Math.atan2(dx, dz);
-            const d = normalizeAngle(desYaw - curYaw);
-            const nextYaw = curYaw + clamp(d, -p.turnRate * dtSec, p.turnRate * dtSec);
+            const desYaw = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+            const nextYaw = curYaw + clamp(normalizeAngle(desYaw - curYaw), -p.turnRate * dtSec, p.turnRate * dtSec);
             p.vx = Math.sin(nextYaw) * p.speed;
             p.vz = Math.cos(nextYaw) * p.speed;
           }
@@ -731,7 +812,7 @@
         h.life -= dtSec;
         let consumed = false;
         for (const r of this.racers) {
-          if (r.id === h.ownerId && h.life > 14.0) continue; // 방금 던진 자기 함정 보호
+          if (r.id === h.ownerId && h.life > 14.0) continue;
           if (r.finished) continue;
           if (Math.hypot(r.x - h.x, r.z - h.z) <= h.radius + 1.5) {
             if (h.kind === "slow_zone") {
@@ -764,8 +845,6 @@
       this._updateRanks();
       this.mode = "finished";
       this.sfx.finish(this.player.rank);
-
-      // 아직 안 들어온 AI들 예상 완주 시간 산출
       const baseT = this.raceTime;
       for (const r of this.racers) {
         if (!r.finished) {
@@ -775,9 +854,7 @@
       }
       this._updateRanks();
       this._emitHud();
-      if (typeof this.cb.onFinish === "function") {
-        this.cb.onFinish(this.getResults());
-      }
+      if (typeof this.cb.onFinish === "function") this.cb.onFinish(this.getResults());
     }
 
     getResults() {
@@ -809,15 +886,27 @@
       const ox = w * 0.5 - (b.minX + b.width * 0.5) * scale;
       const oy = h * 0.5 - (b.minZ + b.height * 0.5) * scale;
 
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
-      ctx.lineWidth = 6;
+      // 호안끼엠 호수 미니 실루엣
+      if (this.track.lakePoly && this.track.lakePoly.length >= 3) {
+        ctx.fillStyle = "rgba(20, 184, 166, 0.48)";
+        ctx.beginPath();
+        this.track.lakePoly.forEach((pt, idx) => {
+          const px = pt.x * scale + ox;
+          const py = pt.z * scale + oy;
+          if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = 5.5;
       ctx.lineJoin = "round";
       ctx.beginPath();
       this.track.points.forEach((p, idx) => {
         const px = p.x * scale + ox;
         const py = p.z * scale + oy;
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       });
       ctx.closePath();
       ctx.stroke();
@@ -838,8 +927,12 @@
     _emitHud() {
       if (typeof this.cb.onHud !== "function" || !this.player) return;
       const pl = this.player;
+      const env = this.cfg.environment || {};
       this.cb.onHud({
         mode: this.mode,
+        envPreset: env.preset || "hanoi_hoan_kiem",
+        showOsmBadge: env.showOsmBadge !== false && env.preset !== "meadow_rainbow",
+        osmAttribution: env.osmAttribution || "© OpenStreetMap contributors (ODbL)",
         countdown: Math.ceil(this.countdownTimer),
         rank: pl.rank,
         totalRacers: this.racers.length,
@@ -847,6 +940,8 @@
         totalLaps: this.cfg.race.laps,
         speedKmh: Math.round(pl.speed * (this.cfg.driving.speedDisplayMult || 3.0)),
         isOffroad: pl.isOffroad,
+        fallState: pl.fallState,
+        isDizzy: pl.dizzyTimer > 0,
         shapeIcon: pl.shapeCfg.icon,
         shapeName: pl.shapeCfg.name,
         drifting: pl.drifting,
@@ -865,6 +960,7 @@
       return {
         mode: this.mode,
         has3D: this.renderer3d.ready,
+        envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
         raceTime: Number(this.raceTime.toFixed(2)),
         player: pl ? {
           id: pl.id,
@@ -875,20 +971,24 @@
           speed: Number(pl.speed.toFixed(2)),
           lateral: Number(pl.lateral.toFixed(2)),
           isOffroad: pl.isOffroad,
+          fallState: pl.fallState,
+          dizzyTimer: Number(pl.dizzyTimer.toFixed(2)),
+          panicTimer: Number(pl.panicTimer.toFixed(2)),
+          ragOffY: Number(pl.ragOffY.toFixed(2)),
           lap: pl.lap,
           progress: Number(pl.progress.toFixed(3)),
           rank: pl.rank,
           drifting: pl.drifting,
           driftGauge: Number(pl.driftGauge.toFixed(2)),
           boostTimer: Number(pl.boostTimer.toFixed(2)),
-          tumbleTimer: Number(pl.tumbleTimer.toFixed(2)),
           tumbleCount: pl.tumbleCount,
           heldItem: pl.heldItem ? pl.heldItem.id : null,
           finished: pl.finished,
         } : null,
         racers: this.racers.map((r) => ({
           id: r.id, isPlayer: r.isPlayer, shapeId: r.shapeId,
-          rank: r.rank, lap: r.lap, progress: Number(r.progress.toFixed(3)),
+          fallState: r.fallState, rank: r.rank, lap: r.lap,
+          progress: Number(r.progress.toFixed(3)),
           speed: Number(r.speed.toFixed(2)), finished: r.finished,
         })),
       };
@@ -910,13 +1010,12 @@
         if (this.countdownTimer <= 0) {
           this.mode = "racing";
           this.sfx.countdown(true);
-          this.showCallout("🚀 출발!! 뒤뚱뒤뚱 달려라!!", 1.3);
+          this.showCallout("🚀 출발!! 하노이 호안끼엠 뒤뚱 레이스!!", 1.35);
         }
       } else if (this.mode === "racing") {
         this.raceTime += dtSec;
         if (this.aiGlobalItemCd > 0) this.aiGlobalItemCd = Math.max(0, this.aiGlobalItemCd - dtSec);
 
-        // 아이템 박스 재생성
         for (const b of this.track.itemBoxes) {
           if (!b.active) {
             b.respawnTimer -= dtSec;
@@ -924,12 +1023,10 @@
           }
         }
 
-        for (const r of this.racers) {
-          this._updateRacer(r, dtSec);
-        }
+        for (const r of this.racers) this._updateRacer(r, dtSec);
 
-        // 레이서 간 부드러운 밀어내기 (부딪혀도 멈추지 않고 통통!)
-        const minD = (this.cfg.driving.racerBumpRadius || 2.0) * 2;
+        // 레이서 간 충돌: 부드럽게 튕겨내되, 빠른 충돌이면 코믹 래그돌 떨어짐도 가끔 발동!
+        const minD = (this.cfg.driving.racerBumpRadius || 2.05) * 2;
         for (let i = 0; i < this.racers.length; i += 1) {
           for (let j = i + 1; j < this.racers.length; j += 1) {
             const a = this.racers[i];
@@ -943,6 +1040,11 @@
               const nz = dz / d;
               a.x -= nx * push; a.z -= nz * push;
               b.x += nx * push; b.z += nz * push;
+              const relSpd = Math.abs(a.speed - b.speed);
+              if (relSpd > 14 && (this.cfg.comedy && this.cfg.comedy.enabled !== false)) {
+                const weaker = a.speed < b.speed ? a : b;
+                this.triggerRagdollFall(weaker, "💥 쿵! 앗 따거~ 데굴!", false);
+              }
             }
           }
         }
@@ -950,7 +1052,6 @@
         this._updateProjectilesAndHazards(dtSec);
         this._updateRanks();
       } else if (this.mode === "lobby") {
-        // 로비에서는 내 그린 탈것이 제자리에서 귀엽게 살짝 바운스!
         if (this.player) {
           this.player.wobblePhase += dtSec * 3.5;
           this.player.wobbleRoll = Math.sin(this.player.wobblePhase) * 0.08;
@@ -958,9 +1059,7 @@
       }
 
       this.renderer3d.render(this, dtSec);
-      if (this.mode === "racing" || this.mode === "countdown") {
-        this._renderMinimap();
-      }
+      if (this.mode === "racing" || this.mode === "countdown") this._renderMinimap();
 
       this._hudAccum += dtSec;
       if (this._hudAccum >= 0.06) {

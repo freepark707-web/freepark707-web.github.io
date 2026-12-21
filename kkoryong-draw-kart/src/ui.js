@@ -12,6 +12,7 @@
   const finishModal = document.getElementById("finish-modal");
 
   const racerGrid = document.getElementById("racer-grid");
+  const envPills = document.getElementById("env-pills");
   const diffPills = document.getElementById("diff-pills");
   const drawPad = document.getElementById("draw-pad");
   const dctx = drawPad.getContext("2d");
@@ -36,6 +37,8 @@
   const hudSpeed = document.getElementById("hud-speed");
   const hudOffroad = document.getElementById("hud-offroad");
   const hudShield = document.getElementById("hud-shield");
+  const hudComic = document.getElementById("hud-comic");
+  const osmBadge = document.getElementById("osm-badge");
   const hudCountdown = document.getElementById("hud-countdown");
   const hudCallout = document.getElementById("hud-callout");
 
@@ -79,6 +82,24 @@
       hudSpeed.textContent = String(info.speedKmh);
       hudOffroad.hidden = !info.isOffroad;
       hudShield.hidden = !info.shieldOn;
+      if (hudComic) {
+        if (info.fallState === "falling") {
+          hudComic.hidden = false;
+          hudComic.textContent = "🤪 우당탕! 데굴!";
+        } else if (info.fallState === "climbing") {
+          hudComic.hidden = false;
+          hudComic.textContent = "💪 다시 탑승 중!";
+        } else if (info.isDizzy) {
+          hudComic.hidden = false;
+          hudComic.textContent = "💫 뱅글뱅글";
+        } else {
+          hudComic.hidden = true;
+        }
+      }
+      if (osmBadge) {
+        osmBadge.hidden = !info.showOsmBadge;
+        if (info.osmAttribution) osmBadge.textContent = info.osmAttribution;
+      }
 
       if (info.mode === "countdown" && info.countdown > 0) {
         hudCountdown.hidden = false;
@@ -145,7 +166,16 @@
     });
   }
 
-  // 2) 난이도 선택
+  // 2) 배경 환경 & 난이도 선택
+  if (envPills) {
+    envPills.querySelectorAll(".env-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        engine.setEnvironmentPreset(btn.dataset.env);
+        envPills.querySelectorAll(".env-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+        SFX.drawStroke();
+      });
+    });
+  }
   diffPills.querySelectorAll(".diff-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       engine.setDifficulty(btn.dataset.diff);
@@ -327,6 +357,8 @@
   window.KKORYONG_DRAW_KART = {
     engine,
     applyPreset,
+    setEnvironment: (preset) => engine.setEnvironmentPreset(preset),
+    triggerFall: (msg) => engine.triggerRagdollFall(engine.player, msg || "어어어~ 우당탕! 💫", true),
     drawStrokes(strokes) {
       activePresetId = null;
       presetRow.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("is-active"));

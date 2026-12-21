@@ -2,9 +2,12 @@
   "use strict";
 
   /**
-   * 🌈 벽 없는 포용적 순환 트랙 (kkoryong_kart/src/track.js 스플라인 구조 재활용!)
-   * - 하드 벽/가드레일 0%! 도로 밖 초원으로 나가도 크래시 없이 부드럽게 감속 후 자연 복귀.
+   * 🗺️ 벽 없는 포용적 순환 트랙 (kkoryong_kart OSM 호안끼엠 좌표 투영 + 벽 0% 포용 구조!)
+   * - WGS-84 (lat, lon) 또는 로컬 (x, z) 웨이포인트 모두 지원
+   * - lakePolygon 및 public landmarks 좌표 함께 투영 제공
    */
+  const DEG_LAT_M = 111132.0;
+
   function wrapIndex(i, n) {
     return ((i % n) + n) % n;
   }
@@ -23,18 +26,38 @@
   class DrawKartTrack {
     constructor(trackCfg, itemBoxCfg) {
       this.cfg = trackCfg;
-      this.roadWidth = trackCfg.roadWidth || 22.0;
+      this.originLat = trackCfg.originLat || 21.02855;
+      this.originLon = trackCfg.originLon || 105.85235;
+      this.cosLat = Math.cos((this.originLat * Math.PI) / 180);
+      this.scale = trackCfg.worldScale || 0.56;
+      this.roadWidth = trackCfg.roadWidth || 21.0;
       this.halfWidth = this.roadWidth * 0.5;
-      this.shoulderWidth = trackCfg.shoulderWidth || 3.2;
-      this.controlPts = (trackCfg.waypoints || []).map((wp) => ({
-        x: Number(wp.x) || 0,
-        z: Number(wp.z) || 0,
-        zone: wp.zone || "무지개 코스",
-      }));
+      this.shoulderWidth = trackCfg.shoulderWidth || 4.2;
+
+      this.controlPts = (trackCfg.waypoints || []).map((wp) => {
+        if (typeof wp.lat === "number" && typeof wp.lon === "number") {
+          const p = this.projectLatLon(wp.lat, wp.lon);
+          return { x: p.x, z: p.z, zone: wp.zone || wp.ko || "하노이 서킷" };
+        }
+        return { x: Number(wp.x) || 0, z: Number(wp.z) || 0, zone: wp.zone || "무지개 코스" };
+      });
+
+      this.lakePoly = (trackCfg.lakePolygon || []).map((pt) => this.projectLatLon(pt.lat, pt.lon));
+      this.landmarks = (trackCfg.landmarks || []).map((lm) => {
+        const p = this.projectLatLon(lm.lat, lm.lon);
+        return { ...lm, x: p.x, z: p.z };
+      });
+
       this.points = [];
       this.totalLength = 0;
-      this._buildSpline(trackCfg.samples || 320);
+      this._buildSpline(trackCfg.samples || 360);
       this._buildFeatures(itemBoxCfg || {});
+    }
+
+    projectLatLon(lat, lon) {
+      const dxMeters = (lon - this.originLon) * 111320.0 * this.cosLat;
+      const dzMeters = -(lat - this.originLat) * DEG_LAT_M;
+      return { x: dxMeters * this.scale, z: dzMeters * this.scale };
     }
 
     _buildSpline(sampleCount) {
@@ -140,13 +163,13 @@
           z: p.z + p.rz * lat,
           yaw: p.yaw,
           width: 5.0,
-          length: 8.0,
+          length: 8.2,
         };
       });
 
       const rowTs = (this.cfg.itemBoxRowsT && this.cfg.itemBoxRowsT.length)
         ? this.cfg.itemBoxRowsT
-        : [0.14, 0.30, 0.46, 0.62, 0.78, 0.93];
+        : [0.13, 0.30, 0.45, 0.61, 0.77, 0.92];
       const perRow = Math.max(1, boxCfg.boxesPerRow || 3);
       const boxes = [];
       let id = 0;
@@ -203,7 +226,7 @@
       let bestD2 = Infinity;
 
       if (hintIdx >= 0 && hintIdx < n) {
-        const win = 26;
+        const win = 28;
         for (let k = -win; k <= win; k += 1) {
           const i = wrapIndex(hintIdx + k, n);
           const dx = x - pts[i].x;

@@ -1,15 +1,18 @@
 (() => {
   "use strict";
 
-  // WebAudio 코믹 뒤뚱 + 통통 점프 + 꽈당 + 드리프트/아이템 사운드 (외부 파일 의존 0%)
+  // WebAudio 코믹 사운드 (우당탕 / 에구 / 어어어 / 뿅 + 뒤뚱/통통/드리프트/아이템 — 첫 터치 후 재생!)
   class DrawKartSFX {
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this._unlocked = false;
       this._lastBoing = 0;
+      this._lastUhOh = 0;
     }
 
     unlock() {
+      this._unlocked = true;
       if (this.muted) return;
       try {
         if (!this.ctx) {
@@ -22,9 +25,14 @@
       } catch (_) {}
     }
 
+    _comedySoundsAllowed() {
+      const c = window.DRAW_KART_CONFIG && window.DRAW_KART_CONFIG.comedy;
+      return !c || c.soundsEnabled !== false;
+    }
+
     _tone(freq, endFreq, dur, type = "sine", vol = 0.14, delay = 0) {
-      if (this.muted) return;
-      this.unlock();
+      if (this.muted || !this._unlocked) return;
+      if (!this.ctx) this.unlock();
       if (!this.ctx) return;
       const now = this.ctx.currentTime + delay;
       const osc = this.ctx.createOscillator();
@@ -41,6 +49,25 @@
       g.connect(this.ctx.destination);
       osc.start(now);
       osc.stop(now + dur + 0.02);
+    }
+
+    _noise(dur, vol = 0.12, delay = 0, cutoff = 1600) {
+      if (this.muted || !this._unlocked || !this.ctx) return;
+      const t0 = this.ctx.currentTime + delay;
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(cutoff, t0);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(this.ctx.destination);
+      src.start(t0);
     }
 
     drawStroke() { this._tone(420, 620, 0.06, "sine", 0.08); }
@@ -62,14 +89,44 @@
       this._lastBoing = now;
       this._tone(210, 560, 0.16, "sine", 0.11);
     }
-    tumble() {
-      // 코믹 만화 "미끄덩~ 띠용!" 사운드
-      this._tone(520, 160, 0.18, "sine", 0.15, 0);
-      this._tone(180, 440, 0.16, "triangle", 0.12, 0.16);
+
+    // 🤪 코믹 사운드 4종: 어어어 / 우당탕 / 에구 / 뿅!
+    uhOh() {
+      if (!this._comedySoundsAllowed()) return;
+      const now = performance.now();
+      if (now - this._lastUhOh < 1200) return;
+      this._lastUhOh = now;
+      // 기우뚱 "어어어~" 떨리는 만화 워블
+      this._tone(420, 540, 0.09, "triangle", 0.10, 0);
+      this._tone(540, 340, 0.13, "triangle", 0.11, 0.09);
     }
-    recoverHop() {
-      this._tone(320, 740, 0.14, "triangle", 0.12);
+    crashTumble() {
+      if (!this._comedySoundsAllowed()) return;
+      // "우당탕! + 에구~" 코믹 만화 낙상 + 데굴데굴 바운스!
+      this._noise(0.18, 0.16, 0, 1400);
+      this._tone(580, 150, 0.20, "sawtooth", 0.11, 0);
+      this._tone(340, 190, 0.14, "sine", 0.12, 0.18); // 에구~
+      this._tone(220, 460, 0.11, "triangle", 0.10, 0.32); // 통! 바운스
     }
+    aigu() {
+      if (!this._comedySoundsAllowed()) return;
+      // 귀여운 "에구~" 슬라이드 + 별 띠링
+      this._tone(520, 240, 0.18, "sine", 0.12, 0);
+      this._tone(980, 1320, 0.09, "sine", 0.08, 0.14);
+    }
+    pyongMount() {
+      if (!this._comedySoundsAllowed()) return;
+      // 다시 안장에 기어올라 탑승하는 유쾌한 "뿅~!"
+      this._tone(290, 920, 0.16, "sine", 0.15, 0);
+      this._tone(660, 1180, 0.12, "triangle", 0.12, 0.08);
+    }
+    dizzyStars() {
+      if (!this._comedySoundsAllowed()) return;
+      [880, 1046, 784, 1175].forEach((f, i) => this._tone(f, f * 1.04, 0.08, "sine", 0.07, i * 0.07));
+    }
+
+    tumble() { this.crashTumble(); }
+    recoverHop() { this.pyongMount(); }
     boost(level = 1) {
       const base = 360 + level * 120;
       this._tone(base, base * 2.1, 0.24, "sawtooth", 0.11);
@@ -80,16 +137,9 @@
       this._tone(523, 659, 0.08, "triangle", 0.14, 0);
       this._tone(784, 1046, 0.12, "sine", 0.14, 0.07);
     }
-    itemUse() {
-      this._tone(440, 880, 0.14, "triangle", 0.14);
-    }
-    hitSpin() {
-      this._tone(360, 120, 0.24, "sawtooth", 0.14, 0);
-      this._tone(260, 95, 0.20, "square", 0.08, 0.08);
-    }
-    shieldBlock() {
-      this._tone(740, 1180, 0.15, "sine", 0.15);
-    }
+    itemUse() { this._tone(440, 880, 0.14, "triangle", 0.14); }
+    hitSpin() { this.crashTumble(); }
+    shieldBlock() { this._tone(740, 1180, 0.15, "sine", 0.15); }
     lap() {
       this._tone(523, 659, 0.11, "triangle", 0.16, 0);
       this._tone(659, 784, 0.11, "triangle", 0.16, 0.09);

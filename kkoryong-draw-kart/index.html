@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <title>꼬룡이 그림레이스! — 그려서 뒤뚱 달리는 레이싱</title>
-  <link rel="stylesheet" href="styles.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
 <div id="app-root" class="app-root">
@@ -16,13 +16,19 @@
     <div class="lobby-card">
       <div class="lobby-header">
         <div>
-          <span class="lobby-tag">✏️ 1회 그리기 → 🛞 뒤뚱 레이싱 MVP · 벽 없는 포용적 코스</span>
+          <span class="lobby-tag">🏙️ 하노이 호안끼엠 · ✏️ 1회 그리기 → 🤪 뒤뚱 레이싱 · 벽 없는 포용 코스</span>
           <h1 class="lobby-title">꼬룡이 그림레이스!</h1>
         </div>
-        <div class="diff-pills" id="diff-pills" role="group" aria-label="AI 난이도">
-          <button type="button" class="diff-btn" data-diff="easy">🐣 쉬움</button>
-          <button type="button" class="diff-btn is-active" data-diff="normal">🐥 보통</button>
-          <button type="button" class="diff-btn" data-diff="hard">🦖 어려움</button>
+        <div class="header-toggles">
+          <div class="env-pills" id="env-pills" role="group" aria-label="배경 환경">
+            <button type="button" class="env-btn is-active" data-env="hanoi_hoan_kiem">🏙️ 하노이</button>
+            <button type="button" class="env-btn" data-env="meadow_rainbow">🌈 초원</button>
+          </div>
+          <div class="diff-pills" id="diff-pills" role="group" aria-label="AI 난이도">
+            <button type="button" class="diff-btn" data-diff="easy">🐣 쉬움</button>
+            <button type="button" class="diff-btn is-active" data-diff="normal">🐥 보통</button>
+            <button type="button" class="diff-btn" data-diff="hard">🦖 어려움</button>
+          </div>
         </div>
       </div>
 
@@ -72,7 +78,7 @@
             <button type="button" class="preset-btn" data-preset="chaos">💥 낙서</button>
           </div>
           <button id="btn-start-race" class="btn-start-race" type="button">🏁 이 탈것으로 레이스 출발!!</button>
-          <div class="ctrl-hint-line">조작: 자동 전진 · ◀ ▶ 좌우 조향 · 🎁 아이템 · (선택) 🔸 드리프트 부스트</div>
+          <div class="ctrl-hint-line">조작: 자동 전진 · ◀ ▶ 좌우 조향 · 🎁 아이템 · (선택) 🔥 드리프트 · <span class="osm-mini">© OpenStreetMap contributors (ODbL)</span></div>
         </div>
       </div>
     </div>
@@ -90,15 +96,19 @@
         </div>
         <div class="spd-row">
           <b id="hud-speed">0</b> <small>km/h</small>
-          <span id="hud-offroad" class="offroad-tag" hidden>🌿 잔디 감속</span>
+          <span id="hud-offroad" class="offroad-tag" hidden>🌿 이탈 감속</span>
           <span id="hud-shield" class="shield-tag" hidden>🫧 쉴드</span>
+          <span id="hud-comic" class="comic-tag" hidden>💫 뱅글뱅글</span>
         </div>
       </div>
     </div>
 
-    <!-- 상단 중앙: 카운트다운 & 웃긴 뒤뚱/아이템 콜아웃 -->
+    <!-- 상단 중앙: 카운트다운 & 웃긴 뒤뚱/래그돌/아이템 콜아웃 -->
     <div id="hud-countdown" class="hud-countdown" hidden>3</div>
-    <div id="hud-callout" class="hud-callout" hidden>앗! 꽈당~ 🤪</div>
+    <div id="hud-callout" class="hud-callout" hidden>어어어~ 우당탕! 💫</div>
+
+    <!-- 하단 중앙: OSM 출처 표기 배지 -->
+    <div id="osm-badge" class="osm-badge">Road layout inspired by © OpenStreetMap contributors (ODbL)</div>
 
     <!-- 우상단: 미니맵 + 음소거 + 다시그리기 -->
     <div class="hud-top-right">
@@ -149,12 +159,12 @@
 </div>
 
 <script src="vendor/three.min.js"></script>
-<script src="src/config.js?v=1"></script>
-<script src="src/draw_classifier.js?v=1"></script>
-<script src="src/sfx.js?v=1"></script>
-<script src="src/track.js?v=1"></script>
-<script src="src/renderer3d.js?v=1"></script>
-<script src="src/engine.js?v=1"></script>
-<script src="src/ui.js?v=1"></script>
+<script src="src/config.js?v=2"></script>
+<script src="src/draw_classifier.js?v=2"></script>
+<script src="src/sfx.js?v=2"></script>
+<script src="src/track.js?v=2"></script>
+<script src="src/renderer3d.js?v=2"></script>
+<script src="src/engine.js?v=2"></script>
+<script src="src/ui.js?v=2"></script>
 </body>
 </html>
