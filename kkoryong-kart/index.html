@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <title>꼬룡이 카트! — 하노이 호안끼엠 레이싱 MVP</title>
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div id="kart-app" class="kart-app">
+    <canvas id="kart-3d-canvas"></canvas>
+
+    <!-- Cute squid ink splash overlay (when hit by 🦑 ink_fog — center stays semi-readable!) -->
+    <div id="ink-fog-overlay" class="ink-fog-overlay" hidden>
+      <div class="ink-splat s1"></div>
+      <div class="ink-splat s2"></div>
+      <div class="ink-splat s3"></div>
+      <div class="ink-splat s4"></div>
+      <div class="ink-badge">🦑 먹물 안개! 조심조심 운전해요!</div>
+    </div>
+
+    <!-- ===== 🏁 레이싱 HUD ===== -->
+    <div id="race-hud" class="race-hud" hidden>
+      <!-- 좌상단: 순위 · 랩 · 시간 · 현재 실제 도로명 -->
+      <div class="hud-top-left">
+        <div class="rank-pill">
+          <span id="hud-rank" class="rank-num">1st</span>
+          <span id="hud-rank-total" class="rank-sub">/ 4</span>
+        </div>
+        <div class="lap-time-box">
+          <div class="lap-row">
+            <span class="lbl">LAP</span>
+            <b id="hud-lap">1 / 3</b>
+            <span id="hud-time" class="time-val">00:00.0</span>
+          </div>
+          <div id="hud-street" class="street-sign">📍 Phố Đinh Tiên Hoàng</div>
+        </div>
+      </div>
+
+      <!-- 상단 중앙: 아이템 슬롯 (패시브에 따라 1~2칸 자동 확장) -->
+      <div class="hud-top-center">
+        <div id="hud-item-slots" class="item-slots-wrap"></div>
+        <div id="hud-status-chips" class="status-chips"></div>
+      </div>
+
+      <!-- 우상단: 호안끼엠 실시간 미니맵 + 자동가속/소리/로비 버튼 -->
+      <div class="hud-top-right">
+        <div class="mini-actions">
+          <button id="btn-hud-auto-accel" class="mini-btn is-wide" type="button" title="자동가속 ON/OFF 전환">⚡자동</button>
+          <button id="btn-mute" class="mini-btn" type="button" title="사운드 켜기/끄기">🔊</button>
+          <button id="btn-back-lobby" class="mini-btn" type="button" title="로비로 돌아가기">🏠</button>
+        </div>
+        <canvas id="minimap-canvas" width="136" height="156" aria-label="호안끼엠 코스 미니맵"></canvas>
+      </div>
+
+      <!-- 중앙 카운트다운 & 토스트 -->
+      <div id="countdown-banner" class="countdown-banner" hidden>3</div>
+      <div id="hud-toasts" class="hud-toasts"></div>
+
+      <!-- 하단 중앙: 속도계 + 드리프트 부스트 게이지 -->
+      <div class="hud-bottom-center">
+        <div class="speed-card">
+          <span id="hud-speed" class="speed-num">0</span>
+          <span class="speed-unit">km/h</span>
+        </div>
+        <div class="drift-gauge-wrap">
+          <div class="drift-gauge-head">
+            <span id="hud-drift-label">💨 DRIFT BOOST</span>
+            <span id="hud-drift-lv" class="drift-lv-tag"></span>
+          </div>
+          <div class="drift-bar-track">
+            <div id="hud-drift-fill" class="drift-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 좌하단: 터치 좌/우 조향 패드 -->
+      <div class="touch-left">
+        <button id="btn-steer-left" class="steer-btn" type="button" aria-label="좌회전">◀</button>
+        <button id="btn-steer-right" class="steer-btn" type="button" aria-label="우회전">▶</button>
+      </div>
+
+      <!-- 우하단: 액셀 + 드리프트 + 아이템 (겹침 없는 L-클러스터 배치!) -->
+      <div class="touch-right">
+        <button id="btn-item-use" class="action-btn is-item" type="button" aria-label="아이템 사용">
+          <span id="btn-item-ico" class="act-ico">🎁</span>
+          <span id="btn-item-txt" class="act-lbl">아이템 (E)</span>
+        </button>
+        <button id="btn-drift" class="action-btn is-drift" type="button" aria-label="드리프트">
+          <span class="act-ico">💨</span>
+          <span class="act-lbl">드리프트</span>
+        </button>
+        <button id="btn-accel" class="action-btn is-accel" type="button" aria-label="액셀 가속">
+          <span class="act-ico">⛽</span>
+          <span id="btn-accel-txt" class="act-lbl">액셀 (자동)</span>
+        </button>
+      </div>
+
+      <div class="osm-corner-credit">© OpenStreetMap contributors (ODbL)</div>
+    </div>
+
+    <!-- ===== 🐉 로비 (캐릭터 선택 + 난이도 + 실제 도로 안내) ===== -->
+    <div id="lobby-screen" class="lobby-screen">
+      <div class="lobby-panel">
+        <div class="lobby-header">
+          <div>
+            <div class="lobby-badge">🇻🇳 REAL VIETNAM ROAD · 3D ARCADE KART MVP</div>
+            <h1 class="lobby-title">🏎️ 꼬룡이 카트! <small>호안끼엠 그랑프리</small></h1>
+            <p id="lobby-track-sub" class="lobby-sub">실제 하노이 호안끼엠 순환도로 (Đinh Tiên Hoàng → Lê Thái Tổ → Hàng Khay · 3바퀴)</p>
+          </div>
+          <div class="lobby-options-col">
+            <div class="lobby-diff-box">
+              <div class="diff-lbl">AI 난이도</div>
+              <div id="lobby-diff-btns" class="diff-btns"></div>
+            </div>
+            <div class="lobby-accel-box">
+              <span class="diff-lbl">가속 방식</span>
+              <button id="btn-toggle-auto-accel" class="auto-accel-toggle is-on" type="button">⚡ 자동가속 ON (쉬움)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-label">🐉 내 꼬룡이 드라이버 선택 (나머지 3마리는 AI 라이벌 출전!)</div>
+        <div id="racer-grid" class="racer-grid"></div>
+
+        <div class="lobby-info-row">
+          <div class="item-preview-box">
+            <span class="preview-title">🎁 아이템 풀 (Config 확장형)</span>
+            <div id="lobby-items-preview" class="preview-chips"></div>
+          </div>
+          <div class="controls-hint-box">
+            <b>🎮 조작법 (왼쪽=조향 / 오른쪽=액셀·드리프트·아이템)</b>
+            <div>◀▶ / A·D : 조향 &nbsp;|&nbsp; ⛽ W·↑ : 액셀 &nbsp;|&nbsp; 💨 Space : 드리프트 &nbsp;|&nbsp; 🎁 E·F : 아이템</div>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <div id="lobby-osm-credit" class="osm-credit">Road layout inspired by © OpenStreetMap contributors (ODbL)</div>
+          <button id="btn-start-race" class="btn-start-race" type="button">🏁 호안끼엠 레이스 출발!!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 🏆 피니시 결과 모달 ===== -->
+    <div id="finish-modal" class="modal-backdrop" hidden>
+      <div class="finish-card">
+        <div class="finish-badge">🏁 HOÀN KIẾM GRAND PRIX FINISH!</div>
+        <h2 id="fin-title" class="fin-title">🏆 1등 우승!!</h2>
+        <div class="fin-stats-grid">
+          <div class="fin-stat"><span>⏱️ 총 기록</span><b id="fin-time">00:00.0</b></div>
+          <div class="fin-stat"><span>⚡ 베스트 랩</span><b id="fin-best-lap">--</b></div>
+          <div class="fin-stat"><span>💨 드리프트 부스트</span><b id="fin-drifts">0회</b></div>
+          <div class="fin-stat"><span>🎯 아이템 명중</span><b id="fin-hits">0회</b></div>
+        </div>
+        <div id="fin-standings" class="fin-standings"></div>
+        <div class="fin-actions">
+          <button id="btn-retry-race" class="btn-start-race" type="button">🔄 다시 달리기!</button>
+          <button id="btn-fin-lobby" class="btn-secondary" type="button">🐉 캐릭터 바꾸기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="src/config.js?v=1"></script>
+  <script src="src/track.js?v=1"></script>
+  <script src="src/sfx.js?v=1"></script>
+  <script src="src/engine.js?v=1"></script>
+  <script src="src/renderer3d.js?v=1"></script>
+  <script src="src/ui.js?v=1"></script>
+</body>
+</html>
