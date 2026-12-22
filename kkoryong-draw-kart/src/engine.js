@@ -31,6 +31,9 @@
       if (typeof this.prefs.lowSpecMode === "boolean" && this.cfg.graphics) {
         this.cfg.graphics.lowSpecMode = this.prefs.lowSpecMode;
       }
+      if (typeof this.prefs.muted === "boolean" && this.sfx && typeof this.sfx.setMuted === "function") {
+        this.sfx.setMuted(this.prefs.muted);
+      }
       this.renderer3d = new window.DrawKartRenderer3D(canvas, this.track, this.cfg);
 
       this.mode = "lobby"; // "lobby" | "countdown" | "racing" | "finished"
@@ -63,6 +66,10 @@
       this.crowdSfxCd = 0;
       this._crowdInitialSfxPlayed = false;
       this.lastCrowdMoodEvent = null;
+      this.driveSfxTimer = 0;
+      this.prevPlayerRank = 4;
+      this.overtakeSfxCd = 0;
+      this.takeFirstSfxCd = 0;
 
       this.input = { left: false, right: false, drift: false };
       this._lastAt = performance.now();
@@ -80,6 +87,7 @@
         aiDifficulty: (this.cfg.race && this.cfg.race.aiDifficulty) || "easy",
         envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
         lowSpecMode: !!(this.cfg.graphics && this.cfg.graphics.lowSpecMode),
+        muted: !!(this.cfg.audio && this.cfg.audio.muted),
         racesPlayed: 0,
         wins: 0,
         bestTimeSec: null,
@@ -102,6 +110,7 @@
         this.prefs.aiDifficulty = this.aiDifficulty;
         this.prefs.envPreset = (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem";
         this.prefs.lowSpecMode = !!(this.cfg.graphics && this.cfg.graphics.lowSpecMode);
+        this.prefs.muted = !!(this.sfx && this.sfx.muted);
         window.localStorage.setItem(this.cfg.storageKey || "kkoryong_draw_kart_v2", JSON.stringify(this.prefs));
       } catch (_err) {}
     }
@@ -366,6 +375,11 @@
       this.crowdSfxCd = 0;
       this._crowdInitialSfxPlayed = false;
       this.lastCrowdMoodEvent = null;
+      this.driveSfxTimer = 0;
+      this.prevPlayerRank = initRank;
+      this.overtakeSfxCd = 0;
+      this.takeFirstSfxCd = 0;
+      if (this.sfx && typeof this.sfx.syncBgm === "function") this.sfx.syncBgm();
       this.mode = "countdown";
       this._emitHud();
     }
@@ -570,14 +584,13 @@
       const fz = Math.cos(racer.yaw);
 
       if (racer.isPlayer) {
-        this.sfx.itemUse();
+        this.sfx.itemUse(item.id);
         this.showCallout(`${item.icon} ${item.name} 발동!`, 1.25);
       }
 
       if (item.effectType === "speed_boost") {
         racer.boostAddSpeed = Math.max(racer.boostAddSpeed, Number(item.effectValue) || 18);
         racer.boostTimer = Math.max(racer.boostTimer, Number(item.durationSec) || 2.0);
-        if (racer.isPlayer) this.sfx.boost(2);
       } else if (item.effectType === "shield") {
         racer.shieldTimer = Math.max(racer.shieldTimer, Number(item.durationSec) || 8.0);
       } else if (item.effectType === "projectile_straight" || item.effectType === "projectile_homing") {
@@ -1272,6 +1285,22 @@
       r.z += (fwdZ * r.speed + fwdX * lateralSlideVel) * dtSec;
       r.wheelSpin += r.speed * dtSec * 0.65;
 
+      // 🔊 [V16] 주행 바퀴 구르는 소리 (모양별 차별화: 동글 매끈 / 네모 덜컹 / 세모 톡탁 / 발다리 뽀짝 / 스프링 띠용!)
+      if (r.isPlayer && r.fallState === "riding" && !r.inWater && !r.finished && r.speed > 4.2) {
+        const dCfg = (this.cfg.audio && this.cfg.audio.categories && this.cfg.audio.categories.drive) || {};
+        const baseTick = typeof dCfg.tickIntervalSec === "number" ? Math.max(0.14, dCfg.tickIntervalSec) : 0.24;
+        const speedRatio = clamp(r.speed / Math.max(10, baseMaxRaw), 0.15, 1.35);
+        const shapePace = r.shapeId === "legs" || r.shapeId === "spider" ? 0.85
+          : (r.shapeId === "square" || r.shapeId === "triangle" ? 0.92 : (r.shapeId === "spring" ? 1.15 : 1.05));
+        this.driveSfxTimer -= dtSec;
+        if (this.driveSfxTimer <= 0) {
+          this.driveSfxTimer = (baseTick * shapePace) / Math.max(0.55, speedRatio);
+          if (this.sfx && typeof this.sfx.driveRoll === "function") {
+            this.sfx.driveRoll(r.shapeId, speedRatio, r.isOffroad, r.drifting);
+          }
+        }
+      }
+
       // 건물 쪽은 maxRoamOffset, 호수 쪽은 maxLakeRoamOffset까지 허용해 실제로 호수에 풍덩 입수 가능!
       const maxRightRoam = offCfg.maxRoamOffset || 22.5;
       const maxLeftRoam = lakeActive ? (Number(lakeCfg.maxLakeRoamOffset) || 62.0) : maxRightRoam;
@@ -1404,6 +1433,9 @@
         for (const r of this.racers) {
           if (r.id === p.ownerId || r.finished) continue;
           if (Math.hypot(r.x - p.x, r.z - p.z) <= p.radius + 1.8) {
+            if ((r.isPlayer || p.ownerId === (this.player && this.player.id)) && this.sfx && typeof this.sfx.itemHit === "function") {
+              this.sfx.itemHit("bomb");
+            }
             this._hitRacer(r, p.spinSec, p.icon);
             hit = true;
             break;
@@ -1421,9 +1453,13 @@
           if (r.finished) continue;
           if (Math.hypot(r.x - h.x, r.z - h.z) <= h.radius + 1.5) {
             if (h.kind === "slow_zone") {
+              const wasSlow = r.slowTimer > 0.2;
               r.slowTimer = Math.max(r.slowTimer, h.slowDurationSec || 2.0);
               r.slowMult = Math.min(r.slowMult, h.slowMult || 0.60);
-              if (r.isPlayer) this.showCallout("🟤 찐득! 진흙 밟았다!", 0.9);
+              if (r.isPlayer) {
+                if (!wasSlow && this.sfx && typeof this.sfx.itemHit === "function") this.sfx.itemHit("mud");
+                this.showCallout("🟤 찐득! 진흙 밟았다!", 0.9);
+              }
             } else {
               this._hitRacer(r, h.spinSec || 1.0, "🌵");
               consumed = true;
@@ -1455,8 +1491,27 @@
     }
 
     _updateCrowdMood(dtSec) {
+      if (!this.player) return;
+
+      // 🏆 [V16] 레이스 흐름 사운드: 추월("슈욱-띠링!") & 1위 등극 팡파레!
+      if (this.overtakeSfxCd > 0) this.overtakeSfxCd = Math.max(0, this.overtakeSfxCd - dtSec);
+      if (this.takeFirstSfxCd > 0) this.takeFirstSfxCd = Math.max(0, this.takeFirstSfxCd - dtSec);
+      const raceAudioCfg = (this.cfg.audio && this.cfg.audio.categories && this.cfg.audio.categories.race) || {};
+      const curRank = this.player.rank;
+      if (typeof this.prevPlayerRank === "number" && curRank < this.prevPlayerRank && this.raceTime >= 1.5 && !this.player.finished) {
+        if (curRank === 1 && this.prevPlayerRank > 1 && this.takeFirstSfxCd <= 0) {
+          if (this.sfx && typeof this.sfx.takeFirst === "function") this.sfx.takeFirst();
+          this.takeFirstSfxCd = typeof raceAudioCfg.takeFirstCooldownSec === "number" ? raceAudioCfg.takeFirstCooldownSec : 5.5;
+          this.overtakeSfxCd = typeof raceAudioCfg.overtakeCooldownSec === "number" ? raceAudioCfg.overtakeCooldownSec : 1.8;
+        } else if (this.overtakeSfxCd <= 0) {
+          if (this.sfx && typeof this.sfx.overtake === "function") this.sfx.overtake(curRank);
+          this.overtakeSfxCd = typeof raceAudioCfg.overtakeCooldownSec === "number" ? raceAudioCfg.overtakeCooldownSec : 1.8;
+        }
+      }
+      this.prevPlayerRank = curRank;
+
       const crowdCfg = (this.cfg && this.cfg.crowd) || {};
-      if (crowdCfg.enabled === false || !this.player) return;
+      if (crowdCfg.enabled === false) return;
 
       if (this.crowdMoodFlipTimer > 0) this.crowdMoodFlipTimer = Math.max(0, this.crowdMoodFlipTimer - dtSec);
       if (this.crowdSfxCd > 0) this.crowdSfxCd = Math.max(0, this.crowdSfxCd - dtSec);
@@ -1655,6 +1710,7 @@
         has3D: this.renderer3d.ready,
         aiDifficulty: this.aiDifficulty,
         envPreset: (this.cfg.environment && this.cfg.environment.preset) || "hanoi_hoan_kiem",
+        audio: (this.sfx && typeof this.sfx.getStats === "function") ? this.sfx.getStats() : null,
         crowd: {
           mood: this.crowdMood,
           prevMood: this.prevCrowdMood,
@@ -1823,6 +1879,9 @@
                 };
                 this.triggerRagdollFall(a, msg, true, { ...commonOpts, fallDir: -1 });
                 this.triggerRagdollFall(b, msg, true, { ...commonOpts, fallDir: 1 });
+                if ((a.isPlayer || b.isPlayer) && this.sfx && typeof this.sfx.kartBump === "function") {
+                  this.sfx.kartBump();
+                }
 
                 // 🔄 [V10] 충돌 후 헤롱 복귀 시 확률·쿨다운 조건 충족하면 "차 바꿔타기" 예약!
                 this._tryQueueKartSwap(a, b, maxSpd, false);

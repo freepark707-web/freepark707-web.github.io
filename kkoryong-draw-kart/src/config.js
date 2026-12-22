@@ -897,5 +897,29 @@
         boo:   { bg: "#e0f2fe", border: "#0284c7", text: "#0c4a6e" },
       },
     },
+
+    // ===== 10. ★ [V16] 전체 효과음(SFX) & 선택 BGM 마스터 설정 (100% WebAudio 오리지널, 저작권 클린!) =====
+    audio: {
+      enabled: true,
+      masterVolume: 0.88,         // 전체 마스터 볼륨 (0.0 ~ 1.5)
+      muted: false,               // 초기 음소거 상태 (스피커 아이콘과 연동)
+      maxActiveVoices: 32,        // 전역 동시 재생 보이스 풀 상한 (겹쳐도 절대 안 터짐!)
+      limiterEnabled: true,       // WebAudio 소프트 리미터(DynamicsCompressorNode) 활성화
+      categories: {
+        crowd: { enabled: true, volume: 0.90 }, // 1) 관객 환호("와~") / 야유
+        items: { enabled: true, volume: 0.95 }, // 2) 아이템 획득 + 아이템별 발동음(퐁·슈웅·반짝 등)
+        crash: { enabled: true, volume: 0.95 }, // 3) 충돌 쿵/와장창 + 코믹 "삑!" + 차 바꿔타기 스왑음
+        lake:  { enabled: true, volume: 0.95 }, // 4) 호수 풍덩 + 어푸어푸 허우적 + 탈출
+        drive: { enabled: true, volume: 0.62, tickIntervalSec: 0.24 }, // 5) 모양별 바퀴 구르는 소리(뒤뚱 덜컹 차별화!) + 부스트
+        race:  { enabled: true, volume: 0.95, overtakeCooldownSec: 1.8, takeFirstCooldownSec: 5.5 }, // 6) 출발·추월·1위 팡파레·결승
+        ui:    { enabled: true, volume: 0.80 }, // 7) 그리기 획·완료·버튼 클릭
+      },
+      // 선택: 가벼운 코믹 배경음(BGM) 토글 (기본 off, config에서 true로 켜면 즉시 동작!)
+      bgm: {
+        enabled: false,
+        volume: 0.28,
+        tempoBpm: 132,
+      },
+    },
   };
 })();

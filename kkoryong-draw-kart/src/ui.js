@@ -177,9 +177,10 @@
     `).join("");
     racerGrid.querySelectorAll(".racer-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        SFX.unlock();
         engine.setSelectedRacer(btn.dataset.racer);
         renderRacerSelector();
-        SFX.drawStroke();
+        SFX.uiClick(1.08);
       });
     });
   }
@@ -197,30 +198,36 @@
     if (diffPills) {
       diffPills.querySelectorAll(".diff-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.diff === engine.aiDifficulty));
     }
+    if (btnMute) {
+      btnMute.textContent = SFX.muted ? "🔇" : "🔊";
+    }
   }
   if (envPills) {
     envPills.querySelectorAll(".env-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        SFX.unlock();
         engine.setEnvironmentPreset(btn.dataset.env);
         syncHeaderToggles();
-        SFX.drawStroke();
+        SFX.uiClick(1.0);
       });
     });
   }
   if (gfxPills) {
     gfxPills.querySelectorAll(".gfx-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        SFX.unlock();
         engine.setLowSpecMode(btn.dataset.gfx === "low");
         syncHeaderToggles();
-        SFX.drawStroke();
+        SFX.uiClick(0.95);
       });
     });
   }
   diffPills.querySelectorAll(".diff-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      SFX.unlock();
       engine.setDifficulty(btn.dataset.diff);
       syncHeaderToggles();
-      SFX.drawStroke();
+      SFX.uiClick(1.05);
     });
   });
 
@@ -327,6 +334,7 @@
     if (Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 3) {
       activeStroke.push(pt);
       redrawPad();
+      if (activeStroke.length % 5 === 1) SFX.drawStroke();
     }
   }
   function onPadUp() {
@@ -345,27 +353,48 @@
   window.addEventListener("pointercancel", onPadUp);
 
   btnClearDraw.addEventListener("click", () => {
+    SFX.unlock();
     drawnStrokes = [];
     activePresetId = null;
     presetRow.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("is-active"));
     redrawPad();
-    SFX.drawStroke();
+    SFX.uiClick(0.85);
   });
 
   presetRow.querySelectorAll(".preset-btn").forEach((btn) => {
-    btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    btn.addEventListener("click", () => {
+      SFX.unlock();
+      applyPreset(btn.dataset.preset);
+    });
   });
 
   btnStartRace.addEventListener("click", () => {
+    SFX.unlock();
+    SFX.uiClick(1.22);
     if (!drawnStrokes.length) applyPreset("wheel");
     engine.startRace();
   });
-  btnRematch.addEventListener("click", () => engine.startRace());
-  btnNewDraw.addEventListener("click", () => engine.returnToDrawPad());
-  btnRedraw.addEventListener("click", () => engine.returnToDrawPad());
+  btnRematch.addEventListener("click", () => {
+    SFX.unlock();
+    SFX.uiClick(1.15);
+    engine.startRace();
+  });
+  btnNewDraw.addEventListener("click", () => {
+    SFX.unlock();
+    SFX.uiClick(0.95);
+    engine.returnToDrawPad();
+  });
+  btnRedraw.addEventListener("click", () => {
+    SFX.unlock();
+    SFX.uiClick(0.95);
+    engine.returnToDrawPad();
+  });
   btnMute.addEventListener("click", () => {
-    SFX.muted = !SFX.muted;
+    SFX.unlock();
+    SFX.setMuted(!SFX.muted);
     btnMute.textContent = SFX.muted ? "🔇" : "🔊";
+    engine._savePrefs();
+    if (!SFX.muted) SFX.uiClick(1.1);
   });
 
   // 4) 터치/마우스 조작 버튼 바인딩 (setPointerCapture + 멀티터치 독립 pointerId로 손가락 미세 이탈 시에도 조향 유지!)
@@ -483,12 +512,14 @@
   if (btnRotateLobby) {
     btnRotateLobby.addEventListener("click", () => {
       SFX.unlock();
+      SFX.uiClick(1.0);
       toggleRotateLandscape();
     });
   }
   if (btnRotateHud) {
     btnRotateHud.addEventListener("click", () => {
       SFX.unlock();
+      SFX.uiClick(1.0);
       toggleRotateLandscape();
     });
   }
@@ -550,6 +581,16 @@
     },
     startRace: () => engine.startRace(),
     useItem: () => engine.usePlayerItem(),
+    setMuted: (on) => {
+      SFX.setMuted(on);
+      syncHeaderToggles();
+      engine._savePrefs();
+      return SFX.muted;
+    },
+    setMasterVolume: (vol) => SFX.setMasterVolume(vol),
+    setCategoryVolume: (cat, vol) => SFX.setCategoryVolume(cat, vol),
+    setBgmEnabled: (on) => SFX.setBgmEnabled(on),
+    getAudioStats: () => SFX.getStats(),
     getState: () => engine.getState(),
   };
 })();

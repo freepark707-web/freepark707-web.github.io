@@ -115,7 +115,14 @@
 - `camera`: `followDistance`, `height`, `lookAheadDist`, `lookHeight`, `fov`, `driftDistAdd`, `driftFovAdd`, `boostDistAdd`, `boostFovAdd`, `followSmooth`, `lookSmooth`, `fovSmooth`.
 - `race`: `laps`, `aiCount`, `aiDifficulty`, `aiDifficulties.{easy, normal, hard}` (`playerSpeedMult` 포함), `aiShapePool`, `aiItemUse`, `itemBoxes`.
 - `shapes{}`, `track{}`, `racers[]`, `items[]`.
-- `crowd` (V14 신규): `enabled`, `density`, `lowSpecDensityMult`, `baseClusters`, `perClusterMin/Max`, `baseSize`, `animateRange`, `bubbleRange`, `maxBubblesHigh/Low`, `bubbleMinSpacing`, `bubbleRefreshSec`, `moodFlipGraceSec`, `moodFlipBoostSec`, `sfxEnabled`, `sfxVolume`, `sfxCooldownSec`, `sprites[]`, `colorTints[]`, `messages.{cheer, meh, boo}` (다국어 분리 테이블), `moodStyles.{cheer, meh, boo}`.
+- `crowd` (V14~V15): `enabled`, `density`, `lowSpecDensityMult`, `baseClusters`, `perClusterMin/Max`, `baseSize`, `bossRatio`, `bossSizeMult`, `animateRange`, `bubbleRange`, `maxBubblesHigh/Low`, `bubbleMinSpacing`, `bubbleRefreshSec`, `moodFlipGraceSec`, `moodFlipBoostSec`, `sfxEnabled`, `sfxVolume`, `sfxCooldownSec`, `sprites[]` (서바이벌 악당 8종), `bossSprites[]` (대형 보스 8종), `messages.{cheer, meh, boo}`, `moodStyles.{cheer, meh, boo}`.
+- `audio` (V16 신규): `enabled`, `masterVolume`, `muted`, `maxActiveVoices (32)`, `limiterEnabled`, `categories.{crowd, items, crash, lake, drive, race, ui}` (`enabled`/`volume`), `bgm.{enabled: false, volume, tempoBpm}`.
+
+### V16 추가 내역 (효과음 전체 패스 — 커밋 전 로컬 완료)
+- **사전 백업**: `_backups/pre_v16_sfx_full_pass_20261222`
+- **저작권 100% 클린 & 0KB 용량**: 외부 음원 0%, 100% WebAudio 오리지널 프로시저럴 코믹 신스.
+- **오디오 버스 & 중첩 방지**: `MasterGain` → `DynamicsCompressorNode` 소프트 리미터 → `destination` + 키별 쿨다운/동시성 + 우선순위 전역 보이스 풀링(`maxActiveVoices: 32`, 주행/BGM은 65% 상한으로 핵심 SFX 보호).
+- **7대 코믹 SFX 완비**: ① 관객 환호/야유, ② 아이템별 차별화 발동음(과일폭탄 퐁/펑·터보 슈웅·실드 반짝·번개·진흙 등), ③ 충돌 쿵+와장창+코믹 "삑!" & 차 바꿔타기 스왑음, ④ 호수 풍덩+허우적+탈출, ⑤ 모양별 바퀴 구르는 소리(동글 매끈 vs 네모 덜컹 vs 세모 톡탁 vs 발다리 뽀짝 vs 스프링 띠용) + 부스트 슈웅, ⑥ 출발 신호·추월·1위 등극 팡파레·랩·결승선, ⑦ 그리기 획/완료/버튼 UI 클릭 + 선택 BGM 토글(기본 off) + 스피커(`#btn-mute`) 음소거 `localStorage` 영구 저장.
 
 ### V14 추가 내역 (관객 + 순위별 변덕 반응 + 환호/야유 효과음 — 커밋 전 로컬 완료)
 - **사전 백업**: `_backups/pre_v14_crowd_mood_sfx_20261221`
