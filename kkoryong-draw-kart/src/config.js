@@ -930,8 +930,8 @@
       },
       // 🎧 자체 생성 스튜디오급 오디오 샘플 매핑 (assets/audio/*.mp3)
       samples: {
-        bgm_race: "assets/audio/bgm_race.mp3",
-        bgm_lobby: "assets/audio/bgm_lobby.mp3",
+        bgm_race: "assets/audio/bgm_race.mp3?v=18",
+        bgm_lobby: "assets/audio/bgm_lobby.mp3?v=18",
         engine_kart_loop: "assets/audio/engine_kart_loop.mp3",
         drift_screech_loop: "assets/audio/drift_screech_loop.mp3",
         boost_nitro: "assets/audio/boost_nitro.mp3",
