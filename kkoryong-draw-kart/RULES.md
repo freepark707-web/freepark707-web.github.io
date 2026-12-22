@@ -1,7 +1,7 @@
 # 📜 꼬룡이 그림레이스! (`kkoryong_draw_kart`) — 개발 규칙 (`RULES.md`)
 
 > 작업 경로: `C:\Users\박영식\Claude_Workspace\Orca-Lab\kkoryong_draw_kart`
-> 마지막 갱신: 2026-12-22 (V16 — 효과음(SFX) 전체 패스: 100% WebAudio 오리지널 7대 코믹 SFX + MasterGain/리미터/우선순위 보이스 풀링 + 마스터·카테고리 볼륨·선택 BGM Config + 스피커 음소거 저장 + V15 서바이벌 악당·보스 관객 274명)
+> 마지막 갱신: 2026-12-22 (V17 — 카트라이더 벤치마킹 스튜디오급 오디오 전면 교체: Google Lyria 2 로비/레이스 듀얼 BGM + ElevenLabs SFX v2 19종 MP3 총 21개 자체 생성(1.0MB, 저작권 100% 클린) + 속도 연동 엔진 루프 + 드리프트 스키드 루프 + 파이널랩 1.06x 가속 + SFX 덕킹/리미터/보이스풀링)
 
 ---
 

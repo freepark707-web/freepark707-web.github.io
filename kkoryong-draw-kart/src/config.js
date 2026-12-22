@@ -898,27 +898,59 @@
       },
     },
 
-    // ===== 10. ★ [V16] 전체 효과음(SFX) & 선택 BGM 마스터 설정 (100% WebAudio 오리지널, 저작권 클린!) =====
+    // ===== 10. ★ [V17] 카트라이더 벤치마킹 스튜디오급 SFX & BGM 마스터 설정 (Lyria 2 + ElevenLabs SFX v2 100% 자체 생성, 저작권 클린!) =====
     audio: {
       enabled: true,
-      masterVolume: 0.88,         // 전체 마스터 볼륨 (0.0 ~ 1.5)
+      masterVolume: 0.90,         // 전체 마스터 볼륨 (0.0 ~ 1.5)
       muted: false,               // 초기 음소거 상태 (스피커 아이콘과 연동)
       maxActiveVoices: 32,        // 전역 동시 재생 보이스 풀 상한 (겹쳐도 절대 안 터짐!)
       limiterEnabled: true,       // WebAudio 소프트 리미터(DynamicsCompressorNode) 활성화
+      duckingEnabled: true,       // 팡파레·환호·충돌 시 BGM 자동 덕킹(-4.5dB)으로 SFX 또렷하게!
       categories: {
-        crowd: { enabled: true, volume: 0.90 }, // 1) 관객 환호("와~") / 야유
-        items: { enabled: true, volume: 0.95 }, // 2) 아이템 획득 + 아이템별 발동음(퐁·슈웅·반짝 등)
-        crash: { enabled: true, volume: 0.95 }, // 3) 충돌 쿵/와장창 + 코믹 "삑!" + 차 바꿔타기 스왑음
-        lake:  { enabled: true, volume: 0.95 }, // 4) 호수 풍덩 + 어푸어푸 허우적 + 탈출
-        drive: { enabled: true, volume: 0.62, tickIntervalSec: 0.24 }, // 5) 모양별 바퀴 구르는 소리(뒤뚱 덜컹 차별화!) + 부스트
+        crowd: { enabled: true, volume: 0.92 }, // 1) 진짜 관중석 환호("와~") / 코믹 야유
+        items: { enabled: true, volume: 0.95 }, // 2) 아이템 획득 + 아이템별 발동음(폭탄·부스터·실드 등)
+        crash: { enabled: true, volume: 0.95 }, // 3) 카툰 충돌 쿵+삑! + 차 바꿔타기 스왑음
+        lake:  { enabled: true, volume: 0.95 }, // 4) 호수 풍덩 + 어푸어푸 물장구 + 탈출
+        drive: {
+          enabled: true,
+          volume: 0.68,
+          engineLoopVolume: 0.34,  // 카트라이더풍 속도 연동 연속 엔진음 볼륨
+          driftLoopVolume: 0.42,   // 카트라이더풍 타이어 드리프트 스키드 + 게이지 피치 상승 볼륨
+          tickIntervalSec: 0.24,   // 뒤뚱/네모/세모/스프링 개성 리듬음 간격
+        },
         race:  { enabled: true, volume: 0.95, overtakeCooldownSec: 1.8, takeFirstCooldownSec: 5.5 }, // 6) 출발·추월·1위 팡파레·결승
-        ui:    { enabled: true, volume: 0.80 }, // 7) 그리기 획·완료·버튼 클릭
+        ui:    { enabled: true, volume: 0.78 }, // 7) 아케이드 버튼 톡! · 그리기 완료 띠리링
       },
-      // 선택: 가벼운 코믹 배경음(BGM) 토글 (기본 off, config에서 true로 켜면 즉시 동작!)
+      // 🎵 카트라이더 스타일 BGM (로비 118 BPM + 레이스 134 BPM + 파이널랩 1.06x 가속! config 토글 on/off)
       bgm: {
-        enabled: false,
-        volume: 0.28,
-        tempoBpm: 132,
+        enabled: true,
+        volume: 0.38,
+        lobbyVolume: 0.32,
+        finalLapRate: 1.06,
+      },
+      // 🎧 자체 생성 스튜디오급 오디오 샘플 매핑 (assets/audio/*.mp3)
+      samples: {
+        bgm_race: "assets/audio/bgm_race.mp3",
+        bgm_lobby: "assets/audio/bgm_lobby.mp3",
+        engine_kart_loop: "assets/audio/engine_kart_loop.mp3",
+        drift_screech_loop: "assets/audio/drift_screech_loop.mp3",
+        boost_nitro: "assets/audio/boost_nitro.mp3",
+        countdown_beep: "assets/audio/countdown_beep.mp3",
+        countdown_go: "assets/audio/countdown_go.mp3",
+        overtake_whoosh: "assets/audio/overtake_whoosh.mp3",
+        first_fanfare: "assets/audio/first_fanfare.mp3",
+        finish_win: "assets/audio/finish_win.mp3",
+        crowd_cheer: "assets/audio/crowd_cheer.mp3",
+        crowd_boo: "assets/audio/crowd_boo.mp3",
+        crash_comic: "assets/audio/crash_comic.mp3",
+        kart_swap: "assets/audio/kart_swap.mp3",
+        lake_splash: "assets/audio/lake_splash.mp3",
+        lake_swim: "assets/audio/lake_swim.mp3",
+        item_box: "assets/audio/item_box.mp3",
+        item_bomb: "assets/audio/item_bomb.mp3",
+        item_shield: "assets/audio/item_shield.mp3",
+        ui_click: "assets/audio/ui_click.mp3",
+        draw_done: "assets/audio/draw_done.mp3",
       },
     },
   };

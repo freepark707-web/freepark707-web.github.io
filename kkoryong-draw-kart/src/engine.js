@@ -379,7 +379,7 @@
       this.prevPlayerRank = initRank;
       this.overtakeSfxCd = 0;
       this.takeFirstSfxCd = 0;
-      if (this.sfx && typeof this.sfx.syncBgm === "function") this.sfx.syncBgm();
+      if (this.sfx && typeof this.sfx.setBgmMode === "function") this.sfx.setBgmMode("countdown", false);
       this.mode = "countdown";
       this._emitHud();
     }
@@ -490,6 +490,8 @@
 
     returnToDrawPad() {
       this.mode = "lobby";
+      if (this.sfx && typeof this.sfx.stopDrivingLoops === "function") this.sfx.stopDrivingLoops();
+      if (this.sfx && typeof this.sfx.setBgmMode === "function") this.sfx.setBgmMode("lobby", false);
       this._setupPreviewRacers();
       this._emitHud();
     }
@@ -1560,6 +1562,8 @@
       if (this.mode === "finished") return;
       this._updateRanks();
       this.mode = "finished";
+      if (this.sfx && typeof this.sfx.stopDrivingLoops === "function") this.sfx.stopDrivingLoops();
+      if (this.sfx && typeof this.sfx.setBgmMode === "function") this.sfx.setBgmMode("finished", false);
       this.sfx.finish(this.player.rank);
       if (this.player) {
         const endMood = this._computeCrowdMood(this.player.rank, this.racers.length);
@@ -1914,7 +1918,31 @@
         this._updateProjectilesAndHazards(dtSec);
         this._updateRanks();
         this._updateCrowdMood(dtSec);
+
+        // 🏎️🔊 [V17] 카트라이더풍 듀얼 BGM(파이널랩 가속) + 속도 연동 엔진음 + 드리프트 스키드 루프 실시간 업데이트!
+        if (this.player && this.sfx) {
+          if (typeof this.sfx.setBgmMode === "function") {
+            const isFinal = this.player.lap >= (this.cfg.race.laps || 3);
+            this.sfx.setBgmMode("racing", isFinal);
+          }
+          if (typeof this.sfx.updateDrivingLoops === "function") {
+            const maxSpd = Number(this.cfg.driving && this.cfg.driving.maxSpeed) || 28.0;
+            this.sfx.updateDrivingLoops({
+              active: !this.player.finished,
+              speedRatio: clamp(this.player.speed / Math.max(10, maxSpd), 0, 1.4),
+              shapeId: this.player.shapeId,
+              drifting: !!this.player.drifting,
+              driftGauge: this.player.driftGauge || 0,
+              boosting: this.player.boostTimer > 0 || this.player.chaosSurgeTimer > 0,
+              inWater: !!this.player.inWater,
+              fallState: this.player.fallState,
+            });
+          }
+        }
       } else if (this.mode === "lobby") {
+        if (this.sfx && typeof this.sfx.updateDrivingLoops === "function") {
+          this.sfx.updateDrivingLoops({ active: false });
+        }
         if (this.player) {
           this.player.wobblePhase += dtSec * 3.5;
           this.player.wobbleRoll = Math.sin(this.player.wobblePhase) * 0.08;
